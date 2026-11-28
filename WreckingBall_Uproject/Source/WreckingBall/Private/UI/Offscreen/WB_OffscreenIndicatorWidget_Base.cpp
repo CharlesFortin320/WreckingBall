@@ -88,6 +88,13 @@ void UWB_OffscreenIndicatorWidget_Base::GatherCharacters(TArray<APawn*>& OutChar
 	{
 		OutCharacters.RemoveAll([](const APawn* Pawn) { return !UWB_TeamLibrary::IsHumanControlled(Pawn); });
 	}
+	else if (!Profile->bShowGoalkeeper)
+	{
+		if (const UWB_TeamRosterComponent* Roster = UWB_TeamRosterComponent::GetTeamRoster(this))
+		{
+			OutCharacters.RemoveAll([Roster](const APawn* Pawn) { return Roster->IsGoalkeeper(Pawn); });
+		}
+	}
 }
 
 void UWB_OffscreenIndicatorWidget_Base::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)

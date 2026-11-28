@@ -343,7 +343,7 @@ bool UWB_PlayerCommandComponent::RequestDirectionalPass(FVector Direction, APawn
 	if (!PassProfile->bUsePassAimAssist)
 	{
 		// Legacy: the teammate best aligned with the stick, whatever the angle.
-		APawn* Receiver = UWB_TeamLibrary::FindDirectionalAlly(Owner, Direction, false);
+		APawn* Receiver = UWB_TeamLibrary::FindDirectionalAlly(Owner, Direction, false, false, PassProfile->GoalkeeperPassTargetPenalty);
 		if (!Receiver || !RequestPass(Receiver, Charge))
 		{
 			return false;
@@ -359,7 +359,7 @@ bool UWB_PlayerCommandComponent::RequestDirectionalPass(FVector Direction, APawn
 	}
 
 	// The best aligned teammate gets the pass only inside the cone.
-	if (APawn* Candidate = UWB_TeamLibrary::FindDirectionalAlly(Owner, Direction, false))
+	if (APawn* Candidate = UWB_TeamLibrary::FindDirectionalAlly(Owner, Direction, false, false, PassProfile->GoalkeeperPassTargetPenalty))
 	{
 		const FVector ToCandidate = (Candidate->GetActorLocation() - Owner->GetActorLocation()).GetSafeNormal2D();
 		if (FVector::DotProduct(ToCandidate, Direction) >= FMath::Cos(FMath::DegreesToRadians(PassProfile->PassAimAssistAngle)))

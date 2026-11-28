@@ -15,8 +15,12 @@
 #include "GameFramework/PlayerState.h"
 #include "GenericPlatform/GenericPlatformInputDeviceMapper.h"
 #include "Kismet/GameplayStatics.h"
+#include "AI/WB_SoccerAITags.h"
+#include "Match/Format/WB_MatchFormatData.h"
 #include "Match/Roster/WB_TeamRosterProfile.h"
 #include "Match/Roster/WB_TeamSpawnPoint.h"
+#include "Match/WB_GoalkeeperSpawnComponent.h"
+#include "Match/WB_MatchPlaceTags.h"
 #include "Match/WB_SoccerPlayerState.h"
 #include "Match/WB_TeamGoalComponent.h"
 #include "Match/WB_TeamLibrary.h"
@@ -83,9 +87,97 @@ bool UWB_TeamRosterComponent::HasProfile() const
 	if (!RosterProfile && !bWarnedNoProfile)
 	{
 		bWarnedNoProfile = true;
-		UE_LOG(LogWBTeamRoster, Warning, TEXT("%s: no RosterProfile (DA_TeamRoster_Default expected). The 3v3 roster and the switch / pass are off."), *GetPathNameSafe(this));
+		UE_LOG(LogWBTeamRoster, Warning, TEXT("%s: no RosterProfile (DA_TeamRoster_Default expected). The match roster and the switch / pass are off."), *GetPathNameSafe(this));
 	}
 	return RosterProfile != nullptr;
+}
+
+// ---- Match format ----
+
+UWB_MatchFormatData* UWB_TeamRosterComponent::GetMatchFormat() const
+{
+	if (MatchFormatOverride)
+	{
+		return MatchFormatOverride;
+	}
+	UWB_MatchFormatData* Format = RosterProfile ? RosterProfile->DefaultMatchFormat.Get() : nullptr;
+	if (!Format && RosterProfile && !bWarnedNoFormat)
+	{
+		bWarnedNoFormat = true;
+		UE_LOG(LogWBTeamRoster, Warning, TEXT("%s: no DefaultMatchFormat (DA_MatchFormat_4v4 expected) and no override. The match roster cannot be built."), *GetPathNameSafe(RosterProfile));
+	}
+	return Format;
+}
+
+void UWB_TeamRosterComponent::SetMatchFormatOverride(UWB_MatchFormatData* Format)
+{
+	MatchFormatOverride = Format;
+	UE_LOG(LogWBTeamRoster, Log, TEXT("Match format override: %s."), Format ? *Format->GetName() : TEXT("none (default format)"));
+}
+
+int32 UWB_TeamRosterComponent::PlaceIndexOf(const FGameplayTag& Place)
+{
+	if (Place.MatchesTagExact(WBTags::Match_Place_Center))
+	{
+		return 0;
+	}
+	if (Place.MatchesTagExact(WBTags::Match_Place_Left))
+	{
+		return 1;
+	}
+	if (Place.MatchesTagExact(WBTags::Match_Place_Right))
+	{
+		return 2;
+	}
+	return Place.MatchesTagExact(WBTags::Match_Place_Goalkeeper) ? 3 : 4;
+}
+
+FGameplayTag UWB_TeamRosterComponent::GetCharacterPlaceTag(const APawn* Character) const
+{
+	const FRosterEntry* Entry = FindEntry(Character);
+	return Entry ? Entry->Place : FGameplayTag();
+}
+
+bool UWB_TeamRosterComponent::IsGoalkeeper(const APawn* Character) const
+{
+	const FRosterEntry* Entry = FindEntry(Character);
+	if (!Entry)
+	{
+		return false;
+	}
+	if (Entry->Place.MatchesTagExact(WBTags::Match_Place_Goalkeeper))
+	{
+		return true;
+	}
+	return bUseSlotComposition && CompositionSlots.IsValidIndex(Entry->SlotIndex) && CompositionSlots[Entry->SlotIndex].ForcedRole.MatchesTagExact(WBTags::AI_ForcedRole_Goalkeeper);
+}
+
+EWB_SoccerRole UWB_TeamRosterComponent::GetPlaceRoleOf(const APawn* Character) const
+{
+	const FRosterEntry* Entry = FindEntry(Character);
+	if (!Entry)
+	{
+		return EWB_SoccerRole::None;
+	}
+	if (IsGoalkeeper(Character))
+	{
+		return EWB_SoccerRole::Goalkeeper;
+	}
+	const UWB_MatchFormatData* Format = MatchFormatOverride ? MatchFormatOverride.Get() : (RosterProfile ? RosterProfile->DefaultMatchFormat.Get() : nullptr);
+	return Format ? Format->GetStartRoleOfPlace(Entry->Place) : EWB_SoccerRole::None;
+}
+
+APawn* UWB_TeamRosterComponent::GetGoalkeeperOfTeam(int32 TeamIndex) const
+{
+	for (const FRosterEntry& Entry : Entries)
+	{
+		APawn* Character = Entry.Character.Get();
+		if (Entry.TeamIndex == TeamIndex && Character && IsGoalkeeper(Character))
+		{
+			return Character;
+		}
+	}
+	return nullptr;
 }
 
 // ---- Setup ----
@@ -145,9 +237,9 @@ bool UWB_TeamRosterComponent::BuildRoster()
 	{
 		BuildFromSlots(SpawnPoints);
 	}
-	else
+	else if (!BuildFromFormat(SpawnPoints))
 	{
-		BuildFromPlayersPerTeam(SpawnPoints);
+		return false;
 	}
 
 	Entries.StableSort([](const FRosterEntry& A, const FRosterEntry& B)
@@ -158,26 +250,33 @@ bool UWB_TeamRosterComponent::BuildRoster()
 
 	for (const FRosterEntry& Entry : Entries)
 	{
-		PlaceCharacter(Entry.Character.Get(), Entry.TeamIndex, Entry.PlaceIndex, SpawnPoints[Entry.TeamIndex]);
+		PlaceCharacter(Entry.Character.Get(), Entry.TeamIndex, Entry.Place, SpawnPoints[Entry.TeamIndex]);
 	}
 	for (const FRosterEntry& Entry : Entries)
 	{
 		OnRosterCharacterAdded.Broadcast(Entry.Character.Get(), Entry.TeamIndex, Entry.PlaceIndex);
 	}
 
+	const UWB_MatchFormatData* Format = GetMatchFormat();
+	const FString FormatName = Format ? Format->GetName() : FString(TEXT("no format"));
 	const FString Rule = bUseSlotComposition
-		? FString::Printf(TEXT("composition of %d places"), CompositionSlots.Num())
-		: FString::Printf(TEXT("%d per team"), RosterProfile->PlayersPerTeam);
+		? FString::Printf(TEXT("composition of %d places, %s"), CompositionSlots.Num(), *FormatName)
+		: FormatName;
 	UE_LOG(LogWBTeamRoster, Log, TEXT("BuildRoster: %d characters (%s), %d bot(s), bots %s."), Entries.Num(), *Rule, GetBotCount(), bBotsActive ? TEXT("on") : TEXT("off"));
 	return true;
 }
 
-void UWB_TeamRosterComponent::BuildFromPlayersPerTeam(AWB_TeamSpawnPoint* SpawnPoints[2])
+bool UWB_TeamRosterComponent::BuildFromFormat(AWB_TeamSpawnPoint* SpawnPoints[2])
 {
 	UWorld* World = GetWorld();
-	const int32 PerTeam = RosterProfile->PlayersPerTeam;
+	const UWB_MatchFormatData* Format = GetMatchFormat();
+	if (!Format)
+	{
+		return false;
+	}
+	const TArray<FWB_MatchFieldSlot>& FieldSlots = Format->FieldSlots;
 
-	// Humans first, in ID order: they take the first places of their team.
+	// Humans first, in ID order: they take the field places of their team in the format order (Center first), never the Goalkeeper place.
 	int32 Taken[NumTeams] = { 0, 0 };
 	const int32 NumLocal = World->GetGameInstance() ? World->GetGameInstance()->GetNumLocalPlayers() : 0;
 	for (int32 PlayerIndex = 0; PlayerIndex < NumLocal; ++PlayerIndex)
@@ -190,25 +289,28 @@ void UWB_TeamRosterComponent::BuildFromPlayersPerTeam(AWB_TeamSpawnPoint* SpawnP
 			UE_LOG(LogWBTeamRoster, Warning, TEXT("BuildRoster: player %d has no pawn or no team (%d), left out of the roster."), PlayerIndex + 1, Team);
 			continue;
 		}
-		if (Taken[Team] >= PerTeam)
+		if (Taken[Team] >= FieldSlots.Num())
 		{
-			UE_LOG(LogWBTeamRoster, Warning, TEXT("BuildRoster: team %d is full (%d places), player %d left out of the roster."), Team, PerTeam, PlayerIndex + 1);
+			UE_LOG(LogWBTeamRoster, Warning, TEXT("BuildRoster: team %d is full (%d field places in %s), player %d left out of the roster."), Team, FieldSlots.Num(), *Format->GetName(), PlayerIndex + 1);
 			continue;
 		}
-		Entries.Add({ Pawn, Team, Taken[Team]++ });
+		const FGameplayTag& Place = FieldSlots[Taken[Team]++].Place;
+		Entries.Add({ Pawn, Team, PlaceIndexOf(Place), INDEX_NONE, Place });
 	}
 
-	// Bots on the free places.
+	// Bots on the free field places, then the goalkeeper.
+	const TArray<FGameplayTag> TeamPlaces = Format->GetTeamPlaces();
 	for (int32 Team = 0; Team < NumTeams; ++Team)
 	{
-		for (int32 Place = Taken[Team]; Place < PerTeam; ++Place)
+		for (int32 i = Taken[Team]; i < TeamPlaces.Num(); ++i)
 		{
-			if (APawn* Bot = SpawnBotCharacter(Team, Place, SpawnPoints[Team]))
+			if (APawn* Bot = SpawnBotCharacter(Team, TeamPlaces[i], SpawnPoints[Team]))
 			{
-				Entries.Add({ Bot, Team, Place });
+				Entries.Add({ Bot, Team, PlaceIndexOf(TeamPlaces[i]), INDEX_NONE, TeamPlaces[i] });
 			}
 		}
 	}
+	return true;
 }
 
 void UWB_TeamRosterComponent::BuildFromSlots(AWB_TeamSpawnPoint* SpawnPoints[2])
@@ -227,10 +329,21 @@ void UWB_TeamRosterComponent::BuildFromSlots(AWB_TeamSpawnPoint* SpawnPoints[2])
 			UE_LOG(LogWBTeamRoster, Warning, TEXT("BuildRoster: place %d has team %d (0 or 1 expected), skipped."), SlotIndex, Slot.Team);
 			continue;
 		}
+		if (!Slot.Place.IsValid())
+		{
+			UE_LOG(LogWBTeamRoster, Warning, TEXT("BuildRoster: place %d has no Place (Match.Place.*), skipped."), SlotIndex);
+			continue;
+		}
+		const bool bGoalkeeperSlot = Slot.Place.MatchesTagExact(WBTags::Match_Place_Goalkeeper) || Slot.ForcedRole.MatchesTagExact(WBTags::AI_ForcedRole_Goalkeeper);
 		if (Slot.ControlType.MatchesTagExact(WBTags::Gym_Control_Player))
 		{
-			PlayerSlots.Add(SlotIndex);
-			continue;
+			if (!bGoalkeeperSlot)
+			{
+				PlayerSlots.Add(SlotIndex);
+				continue;
+			}
+			// The goalkeeper is always a bot (devis match 4v4).
+			UE_LOG(LogWBTeamRoster, Warning, TEXT("BuildRoster: place %d is a goalkeeper place driven by Gym.Control.Player: a bot takes it (a human is never the goalkeeper)."), SlotIndex);
 		}
 		if (!Slot.ControlType.MatchesTagExact(WBTags::Gym_Control_Bot))
 		{
@@ -256,10 +369,9 @@ void UWB_TeamRosterComponent::BuildFromSlots(AWB_TeamSpawnPoint* SpawnPoints[2])
 		}
 		const int32 SlotIndex = PlayerSlots[NextPlayerSlot++];
 		const FWB_RosterSlot& Slot = CompositionSlots[SlotIndex];
-		const int32 PlaceIndex = Slot.SpawnPlace - 1;
 		FVector Floor;
 		FRotator Rotation;
-		ComputePlace(Slot.Team, PlaceIndex, SpawnPoints[Slot.Team], Floor, Rotation);
+		ComputePlace(Slot.Team, Slot.Place, SpawnPoints[Slot.Team], Floor, Rotation);
 		APawn* Pawn = EnsureHumanPawn(PlayerController, Floor, Rotation);
 		if (!Pawn)
 		{
@@ -270,7 +382,7 @@ void UWB_TeamRosterComponent::BuildFromSlots(AWB_TeamSpawnPoint* SpawnPoints[2])
 		{
 			PlayerState->SetTeam(Slot.Team);
 		}
-		Entries.Add({ Pawn, Slot.Team, PlaceIndex, SlotIndex });
+		Entries.Add({ Pawn, Slot.Team, PlaceIndexOf(Slot.Place), SlotIndex, Slot.Place });
 	}
 
 	// Player places left without a human: a bot takes them.
@@ -284,9 +396,9 @@ void UWB_TeamRosterComponent::BuildFromSlots(AWB_TeamSpawnPoint* SpawnPoints[2])
 	for (const int32 SlotIndex : BotSlots)
 	{
 		const FWB_RosterSlot& Slot = CompositionSlots[SlotIndex];
-		if (APawn* Bot = SpawnBotCharacter(Slot.Team, Slot.SpawnPlace - 1, SpawnPoints[Slot.Team]))
+		if (APawn* Bot = SpawnBotCharacter(Slot.Team, Slot.Place, SpawnPoints[Slot.Team]))
 		{
-			Entries.Add({ Bot, Slot.Team, Slot.SpawnPlace - 1, SlotIndex });
+			Entries.Add({ Bot, Slot.Team, PlaceIndexOf(Slot.Place), SlotIndex, Slot.Place });
 		}
 	}
 }
@@ -408,12 +520,17 @@ APawn* UWB_TeamRosterComponent::GetCharacterAtSlot(int32 SlotIndex) const
 
 FGameplayTag UWB_TeamRosterComponent::GetForcedRoleOf(const APawn* Character) const
 {
-	if (!bUseSlotComposition)
+	const FRosterEntry* Entry = FindEntry(Character);
+	if (!Entry)
 	{
 		return FGameplayTag();
 	}
-	const FRosterEntry* Entry = FindEntry(Character);
-	return Entry && CompositionSlots.IsValidIndex(Entry->SlotIndex) ? CompositionSlots[Entry->SlotIndex].ForcedRole : FGameplayTag();
+	// The Goalkeeper place is a permanent goalkeeper, in the match and in the gyms (devis match 4v4, lot 3).
+	if (Entry->Place.MatchesTagExact(WBTags::Match_Place_Goalkeeper))
+	{
+		return WBTags::AI_ForcedRole_Goalkeeper;
+	}
+	return bUseSlotComposition && CompositionSlots.IsValidIndex(Entry->SlotIndex) ? CompositionSlots[Entry->SlotIndex].ForcedRole : FGameplayTag();
 }
 
 AWB_SoccerAIController_Base* UWB_TeamRosterComponent::SpawnBot(int32 TeamIndex, const FVector& Location, const FRotator& Rotation)
@@ -451,7 +568,7 @@ AWB_SoccerAIController_Base* UWB_TeamRosterComponent::SpawnBot(int32 TeamIndex, 
 	return Bot;
 }
 
-APawn* UWB_TeamRosterComponent::SpawnBotCharacter(int32 TeamIndex, int32 PlaceIndex, AWB_TeamSpawnPoint* SpawnPoint)
+APawn* UWB_TeamRosterComponent::SpawnBotCharacter(int32 TeamIndex, const FGameplayTag& Place, AWB_TeamSpawnPoint* SpawnPoint)
 {
 	UWorld* World = GetWorld();
 	const AGameModeBase* GameMode = World ? World->GetAuthGameMode() : nullptr;
@@ -464,7 +581,7 @@ APawn* UWB_TeamRosterComponent::SpawnBotCharacter(int32 TeamIndex, int32 PlaceIn
 
 	FVector Floor;
 	FRotator Rotation;
-	ComputePlace(TeamIndex, PlaceIndex, SpawnPoint, Floor, Rotation);
+	ComputePlace(TeamIndex, Place, SpawnPoint, Floor, Rotation);
 	// Spawned a bit above its place, then put exactly on it by PlaceCharacter.
 	const FTransform Transform(Rotation, Floor + FVector(0.f, 0.f, 100.f));
 
@@ -493,36 +610,99 @@ APawn* UWB_TeamRosterComponent::SpawnBotCharacter(int32 TeamIndex, int32 PlaceIn
 void UWB_TeamRosterComponent::FindSpawnPoints(AWB_TeamSpawnPoint*& OutRed, AWB_TeamSpawnPoint*& OutBlue) const
 {
 	AWB_TeamSpawnPoint* Found[NumTeams] = { nullptr, nullptr };
-	const int32 PerTeam = RosterProfile ? RosterProfile->PlayersPerTeam : 0;
 	for (int32 Team = 0; Team < NumTeams; ++Team)
 	{
 		Found[Team] = AWB_TeamSpawnPoint::FindForTeam(this, Team);
 		if (!Found[Team])
 		{
-			UE_LOG(LogWBTeamRoster, Warning, TEXT("No BP_TeamSpawnPoint for team %d: its characters appear side by side around (0, 0, 0)."), Team);
-		}
-		else if (Found[Team]->GetPlaceCount() < PerTeam)
-		{
-			UE_LOG(LogWBTeamRoster, Warning, TEXT("%s has %d places for %d characters: the others appear around (0, 0, 0)."), *Found[Team]->GetName(), Found[Team]->GetPlaceCount(), PerTeam);
+			UE_LOG(LogWBTeamRoster, Warning, TEXT("No BP_TeamSpawnPoint for team %d: its field characters appear side by side around (0, 0, 0)."), Team);
 		}
 	}
 	OutRed = Found[0];
 	OutBlue = Found[1];
 }
 
-void UWB_TeamRosterComponent::ComputePlace(int32 TeamIndex, int32 PlaceIndex, const AWB_TeamSpawnPoint* SpawnPoint, FVector& OutFloor, FRotator& OutRotation) const
+void UWB_TeamRosterComponent::ComputePlace(int32 TeamIndex, const FGameplayTag& Place, const AWB_TeamSpawnPoint* SpawnPoint, FVector& OutFloor, FRotator& OutRotation) const
 {
-	FTransform Place;
-	if (SpawnPoint && SpawnPoint->GetPlaceTransform(PlaceIndex, Place))
+	if (Place.MatchesTagExact(WBTags::Match_Place_Goalkeeper))
 	{
-		OutFloor = Place.GetLocation();
-		OutRotation = FRotator(0.f, Place.Rotator().Yaw, 0.f);
+		// The goalkeeper appears at its own goal (devis match 4v4, lot 2).
+		if (const UWB_GoalkeeperSpawnComponent* GoalkeeperSpawn = UWB_GoalkeeperSpawnComponent::FindForTeam(this, TeamIndex))
+		{
+			OutFloor = GoalkeeperSpawn->GetComponentLocation();
+			OutRotation = FRotator(0.f, GoalkeeperSpawn->GetComponentRotation().Yaw, 0.f);
+			return;
+		}
+		if (ComputeGoalkeeperFallback(TeamIndex, OutFloor, OutRotation))
+		{
+			UE_LOG(LogWBTeamRoster, Warning, TEXT("No goalkeeper spawn (UWB_GoalkeeperSpawnComponent on BP_GoalPost_01) for team %d: its goalkeeper appears in front of its goal."), TeamIndex);
+			return;
+		}
+		UE_LOG(LogWBTeamRoster, Warning, TEXT("No goalkeeper spawn nor goal for team %d: its goalkeeper appears with its team around (0, 0, 0)."), TeamIndex);
+		int32 Rank = 0;
+		int32 Count = 1;
+		GetFieldRank(TeamIndex, Place, Rank, Count);
+		ComputeFallbackPlace(TeamIndex, Count, Count + 1, OutFloor, OutRotation);
 		return;
 	}
-	ComputeFallbackPlace(TeamIndex, PlaceIndex, OutFloor, OutRotation);
+
+	FTransform PlaceTransform;
+	if (SpawnPoint && SpawnPoint->GetPlaceTransformForTag(Place, PlaceTransform))
+	{
+		OutFloor = PlaceTransform.GetLocation();
+		OutRotation = FRotator(0.f, PlaceTransform.Rotator().Yaw, 0.f);
+		return;
+	}
+	if (SpawnPoint)
+	{
+		UE_LOG(LogWBTeamRoster, Warning, TEXT("%s has no place %s: its character appears around (0, 0, 0)."), *SpawnPoint->GetName(), *Place.ToString());
+	}
+	int32 Rank = 0;
+	int32 Count = 1;
+	GetFieldRank(TeamIndex, Place, Rank, Count);
+	ComputeFallbackPlace(TeamIndex, Rank, Count, OutFloor, OutRotation);
 }
 
-void UWB_TeamRosterComponent::ComputeFallbackPlace(int32 TeamIndex, int32 PlaceIndex, FVector& OutFloor, FRotator& OutRotation) const
+void UWB_TeamRosterComponent::GetFieldRank(int32 TeamIndex, const FGameplayTag& Place, int32& OutRank, int32& OutCount) const
+{
+	TArray<FGameplayTag> FieldPlaces;
+	if (bUseSlotComposition)
+	{
+		for (const FWB_RosterSlot& Slot : CompositionSlots)
+		{
+			if (Slot.Team == TeamIndex && !Slot.Place.MatchesTagExact(WBTags::Match_Place_Goalkeeper))
+			{
+				FieldPlaces.AddUnique(Slot.Place);
+			}
+		}
+	}
+	else if (const UWB_MatchFormatData* Format = GetMatchFormat())
+	{
+		for (const FWB_MatchFieldSlot& Slot : Format->FieldSlots)
+		{
+			FieldPlaces.AddUnique(Slot.Place);
+		}
+	}
+	OutCount = FMath::Max(FieldPlaces.Num(), 1);
+	OutRank = FMath::Max(FieldPlaces.IndexOfByKey(Place), 0);
+}
+
+bool UWB_TeamRosterComponent::ComputeGoalkeeperFallback(int32 TeamIndex, FVector& OutFloor, FRotator& OutRotation) const
+{
+	const UWB_TeamGoalComponent* Goal = UWB_TeamGoalComponent::FindGoalDefendedBy(this, TeamIndex);
+	if (!Goal || !HasProfile())
+	{
+		return false;
+	}
+	const FVector FieldDirection = Goal->GetFieldDirection();
+	FVector Point = Goal->GetAimLocation() + FieldDirection * RosterProfile->GoalkeeperFallbackDistance;
+	ProjectToFloor(Point, RosterProfile->FallbackSpacing * 0.5f);
+	OutFloor = Point;
+	OutRotation = FRotator(0.f, FieldDirection.Rotation().Yaw, 0.f);
+	return true;
+}
+
+void UWB_TeamRosterComponent::ComputeFallbackPlace(int32 TeamIndex, int32 Rank, int32 Count, FVector& OutFloor, FRotator& OutRotation) const
 {
 	if (!HasProfile())
 	{
@@ -532,7 +712,8 @@ void UWB_TeamRosterComponent::ComputeFallbackPlace(int32 TeamIndex, int32 PlaceI
 	}
 	const float Radius = RosterProfile->FallbackRadius;
 	const float Spacing = RosterProfile->FallbackSpacing;
-	const int32 PerTeam = RosterProfile->PlayersPerTeam;
+	const int32 PlaceIndex = Rank;
+	const int32 PerTeam = Count;
 
 	// The team stands on its own half: opposite to the goal it attacks (red on -X, blue on +X without goals).
 	FVector Side = TeamIndex == 0 ? -FVector::ForwardVector : FVector::ForwardVector;
@@ -588,7 +769,7 @@ bool UWB_TeamRosterComponent::ProjectToFloor(FVector& Point, float SideExtent) c
 	return false;
 }
 
-void UWB_TeamRosterComponent::PlaceCharacter(APawn* Character, int32 TeamIndex, int32 PlaceIndex, const AWB_TeamSpawnPoint* SpawnPoint, const FVector& Offset) const
+void UWB_TeamRosterComponent::PlaceCharacter(APawn* Character, int32 TeamIndex, const FGameplayTag& Place, const AWB_TeamSpawnPoint* SpawnPoint, const FVector& Offset) const
 {
 	if (!Character)
 	{
@@ -596,7 +777,7 @@ void UWB_TeamRosterComponent::PlaceCharacter(APawn* Character, int32 TeamIndex, 
 	}
 	FVector Floor;
 	FRotator Rotation;
-	ComputePlace(TeamIndex, PlaceIndex, SpawnPoint, Floor, Rotation);
+	ComputePlace(TeamIndex, Place, SpawnPoint, Floor, Rotation);
 	if (!Offset.IsNearlyZero())
 	{
 		Floor += Offset;
@@ -644,7 +825,9 @@ void UWB_TeamRosterComponent::PlaceAllCharacters(const FVector& Offset)
 	for (const FRosterEntry& Entry : Entries)
 	{
 		APawn* Character = Entry.Character.Get();
-		PlaceCharacter(Character, Entry.TeamIndex, Entry.PlaceIndex, SpawnPoints[Entry.TeamIndex], Offset);
+		// The goalkeepers go back to their goal, the formation shift does not move them.
+		const bool bGoalkeeper = Entry.Place.MatchesTagExact(WBTags::Match_Place_Goalkeeper);
+		PlaceCharacter(Character, Entry.TeamIndex, Entry.Place, SpawnPoints[Entry.TeamIndex], bGoalkeeper ? FVector::ZeroVector : Offset);
 		// After a goal or a ball out, every bot may Dash on a player again at once.
 		if (AWB_SoccerAIController_Base* Bot = Character ? Cast<AWB_SoccerAIController_Base>(Character->GetController()) : nullptr)
 		{
@@ -718,7 +901,7 @@ bool UWB_TeamRosterComponent::SwitchToPointedTeammate(APlayerController* PlayerC
 	}
 
 	// World direction of the stick (last movement input), zero at rest.
-	APawn* Target = UWB_TeamLibrary::FindDirectionalAlly(Pawn, Pawn->GetLastMovementInputVector(), true);
+	APawn* Target = UWB_TeamLibrary::FindDirectionalAlly(Pawn, Pawn->GetLastMovementInputVector(), true, true);
 	if (!Target || !SwitchToCharacter(PlayerController, Target))
 	{
 		return false;
@@ -806,8 +989,8 @@ bool UWB_TeamRosterComponent::PassToward(APlayerController* PlayerController, AP
 		return false;
 	}
 	LastSwitchTimes.Add(PlayerController, GetWorld()->GetTimeSeconds());
-	// The passer takes the receiver when it catches the ball (HandleBallPossessionChanged). A receiver driven by another human only gets the ball.
-	if (Ball && Receiver && Cast<AWB_SoccerAIController_Base>(Receiver->GetController()))
+	// The passer takes the receiver when it catches the ball (HandleBallPossessionChanged). A receiver driven by another human, or the goalkeeper, only gets the ball.
+	if (Ball && Receiver && Cast<AWB_SoccerAIController_Base>(Receiver->GetController()) && !IsGoalkeeper(Receiver))
 	{
 		PendingPasses.Add({ PlayerController, Receiver, Ball });
 	}
@@ -823,6 +1006,12 @@ bool UWB_TeamRosterComponent::SwitchToCharacter(APlayerController* PlayerControl
 	AWB_SoccerAIController_Base* Bot = Cast<AWB_SoccerAIController_Base>(Target->GetController());
 	if (!Bot)
 	{
+		return false;
+	}
+	// The goalkeeper is always a bot (devis match 4v4, lot 3).
+	if (IsGoalkeeper(Target))
+	{
+		UE_LOG(LogWBTeamRoster, Verbose, TEXT("SwitchToCharacter: %s is the goalkeeper, never driven by a human."), *Target->GetName());
 		return false;
 	}
 
@@ -884,7 +1073,8 @@ void UWB_TeamRosterComponent::HandleBallPossessionChanged(AActor* Ball, AActor* 
 		LastHumanHolders.Add(Team, HumanHolder);
 		return;
 	}
-	if (RosterProfile->bTakeBotCarrier && Cast<AWB_SoccerAIController_Base>(Holder->GetController()))
+	// The goalkeeper keeps the ball and relaunches it itself: no human takes it.
+	if (RosterProfile->bTakeBotCarrier && Cast<AWB_SoccerAIController_Base>(Holder->GetController()) && !IsGoalkeeper(Holder))
 	{
 		if (APlayerController* Human = FindHumanForTeam(Team, Holder))
 		{
@@ -981,12 +1171,13 @@ bool UWB_TeamRosterComponent::AddHumanCharacter(APlayerController* PlayerControl
 	}
 	const int32 Team = UWB_TeamLibrary::GetTeamOf(PlayerController);
 
-	// The bot character with the highest place of the team.
+	// The bot field character with the highest place of the team (never the goalkeeper).
 	const FRosterEntry* Best = nullptr;
 	for (const FRosterEntry& Entry : Entries)
 	{
 		const APawn* Character = Entry.Character.Get();
-		if (Entry.TeamIndex == Team && Character && Cast<AWB_SoccerAIController_Base>(Character->GetController()) && (!Best || Entry.PlaceIndex > Best->PlaceIndex))
+		if (Entry.TeamIndex == Team && Character && Cast<AWB_SoccerAIController_Base>(Character->GetController()) && !IsGoalkeeper(Character)
+			&& (!Best || Entry.PlaceIndex > Best->PlaceIndex))
 		{
 			Best = &Entry;
 		}

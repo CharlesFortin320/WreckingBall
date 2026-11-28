@@ -340,6 +340,39 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SoccerAI|Goalkeeper")
 	bool bDrawGoalkeeperDebug = false;
 
+	// ---- Goalkeeper, Relaunch (devis match 4v4, lot 6) ----
+
+	/**
+	 * True: a Goalkeeper that holds the ball (a pass from a teammate, a catch, an interception) keeps it, then passes it to the clearest field teammate
+	 * (line of sight, far from the opponents); with nobody clear after GoalkeeperHoldTimeMax, or under a threat, it clears forward. False: it clears forward at once.
+	 * Debug (bDrawGoalkeeperDebug): the line to each candidate (green: valid, red: refused) and its score.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SoccerAI|Goalkeeper|Relaunch")
+	bool bGoalkeeperRelaunch = false;
+
+	/** Relaunch: seconds the Goalkeeper keeps the ball at least before passing (readability). A threat passes at once. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SoccerAI|Goalkeeper|Relaunch", meta = (ClampMin = "0", Units = "Seconds", EditCondition = "bGoalkeeperRelaunch"))
+	float GoalkeeperRelaunchMinHoldTime = 0.4f;
+
+	/** Relaunch: seconds the Goalkeeper keeps the ball at most. Nobody clear by then: it clears forward. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SoccerAI|Goalkeeper|Relaunch", meta = (ClampMin = "0", Units = "Seconds", EditCondition = "bGoalkeeperRelaunch"))
+	float GoalkeeperHoldTimeMax = 2.f;
+
+	/** Relaunch: a teammate is clear when its nearest opponent is at least this many cm away. Nearer: the teammate is refused. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SoccerAI|Goalkeeper|Relaunch", meta = (ClampMin = "0", Units = "Centimeters", EditCondition = "bGoalkeeperRelaunch"))
+	float RelaunchClearRadius = 300.f;
+
+	/** Relaunch: an opponent nearer than this many cm to the pass line (ball to teammate) blocks it, like a wall or an object. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SoccerAI|Goalkeeper|Relaunch", meta = (ClampMin = "0", Units = "Centimeters", EditCondition = "bGoalkeeperRelaunch"))
+	float RelaunchLaneOpponentRadius = 80.f;
+
+	/**
+	 * Relaunch score of a teammate = distance in cm to its nearest opponent + RelaunchForwardBias x how far it stands toward the opponent goal (cm, from the
+	 * Goalkeeper). 0: only the clearest counts. 0.3: a teammate 100 cm further forward is worth 30 cm of clearance.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SoccerAI|Goalkeeper|Relaunch", meta = (ClampMin = "0", EditCondition = "bGoalkeeperRelaunch"))
+	float RelaunchForwardBias = 0.3f;
+
 	// ---- Goalkeeper, Threat ----
 
 	/**

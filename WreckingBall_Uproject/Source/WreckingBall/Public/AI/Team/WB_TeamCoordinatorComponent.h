@@ -14,9 +14,10 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FWB_OnTeamRolesChanged, int32, TeamI
 /**
  * Team manager of the phase F (devis NPC): the only one that decides the roles of its team (Attacker, Defender, Goalkeeper).
  * Two instances on BP_SoccerGamemode, one per team (TeamIndex). Omniscient: it reads every member, the opponents, the ball and the goals.
- * Roles: Goalkeeper = the member nearest to its goal (team of 2 or more; never the Attacker nor the presser, devis gardien); Attacker = the carrier when the team
- * holds the ball, else the member nearest to the ball among the others;
- * Defender = the rest. On top of that, one bot always presses the opponent attacker. Hysteresis (AIProfile Team section) against flicker.
+ * Roles (devis match 4v4): the goalkeeper of the Goalkeeper place keeps its role (never elected, never the Attacker nor the presser); the field places
+ * of the match format may fix the other roles (4v4: Center = Attacker, Left / Right = Defenders). Without a fixed role (3v3): Attacker = the carrier when
+ * the team holds the ball, else the member nearest to the ball; Defender = the rest. Legacy (format without dedicated goalkeeper): Goalkeeper = the member
+ * nearest to its goal (team of 2 or more). On top of that, one bot always presses the opponent attacker. Hysteresis (AIProfile Team section) against flicker.
  * Humans get no order: their role is deduced from their position, and the bots are organized around them.
  * Each bot (AWB_SoccerAIController_Base) receives its role through SetTeamRole. Active only when AIProfile->bUseTeamRoles.
  */

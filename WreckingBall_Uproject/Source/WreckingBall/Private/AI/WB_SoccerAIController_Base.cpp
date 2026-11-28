@@ -333,6 +333,37 @@ void AWB_SoccerAIController_Base::TickClearBall(ACharacter* Me, float DeltaSecon
 	}
 	const UWB_SoccerAIProfile* Profile = GetActiveProfile();
 	Commands->StopMoving();
+
+	// Relaunch (devis match 4v4, lot 6): keep the ball, pass to the clearest teammate; nobody clear in time, or a threat with nobody: clear forward.
+	if (Profile->bGoalkeeperRelaunch && IsGoalkeeping())
+	{
+		const double Now = GetWorld()->GetTimeSeconds();
+		if (KeeperHoldStartTime < 0.0)
+		{
+			KeeperHoldStartTime = Now;
+		}
+		const double Held = Now - KeeperHoldStartTime;
+		if (Held < Profile->GoalkeeperHoldTimeMax || bKeeperThreat)
+		{
+			APawn* Target = FindRelaunchTarget(Me, Profile->bDrawGoalkeeperDebug);
+			if (Target)
+			{
+				TurnToward(Me, (Target->GetActorLocation() - Me->GetActorLocation()).GetSafeNormal2D(), DeltaSeconds);
+				if ((bKeeperThreat || Held >= Profile->GoalkeeperRelaunchMinHoldTime) && Commands->RequestPass(Target, 0.f))
+				{
+					KeeperHoldStartTime = -1.0;
+				}
+				return;
+			}
+			if (!bKeeperThreat)
+			{
+				// Nobody clear yet: keep the ball, face the opponent goal.
+				TurnToward(Me, (Goal->GetAimLocation() - Me->GetActorLocation()).GetSafeNormal2D(), DeltaSeconds);
+				return;
+			}
+		}
+	}
+
 	// Same aim as a shot (toward the opponent goal, ShootAimJitter), then a short charged kick: TickCharge releases it.
 	const float Remaining = TurnToward(Me, GetShotDirection(Me, Goal), DeltaSeconds);
 	if (Remaining <= Profile->ShootAimTolerance && IsActionAllowed(Profile, Profile->bAllowShoot))

@@ -4,12 +4,14 @@
 #include "Components/ActorComponent.h"
 #include "Engine/TimerHandle.h"
 #include "GameplayTagContainer.h"
+#include "AI/Team/WB_SoccerTeamTypes.h"
 #include "Match/Roster/WB_TeamRosterTypes.h"
 #include "WB_TeamRosterComponent.generated.h"
 
 class AWB_SoccerAIController_Base;
 class AWB_TeamSpawnPoint;
 class APlayerController;
+class UWB_MatchFormatData;
 class UWB_TeamRosterProfile;
 class UWB_PlayerCommandComponent;
 
@@ -19,14 +21,17 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FWB_OnRosterCharacterSwitched, AP
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FWB_OnRosterBotsToggled, bool, bBotsActive, int32, BotCount);
 
 /**
- * The 3 versus 3 match roster (devis match 3v3, lot A). Added to BP_SoccerGamemode.
- * At kickoff, each team gets exactly RosterProfile->PlayersPerTeam characters: the humans (P1 = gamepad 1 + keyboard, P2..P4 = gamepads 2..4)
- * take the first places of their team in ID order, bots (BotControllerClass, each with its own AWB_SoccerPlayerState) fill the rest.
- * Each character keeps its place: it appears there at kickoff and after each goal (AWB_TeamSpawnPoint, else a circle around the origin).
+ * The match roster (devis match 3v3, lot A; devis match 4v4). Added to BP_SoccerGamemode.
+ * At kickoff, each team gets the places of the match format (GetMatchFormat: 4v4 = Center, Left, Right + Goalkeeper; 3v3 = Center, Left + Goalkeeper):
+ * the humans (P1 = gamepad 1 + keyboard, P2..P4 = gamepads 2..4) take the field places of their team in ID order (Center first), bots
+ * (BotControllerClass, each with its own AWB_SoccerPlayerState) fill the rest. The Goalkeeper place is always a bot goalkeeper (AI.ForcedRole.Goalkeeper):
+ * no switch, pass, carrier rule or late join ever gives it to a human.
+ * Each character keeps its place: it appears there at kickoff and after each goal (field places: AWB_TeamSpawnPoint; Goalkeeper: UWB_GoalkeeperSpawnComponent
+ * on its goal; else a fallback around the origin or in front of the goal).
  * A human switches to a teammate bot, or passes and takes the receiver, with SwitchOrPass. The bots stay still until ToggleBots
  * unless RosterProfile->bStartBotsOnPlay.
- * Gyms (devis gym-camera-p1): SetSlotComposition replaces the "PlayersPerTeam on each team" rule by a list of places (team, control, forced role,
- * spawn place); RebuildRoster applies a new composition during the match. Off by default: without a composition, the match roster is unchanged.
+ * Gyms (devis gym-camera-p1): SetSlotComposition replaces the format places by a list of places (team, control, forced role, place);
+ * RebuildRoster applies a new composition during the match. Off by default: without a composition, the match roster follows the format.
  */
 UCLASS(Blueprintable, ClassGroup = (WreckingBall), meta = (BlueprintSpawnableComponent))
 class WRECKINGBALL_API UWB_TeamRosterComponent : public UActorComponent
@@ -77,14 +82,44 @@ public:
 	bool BuildRoster();
 
 	/**
-	 * Gyms: the next BuildRoster (or RebuildRoster) uses Slots instead of RosterProfile->PlayersPerTeam on each team. Places Gym.Control.Player
+	 * Format of the match: the override (SetMatchFormatOverride), else RosterProfile->DefaultMatchFormat. None (warning once) when both are empty.
+	 * Gives the places of each team (without a slot composition) and the role of each place.
+	 */
+	UFUNCTION(BlueprintPure, Category = "TeamRoster|Format")
+	UWB_MatchFormatData* GetMatchFormat() const;
+
+	/**
+	 * Debug and gyms: uses Format instead of RosterProfile->DefaultMatchFormat (None: back to the default). Takes effect at the next BuildRoster
+	 * or RebuildRoster; the place roles change at once.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "TeamRoster|Format")
+	void SetMatchFormatOverride(UWB_MatchFormatData* Format);
+
+	/** Place of a roster character (Match.Place.*). Empty when Character is not in the roster. */
+	UFUNCTION(BlueprintPure, Category = "TeamRoster|Format")
+	FGameplayTag GetCharacterPlaceTag(const APawn* Character) const;
+
+	/** True for the goalkeeper of a team: the character of the Goalkeeper place, or of a gym place forced to AI.ForcedRole.Goalkeeper. Never driven by a human. */
+	UFUNCTION(BlueprintPure, Category = "TeamRoster|Format")
+	bool IsGoalkeeper(const APawn* Character) const;
+
+	/** Role given by the place of Character in the match format: Attacker / Defender (4v4), Goalkeeper, or None (the coordinator decides). */
+	UFUNCTION(BlueprintPure, Category = "TeamRoster|Format")
+	EWB_SoccerRole GetPlaceRoleOf(const APawn* Character) const;
+
+	/** Goalkeeper of TeamIndex (see IsGoalkeeper). None when the team has none. */
+	UFUNCTION(BlueprintPure, Category = "TeamRoster|Format")
+	APawn* GetGoalkeeperOfTeam(int32 TeamIndex) const;
+
+	/**
+	 * Gyms: the next BuildRoster (or RebuildRoster) uses Slots instead of the places of the match format. Places Gym.Control.Player
 	 * go to the local players in ID order (no player left: a bot, with a warning); a local player without a place gets no character (warning).
 	 * bInStartBotsOnPlay replaces RosterProfile->bStartBotsOnPlay. Does not rebuild by itself.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "TeamRoster|Composition")
 	void SetSlotComposition(const TArray<FWB_RosterSlot>& Slots, bool bInStartBotsOnPlay);
 
-	/** Goes back to the match rule (RosterProfile->PlayersPerTeam on each team) for the next BuildRoster or RebuildRoster. */
+	/** Goes back to the match rule (the places of the match format) for the next BuildRoster or RebuildRoster. */
 	UFUNCTION(BlueprintCallable, Category = "TeamRoster|Composition")
 	void ClearSlotComposition();
 
@@ -108,7 +143,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "TeamRoster|Composition")
 	APawn* GetCharacterAtSlot(int32 SlotIndex) const;
 
-	/** Forced role (AI.ForcedRole.*) of Character's place in the composition. Empty without a composition, or for a character without one. */
+	/** Forced role (AI.ForcedRole.*) of Character: AI.ForcedRole.Goalkeeper on the Goalkeeper place, else the forced role of its place in the composition. Empty otherwise. */
 	UFUNCTION(BlueprintPure, Category = "TeamRoster|Composition")
 	FGameplayTag GetForcedRoleOf(const APawn* Character) const;
 
@@ -122,7 +157,7 @@ public:
 
 	/**
 	 * Restart after the ball went out of bounds: moves every character to its kickoff place, the whole formation shifted so that
-	 * the kickoff ball location (BP_KickoffPoint) lands on BallLocation, then stops it. Each place is put back on the NavMesh
+	 * the kickoff ball location (BP_KickoffPoint) lands on BallLocation, then stops it. The goalkeepers go back to their goal, not shifted. Each place is put back on the NavMesh
 	 * (else on the floor below), so a shifted place that falls in a wall or outside the arena still gets a reachable spot.
 	 * Characters keep their kickoff facing.
 	 */
@@ -133,7 +168,8 @@ public:
 	 * The switch / pass button of PlayerController. Without the ball: takes the teammate bot pointed by the stick (nearest when the stick is at rest).
 	 * With the ball: passes toward the stick (UWB_PlayerCommandComponent::RequestDirectionalPass: aim assist, or a free pass); when a bot drives the receiver, PlayerController takes it as soon as it catches the ball
 	 * (the pass is cancelled if someone else catches it first). Pressed again while the pass travels: takes the receiver at once.
-	 * Never an opponent, never another human's character. Refused during RosterProfile->SwitchCooldown after the last switch or pass.
+	 * Never an opponent, never another human's character, never the goalkeeper (a pass to the goalkeeper leaves without a switch).
+	 * Refused during RosterProfile->SwitchCooldown after the last switch or pass.
 	 * RosterProfile->bSprintOnHold: the press also starts the sprint timer (sprint after SprintHoldTime), and without the ball the switch waits
 	 * for a short tap (ReleaseSwitchOrPass). Returns true when a switch, a pass or a pass charge happened (or, with bSprintOnHold, the press was taken).
 	 */
@@ -148,7 +184,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "TeamRoster")
 	bool ReleaseSwitchOrPass(APlayerController* PlayerController);
 
-	/** Gives Target (a teammate driven by a bot) to PlayerController; the bot takes the character PlayerController leaves, which keeps its state. Returns true on success. */
+	/** Gives Target (a teammate driven by a bot, not the goalkeeper) to PlayerController; the bot takes the character PlayerController leaves, which keeps its state. Returns true on success. */
 	UFUNCTION(BlueprintCallable, Category = "TeamRoster")
 	bool SwitchToCharacter(APlayerController* PlayerController, APawn* Target);
 
@@ -169,7 +205,7 @@ public:
 	int32 GetBotCount() const;
 
 	/**
-	 * A local player joined during the match (its team is registered): it takes the bot character with the highest place of its team,
+	 * A local player joined during the match (its team is registered): it takes the bot field character with the highest place of its team (never the goalkeeper),
 	 * and the pawn the GameMode gave it is destroyed (OnRosterCharacterRemoving first). Returns false when its team has no bot left.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "TeamRoster")
@@ -183,7 +219,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "TeamRoster")
 	TArray<APawn*> GetRosterCharacters() const;
 
-	/** Team and place (0 = place 1) of a roster character. Returns false when Character is not in the roster. */
+	/** Team and place of a roster character (PlaceIndex: 0 = Center, 1 = Left, 2 = Right, 3 = Goalkeeper). Returns false when Character is not in the roster. */
 	UFUNCTION(BlueprintPure, Category = "TeamRoster", meta = (ReturnDisplayName = "Found"))
 	bool GetCharacterPlace(const APawn* Character, int32& TeamIndex, int32& PlaceIndex) const;
 
@@ -225,22 +261,40 @@ private:
 	{
 		TWeakObjectPtr<APawn> Character;
 		int32 TeamIndex = -1;
+		/** 0 = Center, 1 = Left, 2 = Right, 3 = Goalkeeper (PlaceIndexOf). */
 		int32 PlaceIndex = 0;
 		/** Index in CompositionSlots (-1: match rule, no composition). */
 		int32 SlotIndex = INDEX_NONE;
+		/** Place (Match.Place.*). */
+		FGameplayTag Place;
 	};
 	TArray<FRosterEntry> Entries;
 
 	bool bBuilt = false;
 	bool bBotsActive = false;
 
+	/** Format set by SetMatchFormatOverride (None: RosterProfile->DefaultMatchFormat). */
+	UPROPERTY(Transient)
+	TObjectPtr<UWB_MatchFormatData> MatchFormatOverride;
+
+	mutable bool bWarnedNoFormat = false;
+
 	/** Slot composition of the gyms (SetSlotComposition). */
 	bool bUseSlotComposition = false;
 	bool bCompositionStartBotsOnPlay = false;
 	TArray<FWB_RosterSlot> CompositionSlots;
 
-	/** BuildRoster with the match rule: PlayersPerTeam characters on each team. */
-	void BuildFromPlayersPerTeam(AWB_TeamSpawnPoint* SpawnPoints[2]);
+	/** BuildRoster with the match rule: the places of the match format on each team. Returns false without a format. */
+	bool BuildFromFormat(AWB_TeamSpawnPoint* SpawnPoints[2]);
+
+	/** Index of a place for the ordering and OnRosterCharacterAdded: 0 = Center, 1 = Left, 2 = Right, 3 = Goalkeeper, 4 = unknown. */
+	static int32 PlaceIndexOf(const FGameplayTag& Place);
+
+	/** Fallback circle of a field place: its rank among the field places of TeamIndex (format, or composition), and their number. */
+	void GetFieldRank(int32 TeamIndex, const FGameplayTag& Place, int32& OutRank, int32& OutCount) const;
+
+	/** Fallback point of the goalkeeper of TeamIndex: GoalkeeperFallbackDistance in front of its goal. False when the team has no goal. */
+	bool ComputeGoalkeeperFallback(int32 TeamIndex, FVector& OutFloor, FRotator& OutRotation) const;
 
 	/** BuildRoster with CompositionSlots. */
 	void BuildFromSlots(AWB_TeamSpawnPoint* SpawnPoints[2]);
@@ -279,17 +333,20 @@ private:
 	/** Spawns a bot controller of TeamIndex with its own PlayerState, paused when the bots are off. */
 	AWB_SoccerAIController_Base* SpawnBot(int32 TeamIndex, const FVector& Location, const FRotator& Rotation);
 
-	/** Spawns a character driven by a new bot at place PlaceIndex of TeamIndex. */
-	APawn* SpawnBotCharacter(int32 TeamIndex, int32 PlaceIndex, AWB_TeamSpawnPoint* SpawnPoint);
+	/** Spawns a character driven by a new bot at the place Place of TeamIndex. */
+	APawn* SpawnBotCharacter(int32 TeamIndex, const FGameplayTag& Place, AWB_TeamSpawnPoint* SpawnPoint);
 
-	/** Floor point and facing of a place: the spawn point place, else the fallback circle. */
-	void ComputePlace(int32 TeamIndex, int32 PlaceIndex, const AWB_TeamSpawnPoint* SpawnPoint, FVector& OutFloor, FRotator& OutRotation) const;
+	/**
+	 * Floor point and facing of a place. Field places: the spawn point place, else the fallback circle. Goalkeeper: the UWB_GoalkeeperSpawnComponent
+	 * of its goal, else in front of the goal, else the fallback circle.
+	 */
+	void ComputePlace(int32 TeamIndex, const FGameplayTag& Place, const AWB_TeamSpawnPoint* SpawnPoint, FVector& OutFloor, FRotator& OutRotation) const;
 
 	/** Fallback place: side by side on a circle around the origin, on the team's own half, projected on the NavMesh, facing the center. */
-	void ComputeFallbackPlace(int32 TeamIndex, int32 PlaceIndex, FVector& OutFloor, FRotator& OutRotation) const;
+	void ComputeFallbackPlace(int32 TeamIndex, int32 Rank, int32 Count, FVector& OutFloor, FRotator& OutRotation) const;
 
 	/** Teleports Character to a place and stops it. Offset (flat) shifts the place; a shifted place is put back on the NavMesh or the floor. */
-	void PlaceCharacter(APawn* Character, int32 TeamIndex, int32 PlaceIndex, const AWB_TeamSpawnPoint* SpawnPoint, const FVector& Offset = FVector::ZeroVector) const;
+	void PlaceCharacter(APawn* Character, int32 TeamIndex, const FGameplayTag& Place, const AWB_TeamSpawnPoint* SpawnPoint, const FVector& Offset = FVector::ZeroVector) const;
 
 	/** Moves Point onto the NavMesh (search box SideExtent wide), else onto the floor below it. Returns false when neither was found (Point unchanged). */
 	bool ProjectToFloor(FVector& Point, float SideExtent) const;
@@ -297,7 +354,7 @@ private:
 	/** Moves every character to its place (shifted by Offset) and resets the bots' Dash cooldown. */
 	void PlaceAllCharacters(const FVector& Offset);
 
-	/** Spawn point of each team (warning when a team has none, or too few places). */
+	/** Spawn point of each team (warning when a team has none). */
 	void FindSpawnPoints(AWB_TeamSpawnPoint*& OutRed, AWB_TeamSpawnPoint*& OutBlue) const;
 
 	const FRosterEntry* FindEntry(const APawn* Character) const;

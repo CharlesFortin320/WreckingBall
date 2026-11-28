@@ -6,6 +6,7 @@
 #include "GameFramework/Controller.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
+#include "Match/Roster/WB_TeamRosterComponent.h"
 #include "Match/WB_SoccerPlayerState.h"
 #include "Player/Hit/WB_PlayerHitComponent.h"
 
@@ -60,13 +61,14 @@ bool UWB_TeamLibrary::IsHumanControlled(const APawn* Pawn)
 	return Pawn && Cast<APlayerController>(Pawn->GetController()) != nullptr;
 }
 
-APawn* UWB_TeamLibrary::FindDirectionalAlly(const APawn* From, FVector Direction, bool bOnlyAIControlled)
+APawn* UWB_TeamLibrary::FindDirectionalAlly(const APawn* From, FVector Direction, bool bOnlyAIControlled, bool bExcludeGoalkeeper, float GoalkeeperPenalty)
 {
 	UWorld* World = From ? From->GetWorld() : nullptr;
 	if (!World)
 	{
 		return nullptr;
 	}
+	const UWB_TeamRosterComponent* Roster = (bExcludeGoalkeeper || GoalkeeperPenalty > 0.f) ? UWB_TeamRosterComponent::GetTeamRoster(From) : nullptr;
 
 	Direction.Z = 0.f;
 	// Below this size the stick is at rest. Technical value (input vectors are 0..1).
@@ -87,17 +89,35 @@ APawn* UWB_TeamLibrary::FindDirectionalAlly(const APawn* From, FVector Direction
 		{
 			continue;
 		}
+		const bool bGoalkeeper = Roster && Roster->IsGoalkeeper(Candidate);
+		if (bGoalkeeper && bExcludeGoalkeeper)
+		{
+			continue;
+		}
 
 		FVector ToCandidate = Candidate->GetActorLocation() - FromLocation;
 		ToCandidate.Z = 0.f;
 		const float Distance = ToCandidate.Size();
 		// Angles closer than this count as a tie (about 3 degrees). Technical value.
 		constexpr float DotTie = 0.0015f;
-		const float Dot = bHasDirection && Distance > KINDA_SMALL_NUMBER ? FVector::DotProduct(ToCandidate / Distance, Direction) : 1.f;
+		float Dot = bHasDirection && Distance > KINDA_SMALL_NUMBER ? FVector::DotProduct(ToCandidate / Distance, Direction) : 1.f;
+		const bool bPenalized = bGoalkeeper && GoalkeeperPenalty > 0.f;
+		if (bPenalized)
+		{
+			Dot -= GoalkeeperPenalty;
+		}
 
-		const bool bBetter = bHasDirection
-			? (Dot > BestDot + DotTie || (FMath::Abs(Dot - BestDot) <= DotTie && Distance < BestDistance))
-			: Distance < BestDistance;
+		bool bBetter;
+		if (bHasDirection)
+		{
+			bBetter = Dot > BestDot + DotTie || (FMath::Abs(Dot - BestDot) <= DotTie && Distance < BestDistance);
+		}
+		else
+		{
+			// Stick at rest: the nearest, a penalized goalkeeper only when nobody else is found.
+			const bool bBestPenalized = Best && BestDot < 1.f;
+			bBetter = !Best || (bBestPenalized && !bPenalized) || (bBestPenalized == bPenalized && Distance < BestDistance);
+		}
 		if (bBetter)
 		{
 			Best = Candidate;

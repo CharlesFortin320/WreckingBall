@@ -7,6 +7,7 @@
 #include "WB_GymDirectorComponent.generated.h"
 
 class UWB_GymDefinition;
+class UWB_MatchFormatData;
 class UWB_TeamRosterComponent;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FWB_OnGymLoaded, UWB_GymDefinition*, GymDefinition);
@@ -15,7 +16,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FWB_OnGymLoaded, UWB_GymDefinition*,
  * Applies a gym (UWB_GymDefinition) to the match (devis gym-camera-p1, lot 2). Added to GM_Gym, a child of BP_SoccerGamemode.
  * At BeginPlay (before the GameMode Blueprint builds the roster) it loads the GymDefinition of the map's BP_GymSettings: roster composition
  * (UWB_TeamRosterComponent::SetSlotComposition), destruction switch. GM_Gym applies the timer and the camera from OnGymLoaded.
- * Public functions for the debug menu: LoadGymDefinition, SetSlotControl, SetSlotRole, GetActiveGymDefinition. The DataAsset is never changed:
+ * Public functions for the debug menu: LoadGymDefinition, SetSlotControl, SetSlotRole, SetMatchFormat, GetActiveGymDefinition. The DataAsset is never changed:
  * the slot changes apply to a copy of its places.
  */
 UCLASS(Blueprintable, ClassGroup = (WreckingBall), meta = (BlueprintSpawnableComponent))
@@ -44,6 +45,17 @@ public:
 	/** Changes the forced role of the place SlotIndex (AI.ForcedRole.*, empty = normal roles), at once. Returns false when there is no such place. */
 	UFUNCTION(BlueprintCallable, Category = "Gym")
 	bool SetSlotRole(int32 SlotIndex, FGameplayTag RoleTag);
+
+	/**
+	 * Debug menu: plays the gym with Format (DA_MatchFormat_*), which gives the role of each place; None goes back to the default format of the roster profile.
+	 * Rebuilds the roster (everyone back to its place). The DataAsset is never changed. Returns false without a roster.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Gym")
+	bool SetMatchFormat(UWB_MatchFormatData* Format);
+
+	/** Match format in use (the gym's, an override, or the roster default). None when none is set. */
+	UFUNCTION(BlueprintPure, Category = "Gym")
+	UWB_MatchFormatData* GetMatchFormat() const;
 
 	/** The gym applied last. None before the first LoadGymDefinition. */
 	UFUNCTION(BlueprintPure, Category = "Gym")

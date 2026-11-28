@@ -16,8 +16,10 @@
 #include "GameFramework/Character.h"
 #include "Grab/WB_GrabLibrary.h"
 #include "Kismet/GameplayStatics.h"
+#include "Match/Roster/WB_TeamRosterComponent.h"
 #include "Match/WB_GoalkeeperZoneComponent.h"
 #include "Match/WB_TeamGoalComponent.h"
+#include "Match/WB_TeamLibrary.h"
 #include "Match/WB_TeamZoneComponent.h"
 #include "Perception/AIPerceptionComponent.h"
 #include "Perception/AISenseConfig_Sight.h"
@@ -75,11 +77,12 @@ EWB_SoccerAIIntent AWB_SoccerAIController_Base::ChooseGoalkeeperIntent()
 		return EWB_SoccerAIIntent::Idle;
 	}
 
-	// Caught the ball: clear it forward, still the Goalkeeper.
+	// Caught the ball: relaunch it to a teammate or clear it forward (TickClearBall), still the Goalkeeper.
 	if (IsHoldingBallState(PlayerStateComp))
 	{
 		return EWB_SoccerAIIntent::ClearBall;
 	}
+	KeeperHoldStartTime = -1.0;
 	const bool bHoldingObject = PlayerStateComp->IsHoldingAnything();
 
 	// ---- Threat branch: stops the No threat branch at once (the held object is dropped by Tick) ----
@@ -150,6 +153,89 @@ EWB_SoccerAIIntent AWB_SoccerAIController_Base::ChooseGoalkeeperIntent()
 	default:
 		return EWB_SoccerAIIntent::Idle;
 	}
+}
+
+// ---- Relaunch (devis match 4v4, lot 6) ----
+
+APawn* AWB_SoccerAIController_Base::FindRelaunchTarget(const ACharacter* Me, bool bDraw) const
+{
+	const UWB_SoccerAIProfile* Profile = GetActiveProfile();
+	UWorld* World = GetWorld();
+	if (!Profile || !Me || !World)
+	{
+		return nullptr;
+	}
+	const UWB_TeamRosterComponent* Roster = UWB_TeamRosterComponent::GetTeamRoster(this);
+	const AActor* Ball = CachedBall.Get();
+	// Height of the pass line above the floor points, so the floor never blocks it. Technical value.
+	const FVector LineLift(0.f, 0.f, 50.f);
+	const FVector From = (Ball ? Ball->GetActorLocation() : Me->GetActorLocation());
+	const FVector MyLocation = Me->GetActorLocation();
+
+	FVector Forward = FVector::ZeroVector;
+	if (const UWB_TeamGoalComponent* Goal = GetGoalToAttack())
+	{
+		Forward = Flat(Goal->GetAimLocation() - MyLocation).GetSafeNormal();
+	}
+
+	TArray<FVector> Opponents;
+	GatherOpponentLocations(Opponents);
+
+	APawn* Best = nullptr;
+	double BestScore = -TNumericLimits<double>::Max();
+	for (TActorIterator<APawn> It(World); It; ++It)
+	{
+		APawn* Candidate = *It;
+		if (Candidate == Me || !UWB_TeamLibrary::AreTeammates(Me, Candidate) || (Roster && (Roster->IsGoalkeeper(Candidate) || !Roster->GetCharacterPlaceTag(Candidate).IsValid())))
+		{
+			continue;
+		}
+		const FVector To = Candidate->GetActorLocation();
+
+		// Line of sight: no wall nor object between the ball and the teammate.
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(WBKeeperRelaunch), false, Me);
+		Params.AddIgnoredActor(Candidate);
+		if (Ball)
+		{
+			Params.AddIgnoredActor(Ball);
+		}
+		FHitResult Hit;
+		const FVector LineStart = Flat(From) + FVector(0.f, 0.f, MyLocation.Z) + LineLift;
+		const FVector LineEnd = To + LineLift;
+		bool bValid = !World->LineTraceSingleByChannel(Hit, LineStart, LineEnd, ECC_Visibility, Params);
+
+		// No opponent on the pass line, and the nearest opponent far enough from the teammate.
+		double Clearance = TNumericLimits<double>::Max();
+		for (const FVector& Opponent : Opponents)
+		{
+			if (FMath::PointDistToSegment(Flat(Opponent), Flat(LineStart), Flat(LineEnd)) < Profile->RelaunchLaneOpponentRadius)
+			{
+				bValid = false;
+			}
+			Clearance = FMath::Min(Clearance, FVector::Dist2D(Opponent, To));
+		}
+		if (Clearance < Profile->RelaunchClearRadius)
+		{
+			bValid = false;
+		}
+		const double Progress = Forward.IsNearlyZero() ? 0.0 : FVector::DotProduct(Flat(To - MyLocation), Forward);
+		const double Score = (Opponents.IsEmpty() ? Profile->RelaunchClearRadius : Clearance) + Profile->RelaunchForwardBias * Progress;
+
+#if ENABLE_DRAW_DEBUG
+		if (bDraw)
+		{
+			const FColor Color = bValid ? FColor::Green : FColor::Red;
+			DrawDebugLine(World, LineStart, LineEnd, Color, false, 0.f, 0, 2.f);
+			UWB_DebugTextSubsystem::DrawDebugText(this, FVector(0.f, 0.f, 120.f), FString::Printf(TEXT("%.0f"), Score), Candidate, Color, 0.f, true, 1.f);
+		}
+#endif
+		if (bValid && Score > BestScore)
+		{
+			BestScore = Score;
+			Best = Candidate;
+		}
+	}
+	return Best;
 }
 
 bool AWB_SoccerAIController_Base::ComputeThreat()

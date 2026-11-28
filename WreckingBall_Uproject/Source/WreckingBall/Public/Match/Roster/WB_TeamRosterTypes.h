@@ -5,7 +5,7 @@
 #include "WB_TeamRosterTypes.generated.h"
 
 /**
- * One place of a roster composition (devis gym-camera-p1, lot 2): replaces the "PlayersPerTeam on each team" rule of UWB_TeamRosterComponent
+ * One place of a roster composition (devis gym-camera-p1, lot 2): replaces the places of the match format (UWB_MatchFormatData) in UWB_TeamRosterComponent
  * when a composition is set (SetSlotComposition, used by the gyms). A team can have fewer places than the other.
  */
 USTRUCT(BlueprintType)
@@ -21,11 +21,15 @@ struct WRECKINGBALL_API FWB_RosterSlot
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "RosterSlot", meta = (Categories = "Gym.Control"))
 	FGameplayTag ControlType;
 
-	/** Role kept by the bot of this place whatever the team coordinator decides (AI.ForcedRole.*). Empty: the normal team roles. Ignored while a human drives it. */
+	/** Role kept by the bot of this place whatever the team coordinator decides (AI.ForcedRole.*). Empty: the role of the place (match format). Ignored while a human drives it. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "RosterSlot", meta = (Categories = "AI.ForcedRole"))
 	FGameplayTag ForcedRole;
 
-	/** Place of the team's BP_TeamSpawnPoint where the character appears at kickoff and after each goal: 1 to 3. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "RosterSlot", meta = (ClampMin = "1", ClampMax = "3"))
-	int32 SpawnPlace = 1;
+	/**
+	 * Place of the character (Match.Place.*): Center / Left / Right of the team's BP_TeamSpawnPoint, or Goalkeeper (in front of the own goal).
+	 * It appears there at kickoff and after each goal; the match format gives the role of the place. The Goalkeeper place is always a bot goalkeeper
+	 * (a Gym.Control.Player there is turned into a bot, with a warning).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "RosterSlot", meta = (Categories = "Match.Place"))
+	FGameplayTag Place;
 };

@@ -10,7 +10,9 @@
 #include "EngineUtils.h"
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/Pawn.h"
+#include "Match/Format/WB_MatchFormatData.h"
 #include "Match/Roster/WB_TeamRosterComponent.h"
+#include "Match/WB_MatchPlaceTags.h"
 #include "Match/WB_TeamGoalComponent.h"
 #include "Match/WB_TeamLibrary.h"
 #include "Player/State/WB_PlayerStateComponent.h"
@@ -272,11 +274,25 @@ void UWB_TeamCoordinatorComponent::EvaluateRoles(bool bIgnoreHoldTime)
 		const AWB_SoccerAIController_Base* Bot = GetBot(Member);
 		return Bot ? Bot->GetForcedRole() : FGameplayTag();
 	};
-	const TArray<APawn*> Free = Members.FilterByPredicate([&ForcedRoleOf](const APawn* Member) { return !ForcedRoleOf(Member).IsValid(); });
+	// Roles given by the place in the match format (devis match 4v4, lot 5: Center = Attacker, Left / Right = Defenders), humans included.
+	// Those members keep their role and are left out of the attribution too. None: the coordinator decides (3v3).
+	const UWB_TeamRosterComponent* Roster = UWB_TeamRosterComponent::GetTeamRoster(this);
+	auto PlaceRoleOf = [Roster](const APawn* Member)
+	{
+		const EWB_SoccerRole Role = Roster ? Roster->GetPlaceRoleOf(Member) : EWB_SoccerRole::None;
+		return (Role == EWB_SoccerRole::Attacker || Role == EWB_SoccerRole::Defender) ? Role : EWB_SoccerRole::None;
+	};
+	const TArray<APawn*> Free = Members.FilterByPredicate([&ForcedRoleOf, &PlaceRoleOf](const APawn* Member)
+	{
+		return !ForcedRoleOf(Member).IsValid() && PlaceRoleOf(Member) == EWB_SoccerRole::None;
+	});
 	const bool bHasForcedGoalkeeper = Members.ContainsByPredicate([&ForcedRoleOf](const APawn* Member)
 	{
 		return ForcedRoleOf(Member).MatchesTagExact(WBTags::AI_ForcedRole_Goalkeeper);
 	});
+	// A format with a dedicated goalkeeper (devis match 4v4): the coordinator never elects one, even when the team has none (gyms).
+	const UWB_MatchFormatData* Format = Roster && Roster->IsRosterBuilt() ? Roster->GetMatchFormat() : nullptr;
+	const bool bMayElectGoalkeeper = !bHasForcedGoalkeeper && !(Format && Format->bHasDedicatedGoalkeeper);
 
 	// Members able to play first; everyone when nobody can.
 	TArray<APawn*> Able = Free.FilterByPredicate([](const APawn* Member) { return !IsIncapacitated(Member); });
@@ -304,7 +320,7 @@ void UWB_TeamCoordinatorComponent::EvaluateRoles(bool bIgnoreHoldTime)
 	APawn* Goalkeeper = nullptr;
 	double GoalkeeperSince = 0.0;
 	APawn* PreviousGoalkeeper = PreviousWithRole(EWB_SoccerRole::Goalkeeper, GoalkeeperSince);
-	if (OwnGoal && !bHasForcedGoalkeeper && Members.Num() >= 2)
+	if (OwnGoal && bMayElectGoalkeeper && Members.Num() >= 2)
 	{
 		auto IsCandidate = [Carrier, PreviousGoalkeeper](const APawn* P) { return P != Carrier || P == PreviousGoalkeeper; };
 		TArray<APawn*> Candidates = Able.FilterByPredicate(IsCandidate);
@@ -325,7 +341,33 @@ void UWB_TeamCoordinatorComponent::EvaluateRoles(bool bIgnoreHoldTime)
 	{
 		FieldPlayers = Free.FilterByPredicate([Goalkeeper](const APawn* P) { return P != Goalkeeper; });
 	}
-	if (bTeamHasBall && Free.Contains(Carrier) && Carrier != Goalkeeper)
+	// Attacker by place (4v4): the carrier among them, else the nearest to the ball. No attribution among the others then.
+	const TArray<APawn*> PlaceAttackers = Members.FilterByPredicate([&ForcedRoleOf, &PlaceRoleOf](const APawn* Member)
+	{
+		return !ForcedRoleOf(Member).IsValid() && PlaceRoleOf(Member) == EWB_SoccerRole::Attacker;
+	});
+	if (!PlaceAttackers.IsEmpty())
+	{
+		if (bTeamHasBall && PlaceAttackers.Contains(Carrier))
+		{
+			Attacker = Carrier;
+		}
+		else
+		{
+			const FVector From = Ball ? Ball->GetActorLocation() : (OwnGoal ? OwnGoal->GetAimLocation() : FVector::ZeroVector);
+			double BestDistance = TNumericLimits<double>::Max();
+			for (APawn* Candidate : PlaceAttackers)
+			{
+				const double Distance = Dist2D(Candidate, From);
+				if (Distance < BestDistance)
+				{
+					BestDistance = Distance;
+					Attacker = Candidate;
+				}
+			}
+		}
+	}
+	else if (bTeamHasBall && Free.Contains(Carrier) && Carrier != Goalkeeper)
 	{
 		Attacker = Carrier;
 	}
@@ -378,6 +420,10 @@ void UWB_TeamCoordinatorComponent::EvaluateRoles(bool bIgnoreHoldTime)
 		{
 			// Aggressive: goes for the ball like an Attacker, on its own (not counted as the team Attacker for the press rule).
 			Entry.Role = EWB_SoccerRole::Attacker;
+		}
+		else if (const EWB_SoccerRole PlaceRole = PlaceRoleOf(Member); PlaceRole != EWB_SoccerRole::None)
+		{
+			Entry.Role = PlaceRole;
 		}
 		else
 		{
@@ -460,13 +506,26 @@ void UWB_TeamCoordinatorComponent::DrawDebug() const
 	UWB_TeamLibrary::GetTeamDefinition(TeamIndex, Definition);
 	const FColor Color = Definition.LabelColor.ToFColor(true);
 	const float Duration = AIProfile->RoleUpdateInterval * 1.05f;
+	const UWB_TeamRosterComponent* Roster = UWB_TeamRosterComponent::GetTeamRoster(this);
 	for (const FWB_TeamRoleAssignment& Entry : Assignments)
 	{
 		if (!Entry.Member)
 		{
 			continue;
 		}
-		FString Text = RoleLabel(Entry.Role);
+		// Place, then role (devis match 4v4, lot 5): "Center ATT", "Left DEF", "Goalkeeper GK".
+		FString Text;
+		if (const FGameplayTag Place = Roster ? Roster->GetCharacterPlaceTag(Entry.Member) : FGameplayTag(); Place.IsValid())
+		{
+			const FString FullName = Place.ToString();
+			FString PlaceName;
+			if (!FullName.Split(TEXT("."), nullptr, &PlaceName, ESearchCase::IgnoreCase, ESearchDir::FromEnd))
+			{
+				PlaceName = FullName;
+			}
+			Text = PlaceName + TEXT(" ");
+		}
+		Text += RoleLabel(Entry.Role);
 		if (Entry.bPressing)
 		{
 			Text += TEXT(" PRESS");

@@ -10,11 +10,20 @@
 class STextBlock;
 class UWB_GymDefinition;
 
-/** One gym of the list. */
+/** One row of Gym Mode > Gyms: a group header (one per match format) or a gym. */
 struct FWB_GymListItem
 {
+	/** The gym of the row. None for a group header. */
 	TWeakObjectPtr<UWB_GymDefinition> Gym;
+	/** Gym name (GymName), or the text of a group header. */
 	FText Label;
+	/** Summary of the gym definition (UWB_GymSelectorLibrary::GetGymSummary). */
+	FText Definition;
+	/** Group header: the match format of the group (None: default format). */
+	TWeakObjectPtr<UObject> FormatAsset;
+	bool bHeader = false;
+
+	bool IsHeader() const { return bHeader; }
 };
 
 /** One row of Gym Mode > Levels: a group header (Official, Gym, Unsorted) or a map. */
@@ -34,6 +43,8 @@ struct FWB_LevelListItem
 /**
  * WB Tools > Gym Mode: turns the open map into a gym and chooses the gym (always read from the map itself), the personal
  * Player 1 camera preference, and the list of the levels of the project (double-click to save and open one).
+ * Gyms: grouped by match format, natural order; each row shows the gym, a summary of its definition and its DataAsset,
+ * with a magnifier (select it in the Content Browser) and a pencil (open it to edit).
  */
 class SWB_GymSelectorPanel : public SCompoundWidget
 {
@@ -59,8 +70,15 @@ private:
 	TSharedRef<ITableRow> OnGenerateLevelRow(TSharedPtr<FWB_LevelListItem> Item, const TSharedRef<STableViewBase>& OwnerTable);
 	void OnLevelDoubleClicked(TSharedPtr<FWB_LevelListItem> Item);
 
+	/** Gyms: rebuilt from the project, grouped by match format, then filtered by the search text. */
+	void ApplyGymFilter();
+
 	FWB_GymModeState State;
+	/** Every gym (no header), in natural order. */
+	TArray<TSharedPtr<FWB_GymListItem>> AllGyms;
+	/** Rows shown: group headers and the gyms that pass GymFilter. */
 	TArray<TSharedPtr<FWB_GymListItem>> Gyms;
+	FString GymFilter;
 	TSharedPtr<SListView<TSharedPtr<FWB_GymListItem>>> ListView;
 	TSharedPtr<STextBlock> MapText;
 	TSharedPtr<STextBlock> WarningsText;

@@ -37,10 +37,13 @@ public:
 	 * Teammate of From that best matches Direction (world, flattened): the smallest angle wins, the nearer one on a tie.
 	 * Direction near zero (stick at rest): the nearest teammate. Never an opponent, never From itself.
 	 * bOnlyAIControlled: only teammates driven by an AIController (a character switch never takes another human's character).
+	 * bExcludeGoalkeeper: never the goalkeeper of the roster (UWB_TeamRosterComponent::IsGoalkeeper), for a character switch.
+	 * GoalkeeperPenalty: subtracted from the alignment score (cosine of the angle, -1..1) of the goalkeeper, so a pass toward the front does not pick a
+	 * goalkeeper standing behind; with the stick at rest the goalkeeper is picked only when no other teammate is left. 0: no penalty.
 	 * None when no teammate matches.
 	 */
 	UFUNCTION(BlueprintPure, Category = "Team")
-	static APawn* FindDirectionalAlly(const APawn* From, FVector Direction, bool bOnlyAIControlled);
+	static APawn* FindDirectionalAlly(const APawn* From, FVector Direction, bool bOnlyAIControlled, bool bExcludeGoalkeeper = false, float GoalkeeperPenalty = 0.f);
 
 	/** AWB_SoccerPlayerState of Actor (a pawn, a controller or the PlayerState itself). None for a pawn driven by a bot. */
 	UFUNCTION(BlueprintPure, Category = "Team")

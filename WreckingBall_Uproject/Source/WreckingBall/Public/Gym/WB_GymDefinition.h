@@ -6,6 +6,8 @@
 #include "Match/Roster/WB_TeamRosterTypes.h"
 #include "WB_GymDefinition.generated.h"
 
+class UWB_MatchFormatData;
+
 /**
  * One prototyping gym (devis gym-camera-p1, lot 2): the roster composition, the controls, the forced roles, and the match systems kept on or off.
  * Assets DA_Gym_* in /Game/Level/GYM/Data, read by UWB_GymDirectorComponent on GM_Gym. The active one is chosen in the map (BP_GymSettings),
@@ -21,9 +23,16 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Gym")
 	FText GymName;
 
-	/** Every place of the gym, both teams. A team can have fewer than 3 places. Places Gym.Control.Player go to the local players in ID order. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Gym|Composition", meta = (TitleProperty = "Team {Team} - {ControlType} - place {SpawnPlace}"))
+	/** Every place of the gym, both teams. A team can have fewer places than the match format. Places Gym.Control.Player go to the local players in ID order. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Gym|Composition", meta = (TitleProperty = "Team {Team} - {Place} - {ControlType}"))
 	TArray<FWB_RosterSlot> Slots;
+
+	/**
+	 * Match format of the gym (DA_MatchFormat_*): the role of each place (Center = Attacker, Left / Right = Defenders in 4v4) and the dedicated goalkeeper rule.
+	 * Empty: the DefaultMatchFormat of the roster profile (DA_TeamRoster_Default). The places themselves always come from Slots.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Gym|Composition")
+	TObjectPtr<UWB_MatchFormatData> MatchFormat;
 
 	/** True: the bots play as soon as the gym starts (observation gyms). False: they stand still until ToggleBots. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Gym|Composition")

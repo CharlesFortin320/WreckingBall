@@ -29,6 +29,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Indicator")
 	bool bShowBots = true;
 
+	/** True: the goalkeepers (bots of the Goalkeeper place) get an indicator like the other bots (needs bShowBots). False: never an indicator for a goalkeeper. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Indicator", meta = (EditCondition = "bShowBots"))
+	bool bShowGoalkeeper = true;
+
 	/** Size of an indicator, in UI units (pixels at 1080p), when its character is just past the screen edge. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Indicator|Size", meta = (ClampMin = "8"))
 	float SizeAtEdge = 56.f;

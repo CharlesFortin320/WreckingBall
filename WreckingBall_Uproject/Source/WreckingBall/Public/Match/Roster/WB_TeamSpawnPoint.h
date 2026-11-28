@@ -2,16 +2,18 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "GameplayTagContainer.h"
 #include "WB_TeamSpawnPoint.generated.h"
 
 class UArrowComponent;
 class UTextRenderComponent;
 
 /**
- * Where the characters of one team appear, at kickoff and after each goal (devis match 3v3, lot A). Place one per team in the map
- * (BP_TeamSpawnPoint). It holds 3 places (Place1 to Place3, moved in the viewport: put them on the floor, the arrow gives the facing)
- * and a main point (future kickoff ball location, see bUseMainPointForBall). The editor preview (place numbers, arrows) takes the
- * team ring color from the team definitions and is hidden in game.
+ * Where the field characters of one team appear, at kickoff and after each goal (devis match 3v3, lot A; devis match 4v4, lot 2). Place one per team
+ * in the map (BP_TeamSpawnPoint). It holds the 3 field places (Place1 = Match.Place.Center, Place2 = Left, Place3 = Right, moved in the viewport:
+ * put them on the floor, the arrow gives the facing) and a main point (kickoff ball location, see bUseMainPointForBall). A place the match format
+ * does not use is ignored. The goalkeeper appears at its own goal (UWB_GoalkeeperSpawnComponent), not here.
+ * The editor preview (place names, arrows) takes the team ring color from the team definitions and is hidden in game.
  */
 UCLASS(Blueprintable)
 class WRECKINGBALL_API AWB_TeamSpawnPoint : public AActor
@@ -33,25 +35,29 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "TeamSpawn")
 	TObjectPtr<USceneComponent> MainPoint;
 
-	/** Place 1: the first human of the team. On the floor; its forward (arrow) is the facing at kickoff. */
+	/** Center place (Match.Place.Center): the first human of the team. On the floor; its forward (arrow) is the facing at kickoff. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "TeamSpawn")
 	TObjectPtr<USceneComponent> Place1;
 
-	/** Place 2. On the floor; its forward (arrow) is the facing at kickoff. */
+	/** Left place (Match.Place.Left). On the floor; its forward (arrow) is the facing at kickoff. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "TeamSpawn")
 	TObjectPtr<USceneComponent> Place2;
 
-	/** Place 3. On the floor; its forward (arrow) is the facing at kickoff. */
+	/** Right place (Match.Place.Right). On the floor; its forward (arrow) is the facing at kickoff. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "TeamSpawn")
 	TObjectPtr<USceneComponent> Place3;
 
-	/** Number of places (3). */
+	/** Number of field places (3: Center, Left, Right). */
 	UFUNCTION(BlueprintPure, Category = "TeamSpawn")
 	int32 GetPlaceCount() const { return 3; }
 
-	/** World transform of place PlaceIndex (0 = Place1). Returns false when the index has no place. */
+	/** World transform of place PlaceIndex (0 = Place1 / Center, 1 = Left, 2 = Right). Returns false when the index has no place. */
 	UFUNCTION(BlueprintPure, Category = "TeamSpawn", meta = (ReturnDisplayName = "Found"))
 	bool GetPlaceTransform(int32 PlaceIndex, FTransform& OutTransform) const;
+
+	/** World transform of the field place Place (Match.Place.Center, Left or Right). Returns false for any other tag (the Goalkeeper place is on the goal). */
+	UFUNCTION(BlueprintPure, Category = "TeamSpawn", meta = (ReturnDisplayName = "Found"))
+	bool GetPlaceTransformForTag(FGameplayTag Place, FTransform& OutTransform) const;
 
 	/** Spawn point of TeamIndex in the world. None when there is none; a warning is logged when there are several (the first one is used). */
 	UFUNCTION(BlueprintPure, Category = "TeamSpawn", meta = (WorldContext = "WorldContextObject"))

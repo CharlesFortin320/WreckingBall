@@ -64,6 +64,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Pass|Aim", meta = (ClampMin = "0", Units = "Centimeters", EditCondition = "bUsePassAimAssist"))
 	float FreePassDistance = 800.f;
 
+	/**
+	 * Pass target choice: penalty on the goalkeeper, subtracted from its alignment with the stick (cosine of the angle, -1..1), so a pass toward the
+	 * front does not go to a goalkeeper standing behind. 0: the goalkeeper is chosen like any teammate. About 0.3: it must be clearly the best aligned.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Pass|Aim", meta = (ClampMin = "0", ClampMax = "2"))
+	float GoalkeeperPassTargetPenalty = 0.f;
+
 	// ---- Charge: weak pass (tap) to full pass (full charge) ----
 
 	/**

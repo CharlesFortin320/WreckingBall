@@ -19,3 +19,6 @@
 /WreckingBall_Uproject/.mcp.json
 /WreckingBall_Uproject/Build/Windows/FileOpenOrder/CookerOpenOrder.log
 /WreckingBall_Uproject/Build/Windows/FileOpenOrder/EditorOpenOrder.log
+
+# Personal Claude Code preferences of each team member
+/WreckingBall_Uproject/CLAUDE.local.md

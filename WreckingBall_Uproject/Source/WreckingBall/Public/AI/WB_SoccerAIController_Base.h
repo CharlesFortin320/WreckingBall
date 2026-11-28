@@ -488,8 +488,17 @@ private:
 	/** KeepAway: moves away from the nearest opponent while it is nearer than AggressiveKeepAwayDistance, else holds and faces it. */
 	void TickKeepAway(ACharacter* Me, float DeltaSeconds);
 
-	/** ClearBall: turns toward the opponent goal, then a charged kick of GoalkeeperClearChargeTime. */
+	/**
+	 * ClearBall: turns toward the opponent goal, then a charged kick of GoalkeeperClearChargeTime. With bGoalkeeperRelaunch, a Goalkeeper first keeps the
+	 * ball and passes it to the best FindRelaunchTarget (devis match 4v4, lot 6).
+	 */
 	void TickClearBall(ACharacter* Me, float DeltaSeconds);
+
+	/** Relaunch: the clearest field teammate with a free pass line (see the Relaunch section of the profile). None when nobody is valid. bDraw: debug lines and scores. */
+	APawn* FindRelaunchTarget(const ACharacter* Me, bool bDraw) const;
+
+	/** Relaunch: world time the Goalkeeper got the ball (-1 while it does not hold it). */
+	double KeeperHoldStartTime = -1.0;
 
 	/** Ball passed to this bot (bReceivePasses), refreshed by ChooseIntent. */
 	TWeakObjectPtr<AActor> IncomingPassBall;

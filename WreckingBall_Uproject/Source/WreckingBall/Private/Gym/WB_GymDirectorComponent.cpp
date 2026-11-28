@@ -31,7 +31,7 @@ void UWB_GymDirectorComponent::BeginPlay()
 	const AWB_GymSettings* Settings = AWB_GymSettings::FindGymSettings(this);
 	if (!Settings || !Settings->GymDefinition)
 	{
-		UE_LOG(LogWBGym, Warning, TEXT("%s: no BP_GymSettings with a GymDefinition in the map. The roster keeps the match rule (3 versus 3), destruction and timer unchanged."),
+		UE_LOG(LogWBGym, Warning, TEXT("%s: no BP_GymSettings with a GymDefinition in the map. The roster keeps the match rule (default match format), destruction and timer unchanged."),
 			*GetPathNameSafe(this));
 		return;
 	}
@@ -58,6 +58,11 @@ bool UWB_GymDirectorComponent::LoadGymDefinition(UWB_GymDefinition* GymDefinitio
 	ActiveGym = GymDefinition;
 	Slots = GymDefinition->Slots;
 	UWB_DestructibleLibrary::SetDestructionEnabled(this, GymDefinition->bDestructionEnabled);
+	// The gym format gives the role of each place (empty: the default format of the roster profile).
+	if (UWB_TeamRosterComponent* Roster = GetRoster())
+	{
+		Roster->SetMatchFormatOverride(GymDefinition->MatchFormat);
+	}
 	const bool bApplied = ApplySlots();
 	UE_LOG(LogWBGym, Log, TEXT("Gym %s loaded: %d places, destruction %s, timer %s."), *GymDefinition->GetName(), Slots.Num(),
 		GymDefinition->bDestructionEnabled ? TEXT("on") : TEXT("off"), GymDefinition->bTimerEnabled ? TEXT("on") : TEXT("off"));
@@ -93,6 +98,24 @@ bool UWB_GymDirectorComponent::SetSlotRole(int32 SlotIndex, FGameplayTag RoleTag
 	Slots[SlotIndex].ForcedRole = RoleTag;
 	UWB_TeamRosterComponent* Roster = GetRoster();
 	return Roster && Roster->SetSlotForcedRole(SlotIndex, RoleTag);
+}
+
+bool UWB_GymDirectorComponent::SetMatchFormat(UWB_MatchFormatData* Format)
+{
+	UWB_TeamRosterComponent* Roster = GetRoster();
+	if (!Roster)
+	{
+		return false;
+	}
+	Roster->SetMatchFormatOverride(Format);
+	// The roles of the places change at once; the roster is rebuilt so every character goes back to its place.
+	return Roster->IsRosterBuilt() ? Roster->RebuildRoster() : true;
+}
+
+UWB_MatchFormatData* UWB_GymDirectorComponent::GetMatchFormat() const
+{
+	const UWB_TeamRosterComponent* Roster = UWB_TeamRosterComponent::GetTeamRoster(this);
+	return Roster ? Roster->GetMatchFormat() : nullptr;
 }
 
 bool UWB_GymDirectorComponent::ApplySlots()

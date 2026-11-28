@@ -5,6 +5,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Match/Kickoff/WB_KickoffPoint.h"
+#include "Match/WB_MatchPlaceTags.h"
 #include "Match/WB_TeamLibrary.h"
 #include "NavigationSystem.h"
 
@@ -33,9 +34,9 @@ AWB_TeamSpawnPoint::AWB_TeamSpawnPoint()
 	Place3->SetupAttachment(Root);
 	Place3->SetRelativeLocation(FVector(-150.f, 220.f, 0.f));
 
-	AddPreview(Place1, TEXT("Place1"), FText::FromString(TEXT("1")));
-	AddPreview(Place2, TEXT("Place2"), FText::FromString(TEXT("2")));
-	AddPreview(Place3, TEXT("Place3"), FText::FromString(TEXT("3")));
+	AddPreview(Place1, TEXT("Place1"), FText::FromString(TEXT("CENTER")));
+	AddPreview(Place2, TEXT("Place2"), FText::FromString(TEXT("LEFT")));
+	AddPreview(Place3, TEXT("Place3"), FText::FromString(TEXT("RIGHT")));
 	AddPreview(MainPoint, TEXT("MainPoint"), FText::FromString(TEXT("BALL")));
 }
 
@@ -48,7 +49,7 @@ void AWB_TeamSpawnPoint::AddPreview(USceneComponent* Parent, const FName& BaseNa
 	Text->SetRelativeRotation(FRotator(90.f, 180.f, 0.f));
 	Text->SetHorizontalAlignment(EHTA_Center);
 	Text->SetVerticalAlignment(EVRTA_TextCenter);
-	Text->SetWorldSize(60.f);
+	Text->SetWorldSize(40.f);
 	Text->SetText(Label);
 	Text->SetHiddenInGame(true);
 	Text->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -94,6 +95,24 @@ bool AWB_TeamSpawnPoint::GetPlaceTransform(int32 PlaceIndex, FTransform& OutTran
 	}
 	OutTransform = Places[PlaceIndex]->GetComponentTransform();
 	return true;
+}
+
+bool AWB_TeamSpawnPoint::GetPlaceTransformForTag(FGameplayTag Place, FTransform& OutTransform) const
+{
+	int32 PlaceIndex = INDEX_NONE;
+	if (Place.MatchesTagExact(WBTags::Match_Place_Center))
+	{
+		PlaceIndex = 0;
+	}
+	else if (Place.MatchesTagExact(WBTags::Match_Place_Left))
+	{
+		PlaceIndex = 1;
+	}
+	else if (Place.MatchesTagExact(WBTags::Match_Place_Right))
+	{
+		PlaceIndex = 2;
+	}
+	return PlaceIndex != INDEX_NONE && GetPlaceTransform(PlaceIndex, OutTransform);
 }
 
 AWB_TeamSpawnPoint* AWB_TeamSpawnPoint::FindForTeam(const UObject* WorldContextObject, int32 InTeamIndex)

@@ -14,7 +14,12 @@
 #include "Misc/PackageName.h"
 #include "Gym/WB_GymDefinition.h"
 #include "Gym/WB_GymSettings.h"
+#include "Gym/WB_GymTags.h"
+#include "AI/WB_SoccerAITags.h"
+#include "Match/Format/WB_MatchFormatData.h"
 #include "Match/Roster/WB_TeamSpawnPoint.h"
+#include "Match/WB_MatchPlaceTags.h"
+#include "Subsystems/AssetEditorSubsystem.h"
 #include "ScopedTransaction.h"
 #include "Tools/SortLevel/WB_SortLevelLibrary.h"
 #include "Tools/WB_ToolsSettings.h"
@@ -27,6 +32,35 @@ DEFINE_LOG_CATEGORY_STATIC(LogWBGymSelector, Log, All);
 
 namespace WBGymSelector
 {
+	/** Compares two names with their numbers as numbers ("Gym 2" < "Gym 10"), case ignored. */
+	int32 NaturalCompare(const FString& A, const FString& B)
+	{
+		int32 i = 0;
+		int32 j = 0;
+		while (i < A.Len() && j < B.Len())
+		{
+			if (FChar::IsDigit(A[i]) && FChar::IsDigit(B[j]))
+			{
+				int64 NumberA = 0;
+				int64 NumberB = 0;
+				while (i < A.Len() && FChar::IsDigit(A[i])) { NumberA = NumberA * 10 + (A[i++] - TEXT('0')); }
+				while (j < B.Len() && FChar::IsDigit(B[j])) { NumberB = NumberB * 10 + (B[j++] - TEXT('0')); }
+				if (NumberA != NumberB)
+				{
+					return NumberA < NumberB ? -1 : 1;
+				}
+				continue;
+			}
+			const TCHAR CharA = FChar::ToLower(A[i++]);
+			const TCHAR CharB = FChar::ToLower(B[j++]);
+			if (CharA != CharB)
+			{
+				return CharA < CharB ? -1 : 1;
+			}
+		}
+		return (A.Len() - i) - (B.Len() - j);
+	}
+
 	/** Editor world, null during Play In Editor (the map must not change while playing). */
 	UWorld* GetEditorWorld(TArray<FString>& OutWarnings)
 	{
@@ -162,12 +196,79 @@ TArray<UWB_GymDefinition*> UWB_GymSelectorLibrary::GetGymDefinitions()
 			Gyms.Add(Gym);
 		}
 	}
+	// Natural order: "Gym 2" before "Gym 10".
 	Gyms.Sort([](const UWB_GymDefinition& A, const UWB_GymDefinition& B)
 	{
-		const int32 Compare = A.GymName.ToString().Compare(B.GymName.ToString(), ESearchCase::IgnoreCase);
-		return Compare != 0 ? Compare < 0 : A.GetName() < B.GetName();
+		const FString NameA = A.GymName.IsEmpty() ? A.GetName() : A.GymName.ToString();
+		const FString NameB = B.GymName.IsEmpty() ? B.GetName() : B.GymName.ToString();
+		const int32 Compare = WBGymSelector::NaturalCompare(NameA, NameB);
+		return Compare != 0 ? Compare < 0 : WBGymSelector::NaturalCompare(A.GetName(), B.GetName()) < 0;
 	});
 	return Gyms;
+}
+
+FString UWB_GymSelectorLibrary::GetGymFormatName(const UWB_GymDefinition* Gym)
+{
+	const UWB_MatchFormatData* Format = Gym ? Gym->MatchFormat.Get() : nullptr;
+	if (!Format)
+	{
+		return TEXT("Default format");
+	}
+	return Format->FormatName.IsEmpty() ? Format->GetName() : Format->FormatName.ToString();
+}
+
+FString UWB_GymSelectorLibrary::GetGymSummary(const UWB_GymDefinition* Gym)
+{
+	if (!Gym)
+	{
+		return FString();
+	}
+	int32 PerTeam[2] = { 0, 0 };
+	int32 Humans = 0;
+	bool bGoalkeeper[2] = { false, false };
+	for (const FWB_RosterSlot& Slot : Gym->Slots)
+	{
+		if (Slot.Team < 0 || Slot.Team > 1)
+		{
+			continue;
+		}
+		++PerTeam[Slot.Team];
+		Humans += Slot.ControlType.MatchesTagExact(WBTags::Gym_Control_Player) ? 1 : 0;
+		bGoalkeeper[Slot.Team] |= Slot.Place.MatchesTagExact(WBTags::Match_Place_Goalkeeper) || Slot.ForcedRole.MatchesTagExact(WBTags::AI_ForcedRole_Goalkeeper);
+	}
+	auto TeamText = [&](int32 Team) { return FString::Printf(TEXT("%d%s"), PerTeam[Team], bGoalkeeper[Team] ? TEXT("") : TEXT(" (no GK)")); };
+	TArray<FString> Parts;
+	Parts.Add(FString::Printf(TEXT("%s v %s"), *TeamText(0), *TeamText(1)));
+	Parts.Add(Humans == 0 ? FString(TEXT("bots only")) : FString::Printf(TEXT("%d player%s"), Humans, Humans > 1 ? TEXT("s") : TEXT("")));
+	if (!Gym->bStartBotsOnPlay)
+	{
+		Parts.Add(TEXT("bots wait"));
+	}
+	if (!Gym->bDestructionEnabled)
+	{
+		Parts.Add(TEXT("no destruction"));
+	}
+	if (Gym->bTimerEnabled)
+	{
+		Parts.Add(TEXT("timer"));
+	}
+	return FString::Join(Parts, TEXT("  |  "));
+}
+
+bool UWB_GymSelectorLibrary::BrowseToAsset(UObject* Asset)
+{
+	if (!Asset || !GEditor)
+	{
+		return false;
+	}
+	GEditor->SyncBrowserToObjects(TArray<UObject*>{ Asset });
+	return true;
+}
+
+bool UWB_GymSelectorLibrary::OpenAssetEditor(UObject* Asset)
+{
+	UAssetEditorSubsystem* AssetEditors = GEditor ? GEditor->GetEditorSubsystem<UAssetEditorSubsystem>() : nullptr;
+	return Asset && AssetEditors && AssetEditors->OpenEditorForAsset(Asset);
 }
 
 FWB_GymModeState UWB_GymSelectorLibrary::SetGymModeEnabled(bool bEnabled, UWB_GymDefinition* Gym)

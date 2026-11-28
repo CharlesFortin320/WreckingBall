@@ -4,9 +4,11 @@
 #include "Engine/DataAsset.h"
 #include "WB_TeamRosterProfile.generated.h"
 
+class UWB_MatchFormatData;
+
 /**
- * Settings of the 3 versus 3 match roster (devis match 3v3, lot A): team size, bots at start, switch delay and the
- * fallback placement used when a team has no AWB_TeamSpawnPoint. Asset: DA_TeamRoster_Default, set on the
+ * Settings of the match roster (devis match 3v3, lot A; devis match 4v4): match format, bots at start, switch delay and the
+ * fallback placement used when a team has no AWB_TeamSpawnPoint or no goalkeeper spawn. Asset: DA_TeamRoster_Default, set on the
  * UWB_TeamRosterComponent of BP_SoccerGamemode.
  */
 UCLASS(BlueprintType, meta = (WBCollection = "Collection.Design.Match"))
@@ -15,9 +17,13 @@ class WRECKINGBALL_API UWB_TeamRosterProfile : public UPrimaryDataAsset
 	GENERATED_BODY()
 
 public:
-	/** Characters per team at kickoff. Humans take the first places of their team, bots fill the rest. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Roster", meta = (ClampMin = "1", ClampMax = "6"))
-	int32 PlayersPerTeam = 3;
+	/**
+	 * Format of the match (DA_MatchFormat_4v4 by default, DA_MatchFormat_3v3 for A/B tests): the field places of each team, their roles and the
+	 * dedicated goalkeeper. Humans take the field places of their team (Center first), bots fill the rest. Required: empty, BuildRoster is refused
+	 * (warning). A gym, or UWB_TeamRosterComponent::SetMatchFormatOverride, may use another format.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Roster")
+	TObjectPtr<UWB_MatchFormatData> DefaultMatchFormat;
 
 	/** True: the bots play as soon as the match starts. False (debug): the bot characters stand still until ToggleBots. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Roster")
@@ -53,4 +59,11 @@ public:
 	/** Fallback placement: distance in cm between two characters of the same team, along the circle. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fallback", meta = (ClampMin = "50", Units = "Centimeters"))
 	float FallbackSpacing = 180.f;
+
+	/**
+	 * Fallback placement of a goalkeeper when its goal has no UWB_GoalkeeperSpawnComponent: distance in cm in front of the goal line, toward the field.
+	 * Without a goal either, the goalkeeper stands in the fallback circle with its team.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fallback", meta = (ClampMin = "0", Units = "Centimeters"))
+	float GoalkeeperFallbackDistance = 150.f;
 };

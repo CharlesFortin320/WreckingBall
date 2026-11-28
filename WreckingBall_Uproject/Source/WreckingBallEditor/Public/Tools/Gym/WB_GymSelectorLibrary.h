@@ -78,9 +78,25 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "WB Tools|Gym")
 	static FWB_GymModeState GetGymModeState();
 
-	/** Every gym definition of the project (found by class, wherever it is), sorted by GymName. */
+	/** Every gym definition of the project (found by class, wherever it is), sorted by GymName in natural order ("Gym 2" before "Gym 10"). */
 	UFUNCTION(BlueprintCallable, Category = "WB Tools|Gym")
 	static TArray<UWB_GymDefinition*> GetGymDefinitions();
+
+	/** Name of the match format of Gym (its FormatName), or "Default format" when the gym leaves it to the roster profile. Groups the gym list. */
+	UFUNCTION(BlueprintPure, Category = "WB Tools|Gym")
+	static FString GetGymFormatName(const UWB_GymDefinition* Gym);
+
+	/** One-line summary of Gym: characters per team ("4 v 2", "(no GK)" for a team without goalkeeper), players, and the systems turned off. */
+	UFUNCTION(BlueprintPure, Category = "WB Tools|Gym")
+	static FString GetGymSummary(const UWB_GymDefinition* Gym);
+
+	/** Selects Asset in the Content Browser (like Ctrl+B). Returns false when Asset is None. */
+	UFUNCTION(BlueprintCallable, Category = "WB Tools|Gym")
+	static bool BrowseToAsset(UObject* Asset);
+
+	/** Opens the editor of Asset (a gym definition, its match format...). Returns false when Asset is None or no editor opened. */
+	UFUNCTION(BlueprintCallable, Category = "WB Tools|Gym")
+	static bool OpenAssetEditor(UObject* Asset);
 
 	/** Turns gym mode on or off in the map open in the editor. Gym: written in BP_GymSettings when turning on (None keeps the current one). */
 	UFUNCTION(BlueprintCallable, Category = "WB Tools|Gym")

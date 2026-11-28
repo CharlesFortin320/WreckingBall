@@ -4,6 +4,7 @@
 
 #include "Editor.h"
 #include "Gym/WB_GymDefinition.h"
+#include "Match/Format/WB_MatchFormatData.h"
 #include "Misc/PackageName.h"
 #include "Styling/AppStyle.h"
 #include "TimerManager.h"
@@ -18,6 +19,110 @@
 #include "Widgets/Views/STableRow.h"
 
 #define LOCTEXT_NAMESPACE "WBGymSelectorPanel"
+
+namespace WBGymList
+{
+	const FName ColumnGym(TEXT("Gym"));
+	const FName ColumnDefinition(TEXT("Definition"));
+	const FName ColumnAsset(TEXT("Asset"));
+
+	/** Magnifier (select in the Content Browser) and pencil (open the editor) for Asset. */
+	TSharedRef<SWidget> MakeAssetButtons(TWeakObjectPtr<UObject> Asset)
+	{
+		return SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+			[
+				SNew(SButton)
+				.ButtonStyle(FAppStyle::Get(), TEXT("SimpleButton"))
+				.ToolTipText(LOCTEXT("BrowseAssetTip", "Select the DataAsset in the Content Browser (Ctrl+B)."))
+				.IsEnabled_Lambda([Asset]() { return Asset.IsValid(); })
+				.OnClicked_Lambda([Asset]() { UWB_GymSelectorLibrary::BrowseToAsset(Asset.Get()); return FReply::Handled(); })
+				[
+					SNew(SImage).Image(FAppStyle::GetBrush(TEXT("Icons.Search"))).ColorAndOpacity(FSlateColor::UseForeground())
+				]
+			]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+			[
+				SNew(SButton)
+				.ButtonStyle(FAppStyle::Get(), TEXT("SimpleButton"))
+				.ToolTipText(LOCTEXT("EditAssetTip", "Open the DataAsset to edit it."))
+				.IsEnabled_Lambda([Asset]() { return Asset.IsValid(); })
+				.OnClicked_Lambda([Asset]() { UWB_GymSelectorLibrary::OpenAssetEditor(Asset.Get()); return FReply::Handled(); })
+				[
+					SNew(SImage).Image(FAppStyle::GetBrush(TEXT("Icons.Edit"))).ColorAndOpacity(FSlateColor::UseForeground())
+				]
+			];
+	}
+
+	/** A group header (match format, with its DataAsset) or a gym: name (bold yellow when active), definition summary, DataAsset with magnifier and pencil. */
+	class SGymRow : public SMultiColumnTableRow<TSharedPtr<FWB_GymListItem>>
+	{
+	public:
+		SLATE_BEGIN_ARGS(SGymRow) {}
+		SLATE_END_ARGS()
+
+		void Construct(const FArguments& InArgs, const TSharedRef<STableViewBase>& OwnerTable, TSharedPtr<FWB_GymListItem> InItem, bool bInActive)
+		{
+			Item = InItem;
+			bActive = bInActive;
+			SMultiColumnTableRow::Construct(FSuperRowType::FArguments().Padding(FMargin(0.0f, Item->IsHeader() ? 8.0f : 1.0f, 0.0f, 1.0f)), OwnerTable);
+		}
+
+		virtual TSharedRef<SWidget> GenerateWidgetForColumn(const FName& ColumnName) override
+		{
+			if (Item->IsHeader())
+			{
+				if (ColumnName == ColumnGym)
+				{
+					return SNew(STextBlock).Text(Item->Label).Font(FAppStyle::GetFontStyle(TEXT("HeadingExtraSmall")));
+				}
+				if (ColumnName == ColumnAsset && Item->FormatAsset.IsValid())
+				{
+					return SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+						[
+							SNew(STextBlock).Text(FText::FromString(Item->FormatAsset->GetName())).ColorAndOpacity(WBToolsStyle::Dim)
+						]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+						[
+							MakeAssetButtons(Item->FormatAsset)
+						];
+				}
+				return SNullWidget::NullWidget;
+			}
+
+			const UWB_GymDefinition* Gym = Item->Gym.Get();
+			if (ColumnName == ColumnGym)
+			{
+				return SNew(STextBlock)
+					.Margin(FMargin(12.0f, 0.0f, 0.0f, 0.0f))
+					.Text(bActive ? FText::Format(LOCTEXT("ActiveGym", "{0}   (active)"), Item->Label) : Item->Label)
+					.Font(bActive ? FAppStyle::GetFontStyle(TEXT("BoldFont")) : FAppStyle::GetFontStyle(TEXT("NormalFont")))
+					.ColorAndOpacity(bActive ? FSlateColor(WBToolsStyle::Highlight) : FSlateColor::UseForeground());
+			}
+			if (ColumnName == ColumnDefinition)
+			{
+				return SNew(STextBlock).Text(Item->Definition).ColorAndOpacity(WBToolsStyle::Dim).ToolTipText(Item->Definition);
+			}
+			return SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+				[
+					SNew(STextBlock)
+					.Text(FText::FromString(Gym ? Gym->GetName() : FString()))
+					.ColorAndOpacity(WBToolsStyle::Dim)
+					.ToolTipText(FText::FromString(Gym ? Gym->GetPathName() : FString()))
+				]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+				[
+					MakeAssetButtons(Item->Gym)
+				];
+		}
+
+	private:
+		TSharedPtr<FWB_GymListItem> Item;
+		bool bActive = false;
+	};
+}
 
 namespace WBLevelList
 {
@@ -144,13 +249,19 @@ void SWB_GymSelectorPanel::Construct(const FArguments& InArgs)
 			SAssignNew(WarningsText, STextBlock).AutoWrapText(true).ColorAndOpacity(WBToolsStyle::Warning)
 		]
 		// ---------------------------------------------------------------- Gyms (gym mode on only)
-		+ SVerticalBox::Slot().FillHeight(0.4f).Padding(8.0f)
+		+ SVerticalBox::Slot().FillHeight(0.5f).Padding(8.0f)
 		[
 			SNew(SVerticalBox)
 			.Visibility_Lambda([this]() { return State.bGymModeEnabled ? EVisibility::Visible : EVisibility::Collapsed; })
 			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 4.0f)
 			[
-				SNew(STextBlock).Font(FAppStyle::GetFontStyle(TEXT("HeadingExtraSmall"))).Text(LOCTEXT("ChooseGym", "Gym (applied at once, used by the next Play)"))
+				SNew(STextBlock).Font(FAppStyle::GetFontStyle(TEXT("HeadingExtraSmall"))).Text(LOCTEXT("ChooseGym", "Gym (click to apply at once, used by the next Play)"))
+			]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 4.0f)
+			[
+				SNew(SSearchBox)
+				.HintText(LOCTEXT("GymFilter", "Filter the gyms (name, definition or DataAsset)"))
+				.OnTextChanged_Lambda([this](const FText& Text) { GymFilter = Text.ToString(); ApplyGymFilter(); })
 			]
 			+ SVerticalBox::Slot().FillHeight(1.0f)
 			[
@@ -159,10 +270,17 @@ void SWB_GymSelectorPanel::Construct(const FArguments& InArgs)
 				.SelectionMode(ESelectionMode::Single)
 				.OnGenerateRow(this, &SWB_GymSelectorPanel::OnGenerateRow)
 				.OnSelectionChanged(this, &SWB_GymSelectorPanel::OnGymSelected)
+				.HeaderRow
+				(
+					SNew(SHeaderRow)
+					+ SHeaderRow::Column(WBGymList::ColumnGym).DefaultLabel(LOCTEXT("ColGym", "Gym")).FillWidth(0.3f)
+					+ SHeaderRow::Column(WBGymList::ColumnDefinition).DefaultLabel(LOCTEXT("ColDefinition", "Definition")).FillWidth(0.4f)
+					+ SHeaderRow::Column(WBGymList::ColumnAsset).DefaultLabel(LOCTEXT("ColAsset", "DataAsset")).FillWidth(0.3f)
+				)
 			]
 		]
 		// ---------------------------------------------------------------- Levels
-		+ SVerticalBox::Slot().FillHeight(0.6f).Padding(8.0f)
+		+ SVerticalBox::Slot().FillHeight(0.5f).Padding(8.0f)
 		[
 			SNew(SVerticalBox)
 			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 4.0f)
@@ -206,18 +324,68 @@ SWB_GymSelectorPanel::~SWB_GymSelectorPanel()
 
 void SWB_GymSelectorPanel::Refresh()
 {
-	Gyms.Reset();
+	AllGyms.Reset();
 	for (UWB_GymDefinition* Gym : UWB_GymSelectorLibrary::GetGymDefinitions())
 	{
 		TSharedPtr<FWB_GymListItem> Item = MakeShared<FWB_GymListItem>();
 		Item->Gym = Gym;
-		const FString Name = Gym->GymName.IsEmpty() ? Gym->GetName() : FString::Printf(TEXT("%s   (%s)"), *Gym->GymName.ToString(), *Gym->GetName());
-		Item->Label = FText::FromString(Name);
-		Gyms.Add(Item);
+		Item->Label = Gym->GymName.IsEmpty() ? FText::FromString(Gym->GetName()) : Gym->GymName;
+		Item->Definition = FText::FromString(UWB_GymSelectorLibrary::GetGymSummary(Gym));
+		Item->FormatAsset = Gym->MatchFormat.Get();
+		AllGyms.Add(Item);
 	}
-	ListView->RequestListRefresh();
+	ApplyGymFilter();
 	ApplyState(UWB_GymSelectorLibrary::GetGymModeState());
 	RefreshLevels();
+}
+
+void SWB_GymSelectorPanel::ApplyGymFilter()
+{
+	// One group per match format (natural order of the format names, the default format last), the gyms in natural order inside.
+	TArray<FString> GroupNames;
+	TMap<FString, TArray<TSharedPtr<FWB_GymListItem>>> Groups;
+	TMap<FString, TWeakObjectPtr<UObject>> GroupFormats;
+	for (const TSharedPtr<FWB_GymListItem>& Item : AllGyms)
+	{
+		const UWB_GymDefinition* Gym = Item->Gym.Get();
+		if (!Gym)
+		{
+			continue;
+		}
+		if (!GymFilter.IsEmpty() && !Item->Label.ToString().Contains(GymFilter) && !Item->Definition.ToString().Contains(GymFilter) && !Gym->GetName().Contains(GymFilter))
+		{
+			continue;
+		}
+		const FString GroupName = UWB_GymSelectorLibrary::GetGymFormatName(Gym);
+		if (!Groups.Contains(GroupName))
+		{
+			GroupNames.Add(GroupName);
+			GroupFormats.Add(GroupName, Item->FormatAsset);
+		}
+		Groups.FindOrAdd(GroupName).Add(Item);
+	}
+	const FString DefaultGroup = UWB_GymSelectorLibrary::GetGymFormatName(nullptr);
+	GroupNames.Sort([&DefaultGroup](const FString& A, const FString& B)
+	{
+		if ((A == DefaultGroup) != (B == DefaultGroup))
+		{
+			return B == DefaultGroup;
+		}
+		return A.Compare(B, ESearchCase::IgnoreCase) < 0;
+	});
+
+	Gyms.Reset();
+	for (const FString& GroupName : GroupNames)
+	{
+		const TArray<TSharedPtr<FWB_GymListItem>>& Items = Groups[GroupName];
+		TSharedPtr<FWB_GymListItem> Header = MakeShared<FWB_GymListItem>();
+		Header->bHeader = true;
+		Header->Label = FText::Format(LOCTEXT("GymHeader", "{0}  ({1})"), FText::FromString(GroupName), Items.Num());
+		Header->FormatAsset = GroupFormats[GroupName];
+		Gyms.Add(Header);
+		Gyms.Append(Items);
+	}
+	ListView->RebuildList();
 }
 
 void SWB_GymSelectorPanel::ApplyState(const FWB_GymModeState& NewState)
@@ -248,6 +416,8 @@ void SWB_GymSelectorPanel::ApplyState(const FWB_GymModeState& NewState)
 	{
 		ListView->ClearSelection();
 	}
+	// The active gym is highlighted: rebuild the rows.
+	ListView->RebuildList();
 	if (LevelList.IsValid())
 	{
 		// The open map is highlighted: rebuild the rows.
@@ -263,8 +433,17 @@ void SWB_GymSelectorPanel::OnGymModeChanged(ECheckBoxState NewState)
 
 void SWB_GymSelectorPanel::OnGymSelected(TSharedPtr<FWB_GymListItem> Item, ESelectInfo::Type SelectInfo)
 {
-	if (SelectInfo == ESelectInfo::Direct || !Item || !Item->Gym.IsValid() || Item->Gym.Get() == State.ActiveGym)
+	if (SelectInfo == ESelectInfo::Direct || !Item)
 	{
+		return;
+	}
+	if (Item->IsHeader() || !Item->Gym.IsValid() || Item->Gym.Get() == State.ActiveGym)
+	{
+		// A header is not a gym: show the active gym again.
+		if (Item->IsHeader())
+		{
+			ApplyState(State);
+		}
 		return;
 	}
 	ApplyState(UWB_GymSelectorLibrary::SetActiveGym(Item->Gym.Get()));
@@ -272,11 +451,7 @@ void SWB_GymSelectorPanel::OnGymSelected(TSharedPtr<FWB_GymListItem> Item, ESele
 
 TSharedRef<ITableRow> SWB_GymSelectorPanel::OnGenerateRow(TSharedPtr<FWB_GymListItem> Item, const TSharedRef<STableViewBase>& OwnerTable)
 {
-	return SNew(STableRow<TSharedPtr<FWB_GymListItem>>, OwnerTable)
-		.Padding(FMargin(4.0f, 2.0f))
-		[
-			SNew(STextBlock).Text(Item->Label)
-		];
+	return SNew(WBGymList::SGymRow, OwnerTable, Item, !Item->IsHeader() && State.ActiveGym && Item->Gym.Get() == State.ActiveGym);
 }
 
 void SWB_GymSelectorPanel::RefreshLevels()
