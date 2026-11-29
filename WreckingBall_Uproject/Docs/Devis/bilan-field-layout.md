@@ -37,7 +37,8 @@ Tests de l'utilisateur : pas encore faits. Claude++ a vérifié la génération,
 10. **API** : `GetBandCenterPoint(Band, AlongLocation)` prend une **position** (le point est au même niveau qu'elle le long du terrain), pas une distance. `GetBandAt` a une valeur `None` pour le premier appel. `GetDistanceToBoundary` renvoie la distance à la frontière la plus proche, signée (positive côté Haut), et laquelle.
 11. **Réglages** dans un Data Asset `DA_FieldLayout_Default` (classe `UWB_FieldLayoutProfile`) : un seul endroit pour toutes les maps. L'acteur ne porte que la géométrie.
 12. **Maps** : `Lv_998_GameplayGym` n'existe pas. Seule `Lv_000_Soccerfield` a reçu un layout.
-13. **Valeurs de départ confirmées** : marge de 100 cm, bande minimale de 300 cm, espace neutre généré = 20 % de la distance entre les buts, boîtes de 600 cm de haut.
+13. **Génération** (ajouté le 2026-11-29 en posant Bungalow) : Haut suit exactement le yaw de la caméra (le layout ne penche plus quand les buts sont décalés). Les limites du terrain viennent, dans l'ordre : des anciennes `BP_TeamZone`, puis des volumes de zone de jeu (`BP_PlayAreaVolume`, réglage *Field Limit Classes* de WB Tools), puis du NavMesh. Layout posé aussi dans `Lv_100_Bungalow` et `Lv_Template` : toute map créée par Create Level l'hérite.
+14. **Valeurs de départ confirmées** : marge de 100 cm, bande minimale de 300 cm, espace neutre généré = 20 % de la distance entre les buts, boîtes de 600 cm de haut.
 
 ---
 

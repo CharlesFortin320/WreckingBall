@@ -86,6 +86,13 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Field Layout")
 	TSoftClassPtr<AActor> SoccerCameraClass;
 
+	/**
+	 * Actors whose bounds outline the field (BP_PlayAreaVolume): a generated field layout covers the union of their bounds.
+	 * Used when the map has no old team zone (BP_TeamZone); with neither, the NavMesh bounds are used.
+	 */
+	UPROPERTY(Config, EditAnywhere, Category = "Field Layout")
+	TArray<TSoftClassPtr<AActor>> FieldLimitClasses;
+
 	/** Root of the collection tags (Collection). Its direct children are the master tags shown as checkboxes in WB Tools > Content > Collections. */
 	UPROPERTY(Config, EditAnywhere, Category = "Collections")
 	FGameplayTag CollectionRootTag;

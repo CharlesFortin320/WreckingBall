@@ -270,13 +270,8 @@ FWB_FieldLayoutReport UWB_FieldLayoutLibrary::GenerateDefaultLayout(bool bOverwr
 
 	const FVector GoalA = Goals[0]->GetComponentLocation();
 	const FVector GoalB = Goals[1]->GetComponentLocation();
-	const FVector AlongAxis = (GoalB - GoalA).GetSafeNormal2D();
-	const FVector ScreenUp = FRotator(0.0, CameraYaw, 0.0).Vector();
-	FVector UpperAxis = FVector::CrossProduct(AlongAxis, FVector::UpVector);
-	if (FVector::DotProduct(UpperAxis, ScreenUp) < 0.0)
-	{
-		UpperAxis = -UpperAxis;
-	}
+	// Upper is exactly the top of the screen: the layout follows the camera, not the (possibly offset) goals.
+	const FVector UpperAxis = FRotator(0.0, CameraYaw, 0.0).Vector();
 	FVector Origin((GoalA.X + GoalB.X) * 0.5, (GoalA.Y + GoalB.Y) * 0.5, FMath::Min(GoalA.Z, GoalB.Z));
 	// Put the layout on the floor between the goals (Visibility: the floors of the gyms are WorldDynamic).
 	FHitResult FloorHit;
@@ -315,18 +310,41 @@ FWB_FieldLayoutReport UWB_FieldLayoutLibrary::GenerateDefaultLayout(bool bOverwr
 			Limits += FVector2D(AlongRange.Y, AcrossRange.Y);
 		}
 	}
+	// Play area volumes (Field Limit Classes of the WB Tools settings): the union of their bounds.
+	FBox2D PlayAreaLimits(ForceInit);
+	for (const TSoftClassPtr<AActor>& SoftClass : GetDefault<UWB_ToolsDeveloperSettings>()->FieldLimitClasses)
+	{
+		UClass* LimitClass = SoftClass.LoadSynchronous();
+		if (!LimitClass)
+		{
+			continue;
+		}
+		for (TActorIterator<AActor> It(World, LimitClass); It; ++It)
+		{
+			const FBox Bounds = It->GetComponentsBoundingBox(true);
+			for (int32 Corner = 0; Corner < 4; ++Corner)
+			{
+				PlayAreaLimits += Layout->ToField(FVector((Corner & 1) ? Bounds.Max.X : Bounds.Min.X, (Corner & 2) ? Bounds.Max.Y : Bounds.Min.Y, 0.0));
+			}
+		}
+	}
 	if (Limits.bIsValid)
 	{
 		Report.Messages.Add(TEXT("Field limits taken from the old team zones (BP_TeamZone). Delete them once the layout is checked."));
 	}
+	else if (PlayAreaLimits.bIsValid)
+	{
+		Limits = PlayAreaLimits;
+		Report.Messages.Add(TEXT("Field limits taken from the play area volumes (Field Limit Classes)."));
+	}
 	else if (NavLimits.bIsValid)
 	{
 		Limits = NavLimits;
-		Report.Messages.Add(TEXT("Field limits taken from the NavMesh bounds."));
+		Report.Messages.Add(TEXT("Field limits taken from the NavMesh bounds (no play area volume found)."));
 	}
 	else
 	{
-		Report.Messages.Add(TEXT("No old team zone and no NavMeshBoundsVolume: the field limits are unknown, nothing generated."));
+		Report.Messages.Add(TEXT("No old team zone, no play area volume and no NavMeshBoundsVolume: the field limits are unknown, nothing generated."));
 		FillState(Report, Layout);
 		return Report;
 	}
