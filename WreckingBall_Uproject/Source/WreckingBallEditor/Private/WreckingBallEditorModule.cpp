@@ -7,6 +7,7 @@
 #include "Retarget/WB_RetargetToolset.h"
 #include "Tools/Collections/WB_CollectionsLibrary.h"
 #include "Tools/Collections/WB_CollectionsUI.h"
+#include "Tools/FieldLayout/WB_FieldLayoutLibrary.h"
 #include "Tools/Gym/WB_GymSelectorLibrary.h"
 #include "Tools/Menu/WB_ToolsMenu.h"
 #include "Tools/WB_ToolsToolset.h"
@@ -23,10 +24,12 @@ public:
 		UWB_GymSelectorLibrary::ApplyPlayer1CameraPreference();
 		UWB_CollectionsLibrary::RegisterAssetRegistryTags();
 		FWB_CollectionsUI::Register();
+		UWB_FieldLayoutLibrary::RegisterMapOpenValidation();
 	}
 
 	virtual void ShutdownModule() override
 	{
+		UWB_FieldLayoutLibrary::UnregisterMapOpenValidation();
 		FWB_CollectionsUI::Unregister();
 		UWB_CollectionsLibrary::UnregisterAssetRegistryTags();
 		FWB_ToolsMenu::Unregister();

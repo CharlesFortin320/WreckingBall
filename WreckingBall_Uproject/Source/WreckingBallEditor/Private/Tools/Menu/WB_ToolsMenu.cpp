@@ -15,6 +15,7 @@
 #include "Tools/Collections/SWB_CollectionsPanel.h"
 #include "Tools/LevelCreator/SWB_LevelCreatorPanel.h"
 #include "Tools/DebugKeys/SWB_DebugKeysPanel.h"
+#include "Tools/FieldLayout/SWB_FieldLayoutPanel.h"
 #include "Tools/Gym/SWB_GymSelectorPanel.h"
 #include "Tools/Menu/WB_ToolsMenuData.h"
 #include "Tools/SortLevel/SWB_SortLevelPanel.h"
@@ -31,6 +32,7 @@ const FName FWB_ToolsMenu::DebugKeysTabId(TEXT("WBTools_DebugKeys"));
 const FName FWB_ToolsMenu::CollectionsTabId(TEXT("WBTools_Collections"));
 const FName FWB_ToolsMenu::RetargetTabId(TEXT("WBTools_Retarget"));
 const FName FWB_ToolsMenu::LevelCreatorTabId(TEXT("WBTools_LevelCreator"));
+const FName FWB_ToolsMenu::FieldLayoutTabId(TEXT("WBTools_FieldLayout"));
 
 namespace WBToolsMenu
 {
@@ -95,6 +97,11 @@ namespace WBToolsMenu
 			LOCTEXT("SortLevelTip", "Puts every actor of the open map in its Outliner folder and sub-level (rules in Project Settings > Editor > WB Tools)."),
 			FSlateIcon(FAppStyle::GetAppStyleSetName(), TEXT("ClassIcon.WorldSettings")),
 			FUIAction(FExecuteAction::CreateStatic(&FWB_ToolsMenu::OpenTab, FWB_ToolsMenu::SortLevelTabId)));
+		Level.AddMenuEntry(TEXT("FieldLayout"),
+			LOCTEXT("FieldLayout", "Field Layout"),
+			LOCTEXT("FieldLayoutTip", "Tactical layout of the open map (BP_FieldLayout): Upper / Center / Lower bands and the zone of each team. Create, generate a default layout, validate, debug in Play."),
+			FSlateIcon(),
+			FUIAction(FExecuteAction::CreateStatic(&FWB_ToolsMenu::OpenTab, FWB_ToolsMenu::FieldLayoutTabId)));
 
 		FToolMenuSection& Content = Menu->AddSection(TEXT("Content"), LOCTEXT("Content", "Content"));
 		Content.AddMenuEntry(TEXT("Collections"),
@@ -176,6 +183,10 @@ void FWB_ToolsMenu::Register()
 		.SetDisplayName(LOCTEXT("LevelCreatorTab", "Create Level"))
 		.SetMenuType(ETabSpawnerMenuType::Hidden);
 
+	FGlobalTabmanager::Get()->RegisterNomadTabSpawner(FieldLayoutTabId, FOnSpawnTab::CreateStatic(&SpawnPanelTab<SWB_FieldLayoutPanel>))
+		.SetDisplayName(LOCTEXT("FieldLayoutTab", "Field Layout"))
+		.SetMenuType(ETabSpawnerMenuType::Hidden);
+
 	StartupHandle = UToolMenus::RegisterStartupCallback(FSimpleMulticastDelegate::FDelegate::CreateStatic(&ExtendMainMenu));
 }
 
@@ -193,6 +204,7 @@ void FWB_ToolsMenu::Unregister()
 		FGlobalTabmanager::Get()->UnregisterNomadTabSpawner(CollectionsTabId);
 		FGlobalTabmanager::Get()->UnregisterNomadTabSpawner(RetargetTabId);
 		FGlobalTabmanager::Get()->UnregisterNomadTabSpawner(LevelCreatorTabId);
+		FGlobalTabmanager::Get()->UnregisterNomadTabSpawner(FieldLayoutTabId);
 	}
 }
 

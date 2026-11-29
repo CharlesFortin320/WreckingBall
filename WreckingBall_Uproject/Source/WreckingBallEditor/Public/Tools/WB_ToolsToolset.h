@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Tools/Collections/WB_CollectionsLibrary.h"
 #include "Tools/DebugKeys/WB_DebugKeysLibrary.h"
+#include "Tools/FieldLayout/WB_FieldLayoutLibrary.h"
 #include "Tools/Gym/WB_GymSelectorLibrary.h"
 #include "Tools/LevelCreator/WB_LevelCreatorLibrary.h"
 #include "Tools/SortLevel/WB_SortLevelLibrary.h"
@@ -100,6 +101,30 @@ public:
 	/** Builds the local collections of this editor from the collection tags (checked master tags only). */
 	UFUNCTION(meta = (AICallable), Category = "WB Tools|Collections")
 	static FWB_CollectionsReport UpdateCollections();
+
+	/** Field layout of the open map (BP_FieldLayout: bands Upper / Center / Lower, zone of each team) and its validation problems. */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|Field Layout")
+	static FWB_FieldLayoutReport GetFieldLayoutState();
+
+	/** Finds the field layout of the open map, or creates it (folder and sub-level from the Sort Level rules). Save the map after. */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|Field Layout")
+	static FWB_FieldLayoutReport CreateFieldLayout();
+
+	/**
+	 * Writes the default field layout of the open map: bands in thirds between the two goals, one zone box per half, a neutral space.
+	 * Creates the layout when the map has none. Save the map after.
+	 * @param bOverwrite Must be true to replace the splines and boxes of an existing layout.
+	 */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|Field Layout")
+	static FWB_FieldLayoutReport GenerateDefaultFieldLayout(bool bOverwrite);
+
+	/** Validates the field layout of the open map (same checks as Map Check). */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|Field Layout")
+	static FWB_FieldLayoutReport ValidateFieldLayout();
+
+	/** Turns the in-game debug of the field layout on or off (WB.FieldLayout.Debug): band ribbons and the band / zone of every character during Play. */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|Field Layout")
+	static FWB_FieldLayoutReport SetFieldLayoutDebug(bool bEnabled);
 
 	UFUNCTION(meta = (AICallable), Category = "WB Tools|Debug Keys")
 	static bool SetDebugKeyDescription(const FString& Asset, FGuid NodeGuid, const FString& Description);

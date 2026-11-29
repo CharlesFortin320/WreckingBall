@@ -12,6 +12,7 @@
 #include "Engine/LevelStreaming.h"
 #include "Engine/World.h"
 #include "GameFramework/WorldSettings.h"
+#include "InstancedFoliageActor.h"
 #include "Misc/PackageName.h"
 #include "ScopedTransaction.h"
 #include "Tools/SortLevel/WB_SortLevelRules.h"
@@ -145,6 +146,17 @@ namespace WBSortLevel
 	void AddWarning(FWB_SortLevelMove& Move, const FString& Text)
 	{
 		Move.Warning = Move.Warning.IsEmpty() ? Text : Move.Warning + TEXT(" ") + Text;
+	}
+
+	/** Number of painted instances of a foliage actor (every foliage type). */
+	int32 NumFoliageInstances(const AInstancedFoliageActor* Foliage)
+	{
+		int32 Num = 0;
+		for (const TPair<UFoliageType*, TUniqueObj<FFoliageInfo>>& Pair : Foliage->GetFoliageInfos())
+		{
+			Num += Pair.Value->Instances.Num();
+		}
+		return Num;
 	}
 }
 
@@ -302,6 +314,16 @@ FWB_SortLevelReport UWB_SortLevelLibrary::Run(bool bApply)
 			{
 				Plan.DestLevel = Level;
 			}
+			// A foliage actor is one per level: its instances move to the foliage actor of the target level, not the actor itself.
+			if (const AInstancedFoliageActor* Foliage = Cast<AInstancedFoliageActor>(Actor); Foliage && Plan.DestLevel != Level)
+			{
+				const int32 NumInstances = NumFoliageInstances(Foliage);
+				if (NumInstances == 0)
+				{
+					continue;
+				}
+				AddWarning(Plan.Move, FString::Printf(TEXT("Foliage: its %d instance(s) move to the foliage actor of %s."), NumInstances, *LevelDisplayName(Plan.DestLevel)));
+			}
 
 			DestOf.Add(Actor, Plan.DestLevel);
 			if (Plan.Folder == CurrentFolder && Plan.DestLevel == Level && !Plan.Move.bUnsorted)
@@ -393,13 +415,42 @@ FWB_SortLevelReport UWB_SortLevelLibrary::Run(bool bApply)
 		const FScopedTransaction Transaction(LOCTEXT("SortLevel", "Sort Level"));
 
 		TMap<ULevel*, TArray<AActor*>> ActorsByDest;
+		TArray<const FPlan*> FoliagePlans;
 		for (const FPlan& Plan : Plans)
 		{
 			Plan.Actor->Modify();
 			Plan.Actor->SetFolderPath(Plan.Folder);
 			if (Plan.DestLevel != Plan.Actor->GetLevel())
 			{
-				ActorsByDest.FindOrAdd(Plan.DestLevel).Add(Plan.Actor);
+				if (Plan.Actor->IsA<AInstancedFoliageActor>())
+				{
+					FoliagePlans.Add(&Plan);
+				}
+				else
+				{
+					ActorsByDest.FindOrAdd(Plan.DestLevel).Add(Plan.Actor);
+				}
+			}
+		}
+
+		// Foliage first: the instances keep their base (landscape components) while it still exists.
+		for (const FPlan* Plan : FoliagePlans)
+		{
+			AInstancedFoliageActor* Foliage = CastChecked<AInstancedFoliageActor>(Plan->Actor);
+			Foliage->MoveAllInstancesToLevel(Plan->DestLevel);
+			if (AInstancedFoliageActor* DestFoliage = AInstancedFoliageActor::GetInstancedFoliageActorForLevel(Plan->DestLevel, /*bCreateIfNone=*/false))
+			{
+				DestFoliage->Modify();
+				DestFoliage->SetFolderPath(Plan->Folder);
+			}
+			const int32 NumLeft = NumFoliageInstances(Foliage);
+			if (NumLeft == 0)
+			{
+				World->EditorDestroyActor(Foliage, /*bShouldModifyLevel=*/true);
+			}
+			else
+			{
+				Report.Warnings.Add(FString::Printf(TEXT("%d foliage instance(s) could not be moved to %s."), NumLeft, *LevelDisplayName(Plan->DestLevel)));
 			}
 		}
 

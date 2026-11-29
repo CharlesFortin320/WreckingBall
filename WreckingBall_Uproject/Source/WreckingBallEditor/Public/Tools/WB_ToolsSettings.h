@@ -11,6 +11,7 @@
 
 class AGameModeBase;
 class UWorld;
+class AWB_FieldLayout;
 class AWB_GymSettings;
 class UWB_SortLevelRules;
 class UWB_ToolsMenuData;
@@ -76,6 +77,14 @@ public:
 	/** Sub-folder of a new level that receives its sub-levels, e.g. SubLevels. */
 	UPROPERTY(Config, EditAnywhere, Category = "Create Level")
 	FString SubLevelsFolderName;
+
+	/** Field layout actor created by WB Tools > Level > Field Layout when a map has none (BP_FieldLayout). Empty: the panel refuses to create one and logs a warning. */
+	UPROPERTY(Config, EditAnywhere, Category = "Field Layout")
+	TSoftClassPtr<AWB_FieldLayout> FieldLayoutClass;
+
+	/** Camera of the matches (BP_SoccerCamera): the yaw of its spring arm is the top of the screen, so the Upper band of a generated field layout. Empty: generation is refused with a warning. */
+	UPROPERTY(Config, EditAnywhere, Category = "Field Layout")
+	TSoftClassPtr<AActor> SoccerCameraClass;
 
 	/** Root of the collection tags (Collection). Its direct children are the master tags shown as checkboxes in WB Tools > Content > Collections. */
 	UPROPERTY(Config, EditAnywhere, Category = "Collections")

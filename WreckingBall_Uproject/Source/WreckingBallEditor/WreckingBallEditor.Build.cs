@@ -35,5 +35,8 @@ public class WreckingBallEditor : ModuleRules
 
 		// WB Tools > Level > Create Level: builds the navigation of the new level.
 		PrivateDependencyModuleNames.Add("NavigationSystem");
+
+		// WB Tools > Level > Sort Level: moves painted foliage instances to the foliage actor of another level.
+		PrivateDependencyModuleNames.Add("Foliage");
 	}
 }

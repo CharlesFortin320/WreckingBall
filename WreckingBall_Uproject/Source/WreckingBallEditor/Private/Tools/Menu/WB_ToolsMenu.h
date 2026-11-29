@@ -23,4 +23,5 @@ public:
 	static const FName CollectionsTabId;
 	static const FName RetargetTabId;
 	static const FName LevelCreatorTabId;
+	static const FName FieldLayoutTabId;
 };

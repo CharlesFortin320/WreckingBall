@@ -93,3 +93,28 @@ bool UWB_ToolsToolset::RunWBToolsScript(const FString& ScriptName)
 	}
 	return GEditor->Exec(nullptr, *FString::Printf(TEXT("py \"%s\""), *Script));
 }
+
+FWB_FieldLayoutReport UWB_ToolsToolset::GetFieldLayoutState()
+{
+	return UWB_FieldLayoutLibrary::GetFieldLayoutState();
+}
+
+FWB_FieldLayoutReport UWB_ToolsToolset::CreateFieldLayout()
+{
+	return UWB_FieldLayoutLibrary::FindOrCreateFieldLayout();
+}
+
+FWB_FieldLayoutReport UWB_ToolsToolset::GenerateDefaultFieldLayout(bool bOverwrite)
+{
+	return UWB_FieldLayoutLibrary::GenerateDefaultLayout(bOverwrite);
+}
+
+FWB_FieldLayoutReport UWB_ToolsToolset::ValidateFieldLayout()
+{
+	return UWB_FieldLayoutLibrary::GetFieldLayoutState();
+}
+
+FWB_FieldLayoutReport UWB_ToolsToolset::SetFieldLayoutDebug(bool bEnabled)
+{
+	return UWB_FieldLayoutLibrary::SetDebugEnabled(bEnabled);
+}
