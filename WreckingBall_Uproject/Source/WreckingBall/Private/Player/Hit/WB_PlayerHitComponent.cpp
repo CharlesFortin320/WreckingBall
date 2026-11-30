@@ -11,7 +11,14 @@
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Pawn.h"
+#include "Grab/WB_GrabLibrary.h"
+#include "Grab/WB_GrabTags.h"
+#include "Kismet/GameplayStatics.h"
+#include "Player/Command/WB_PlayerCommandComponent.h"
+#include "Player/Feint/WB_PlayerFeintComponent.h"
+#include "Player/Feint/WB_PlayerFeintProfile.h"
 #include "Player/Hit/WB_PlayerHitProfile.h"
+#include "Sound/SoundBase.h"
 #include "Player/State/WB_PlayerStateComponent.h"
 #include "Player/State/WB_PlayerStateTags.h"
 
@@ -145,6 +152,11 @@ bool UWB_PlayerHitComponent::ReceiveThrownHit(AActor* Source, FVector ImpactVelo
 	{
 		return false;
 	}
+	// Feint (devis feinte): small objects ignored in the immunity window, Medium or bigger knock Down (same speed threshold, user decision 2026-11-29).
+	if (const int32 FeintResult = HandleThrownHitWhileFeinting(Source, ImpactVelocity); FeintResult >= 0)
+	{
+		return FeintResult > 0;
+	}
 	// The get-up plays at the end of the state: the player stays Stunned (cannot move) until it is over.
 	if (!PlayerState->ChangePlayerStateForDuration(WBTags::Player_State_Stunned, Profile->StunDuration + GetAnimLength(Profile->StunGetUpAnim)))
 	{
@@ -264,6 +276,65 @@ bool UWB_PlayerHitComponent::EnterDownPushed(AActor* Source, FVector PushDirecti
 	return true;
 }
 
+bool UWB_PlayerHitComponent::ComputeSurfaceMirror(const FVector& HitNormal, const FVector& Direction, FVector& OutMirror, float& OutAngle) const
+{
+	const UWB_PlayerHitProfile* Profile = GetActiveHitProfile();
+	// Floor, ceiling or top of an edge: no bounce, the height only comes from RecoilUpSpeed.
+	const FVector Normal = HitNormal.GetSafeNormal();
+	if (!Profile || Normal.IsNearlyZero() || FMath::Abs(Normal.Z) > Profile->RecoilMaxNormalZ)
+	{
+		return false;
+	}
+	const FVector FlatNormal = Normal.GetSafeNormal2D();
+	FVector Flat = Direction.GetSafeNormal2D();
+	if (Flat.IsNearlyZero())
+	{
+		Flat = -FlatNormal;
+	}
+	// Flat angle between the move and the surface (inverse of its normal): 0 = head-on.
+	OutAngle = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(Flat, -FlatNormal), -1.f, 1.f)));
+
+	// Mirror bounce, like a ball: the direction reflected on the surface (45 degrees in, 45 degrees out on the other side of the normal).
+	// Head-on, this is straight back along the normal. Always at least a little away from the surface.
+	OutMirror = (Flat - 2.f * FVector::DotProduct(Flat, FlatNormal) * FlatNormal).GetSafeNormal2D();
+	if (FVector::DotProduct(OutMirror, FlatNormal) < FMath::Sin(FMath::DegreesToRadians(Profile->RecoilMinBounceAngle)))
+	{
+		OutMirror = FlatNormal;
+	}
+	return true;
+}
+
+void UWB_PlayerHitComponent::StartBounce(const FVector& Direction, float Distance, FGameplayTag State)
+{
+	ACharacter* Character = Cast<ACharacter>(GetOwner());
+	const UWB_PlayerHitProfile* Profile = GetActiveHitProfile();
+	if (!Character || !Profile)
+	{
+		return;
+	}
+	// The player turns away from the wall and faces the bounce direction (user decision 2026-11-16).
+	Character->SetActorRotation(FRotator(0.f, Direction.Rotation().Yaw, 0.f));
+
+	// Stop the run, then only a small hop: the horizontal slide is scripted in TickComponent (no stacking, exact distance).
+	if (UCharacterMovementComponent* Movement = Character->GetCharacterMovement())
+	{
+		Movement->StopMovementImmediately();
+	}
+	if (Profile->RecoilUpSpeed > 0.f)
+	{
+		Character->LaunchCharacter(FVector::UpVector * Profile->RecoilUpSpeed, true, true);
+	}
+
+	BounceState = State;
+	BounceStart = Character->GetActorLocation();
+	BounceDirection = Direction;
+	BounceDistance = Distance;
+	BounceElapsed = 0.f;
+	BounceDuration = FMath::Max(Profile->RecoilDuration, 0.05f);
+	bBouncing = true;
+	SetComponentTickEnabled(true);
+}
+
 bool UWB_PlayerHitComponent::ApplyDashRecoil(AActor* HitActor, FVector HitNormal, FVector DashDirection, float RunUpDistance, bool& bStunned)
 {
 	bStunned = false;
@@ -279,26 +350,12 @@ bool UWB_PlayerHitComponent::ApplyDashRecoil(AActor* HitActor, FVector HitNormal
 		return false;
 	}
 	const UWB_PlayerHitProfile* Profile = GetActiveHitProfile();
-	if (!Profile)
+	FVector Mirror;
+	float Angle = 0.f;
+	if (!Profile || !ComputeSurfaceMirror(HitNormal, DashDirection, Mirror, Angle))
 	{
 		return false;
 	}
-
-	// Floor, ceiling or top of an edge: no bounce, the height only comes from RecoilUpSpeed.
-	const FVector Normal = HitNormal.GetSafeNormal();
-	if (Normal.IsNearlyZero() || FMath::Abs(Normal.Z) > Profile->RecoilMaxNormalZ)
-	{
-		return false;
-	}
-	const FVector FlatNormal = Normal.GetSafeNormal2D();
-	FVector Direction = DashDirection.GetSafeNormal2D();
-	if (Direction.IsNearlyZero())
-	{
-		Direction = -FlatNormal;
-	}
-
-	// Flat angle between the Dash and the surface (inverse of its normal): 0 = head-on.
-	const float Angle = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(Direction, -FlatNormal), -1.f, 1.f)));
 	const bool bHeadOn = Angle <= Profile->RecoilStunAngle;
 
 	// State first: if the table refuses it, nothing moves.
@@ -319,36 +376,9 @@ bool UWB_PlayerHitComponent::ApplyDashRecoil(AActor* HitActor, FVector HitNormal
 		return false;
 	}
 
-	// Mirror bounce, like a ball: the Dash direction reflected on the surface (45 degrees in, 45 degrees out on the other side of the normal).
-	// Head-on, this is straight back along the normal. Always at least a little away from the surface.
-	FVector Mirror = (Direction - 2.f * FVector::DotProduct(Direction, FlatNormal) * FlatNormal).GetSafeNormal2D();
-	if (FVector::DotProduct(Mirror, FlatNormal) < FMath::Sin(FMath::DegreesToRadians(Profile->RecoilMinBounceAngle)))
-	{
-		Mirror = FlatNormal;
-	}
-
-	// The player turns away from the wall and faces the bounce direction (user decision 2026-11-16).
-	Character->SetActorRotation(FRotator(0.f, Mirror.Rotation().Yaw, 0.f));
-
-	// Stop the Dash speed, then only a small hop: the horizontal slide is scripted in TickComponent (no stacking, exact distance).
-	if (UCharacterMovementComponent* Movement = Character->GetCharacterMovement())
-	{
-		Movement->StopMovementImmediately();
-	}
-	if (Profile->RecoilUpSpeed > 0.f)
-	{
-		Character->LaunchCharacter(FVector::UpVector * Profile->RecoilUpSpeed, true, true);
-	}
-
 	// Bounce as strong as the impact: a fraction of the distance the Dash travelled before hitting.
-	BounceState = bHeadOn ? WBTags::Player_State_Stunned : WBTags::Player_State_Recoiling;
-	BounceStart = Character->GetActorLocation();
-	BounceDirection = Mirror;
-	BounceDistance = FMath::Max(FMath::Max(RunUpDistance, 0.f) * Profile->RecoilDistanceRatio, Profile->RecoilMinDistance);
-	BounceElapsed = 0.f;
-	BounceDuration = FMath::Max(Profile->RecoilDuration, 0.05f);
-	bBouncing = true;
-	SetComponentTickEnabled(true);
+	StartBounce(Mirror, FMath::Max(FMath::Max(RunUpDistance, 0.f) * Profile->RecoilDistanceRatio, Profile->RecoilMinDistance),
+		bHeadOn ? WBTags::Player_State_Stunned : WBTags::Player_State_Recoiling);
 
 	bStunned = bHeadOn;
 	UE_LOG(LogWBPlayerHit, Verbose, TEXT("%s bounced off %s (%.0f deg, %s)."), *GetNameSafe(Character), *GetNameSafe(HitActor), Angle, bHeadOn ? TEXT("stunned") : TEXT("recoiling"));
@@ -357,6 +387,142 @@ bool UWB_PlayerHitComponent::ApplyDashRecoil(AActor* HitActor, FVector HitNormal
 		OnHitReceived.Broadcast(HitActor, WBTags::Player_State_Stunned, Mirror);
 	}
 	return true;
+}
+
+bool UWB_PlayerHitComponent::ApplyFeintRecoil(AActor* HitActor, FVector HitNormal, FVector FeintDirection, float RunUpDistance)
+{
+	ACharacter* Character = Cast<ACharacter>(GetOwner());
+	if (!PlayerState || !Character || !PlayerState->IsInState(WBTags::Player_State_Feinting))
+	{
+		return false;
+	}
+	if (IsValid(HitActor) && HitActor->FindComponentByClass<UWB_PlayerHitComponent>())
+	{
+		return false;
+	}
+	const UWB_PlayerHitProfile* Profile = GetActiveHitProfile();
+	FVector Mirror;
+	float Angle = 0.f;
+	if (!Profile || !ComputeSurfaceMirror(HitNormal, FeintDirection, Mirror, Angle))
+	{
+		return false;
+	}
+	// Always Recoiling, even head-on (user decision 2026-11-29): no stun, so the ball is kept.
+	if (!PlayerState->ChangePlayerStateForDuration(WBTags::Player_State_Recoiling, Profile->RecoilDuration))
+	{
+		return false;
+	}
+	StartBounce(Mirror, FMath::Max(FMath::Max(RunUpDistance, 0.f) * Profile->RecoilDistanceRatio, Profile->RecoilMinDistance), WBTags::Player_State_Recoiling);
+	UE_LOG(LogWBPlayerHit, Verbose, TEXT("%s feint bounced off %s (%.0f deg)."), *GetNameSafe(Character), *GetNameSafe(HitActor), Angle);
+	return true;
+}
+
+bool UWB_PlayerHitComponent::TryDeflectDash(AActor* Dasher, FVector DashDirection)
+{
+	AActor* Owner = GetOwner();
+	const UWB_PlayerFeintComponent* Feint = Owner ? Owner->FindComponentByClass<UWB_PlayerFeintComponent>() : nullptr;
+	const UWB_PlayerFeintProfile* FeintTuning = Feint ? Feint->GetActiveFeintProfile() : nullptr;
+	UWB_PlayerHitComponent* DasherHit = IsValid(Dasher) ? Dasher->FindComponentByClass<UWB_PlayerHitComponent>() : nullptr;
+	const UWB_PlayerHitProfile* DasherProfile = DasherHit ? DasherHit->GetActiveHitProfile() : nullptr;
+	if (!Feint || !Feint->IsFeintInvulnerable() || !FeintTuning || !DasherHit || !DasherProfile || Dasher == Owner)
+	{
+		return false;
+	}
+
+	// Contact normal: from this player's center toward the dasher (flat). The Dash is reflected on it, like on a round wall.
+	FVector Direction = DashDirection.GetSafeNormal2D();
+	if (Direction.IsNearlyZero())
+	{
+		Direction = Dasher->GetActorForwardVector().GetSafeNormal2D();
+	}
+	const FVector ToDasher = Dasher->GetActorLocation() - Owner->GetActorLocation();
+	FVector Normal = ToDasher.GetSafeNormal2D();
+	if (Normal.IsNearlyZero())
+	{
+		Normal = -Direction;
+	}
+	FVector Mirror = (Direction - 2.f * FVector::DotProduct(Direction, Normal) * Normal).GetSafeNormal2D();
+
+	// Minimum deflection (rule 15): even a head-on Dash goes to the side, the side where the dasher passes relative to this player's center.
+	const float MinAngleDeg = FeintTuning->FeintDeflectMinAngle;
+	const float AngleDeg = Mirror.IsNearlyZero() ? 0.f : FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(Mirror, Normal), -1.f, 1.f)));
+	if (AngleDeg < MinAngleDeg)
+	{
+		const FVector DashRight = FVector::CrossProduct(FVector::UpVector, Direction);
+		float Side = FVector::DotProduct(ToDasher, DashRight);
+		if (FMath::IsNearlyZero(Side, 1.f))
+		{
+			Side = Feint->IsFeintClockwise() ? 1.f : -1.f; // Dead center: the side of the turn.
+		}
+		// Of the two directions at MinAngleDeg from the normal, the one on the dasher's side.
+		const FVector A = Normal.RotateAngleAxis(MinAngleDeg, FVector::UpVector);
+		const FVector B = Normal.RotateAngleAxis(-MinAngleDeg, FVector::UpVector);
+		Mirror = (FVector::DotProduct(A, DashRight) * Side >= FVector::DotProduct(B, DashRight) * Side) ? A : B;
+	}
+
+	// Speed kept by the dasher: its Dash speed x FeintDeflectSpeedFactor, over the bounce duration.
+	const UWB_PlayerCommandComponent* DasherCommands = Dasher->FindComponentByClass<UWB_PlayerCommandComponent>();
+	const float DashSpeed = DasherCommands ? DasherCommands->GetActiveDashSpeed() : 0.f;
+	const float Distance = FMath::Max(DashSpeed * FeintTuning->FeintDeflectSpeedFactor * FMath::Max(DasherProfile->RecoilDuration, 0.05f), DasherProfile->RecoilMinDistance);
+	if (!DasherHit->ApplyDeflectRecoil(Mirror, Distance))
+	{
+		return false;
+	}
+	if (IsValid(FeintTuning->FeintDeflectSound))
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, FeintTuning->FeintDeflectSound, Owner->GetActorLocation());
+	}
+	UE_LOG(LogWBPlayerHit, Verbose, TEXT("%s deflected the Dash of %s."), *GetNameSafe(Owner), *GetNameSafe(Dasher));
+	return true;
+}
+
+bool UWB_PlayerHitComponent::ApplyDeflectRecoil(FVector SlideDirection, float SlideDistance)
+{
+	const UWB_PlayerHitProfile* Profile = GetActiveHitProfile();
+	const FVector Direction = SlideDirection.GetSafeNormal2D();
+	if (!PlayerState || !Profile || Direction.IsNearlyZero() || !PlayerState->IsInState(WBTags::Player_State_Dashing))
+	{
+		return false;
+	}
+	if (!PlayerState->ChangePlayerStateForDuration(WBTags::Player_State_Recoiling, Profile->RecoilDuration))
+	{
+		return false;
+	}
+	StartBounce(Direction, FMath::Max(SlideDistance, 0.f), WBTags::Player_State_Recoiling);
+	return true;
+}
+
+int32 UWB_PlayerHitComponent::HandleThrownHitWhileFeinting(AActor* Source, const FVector& ImpactVelocity)
+{
+	const AActor* Owner = GetOwner();
+	const UWB_PlayerFeintComponent* Feint = Owner ? Owner->FindComponentByClass<UWB_PlayerFeintComponent>() : nullptr;
+	const UWB_PlayerFeintProfile* FeintTuning = Feint ? Feint->GetActiveFeintProfile() : nullptr;
+	const UWB_PlayerHitProfile* Profile = GetActiveHitProfile();
+	if (!Feint || !Feint->IsFeinting() || !FeintTuning || !Profile)
+	{
+		return -1;
+	}
+	int32 Rank = UWB_GrabLibrary::GetObjectSizeRank(UWB_GrabLibrary::GetObjectSizeTag(Source));
+	if (Rank < 0)
+	{
+		Rank = UWB_GrabLibrary::GetObjectSizeRank(WBTags::Object_Size_Small); // No size: Small (user decision 2026-11-29).
+	}
+	// Medium or bigger, at any time of the feint (rule 16): Down and the ball is dropped (OnHitReceived), like a Dash fall.
+	if (Rank >= UWB_GrabLibrary::GetObjectSizeRank(FeintTuning->FeintKnockdownMinObjectSize))
+	{
+		FVector Push = ImpactVelocity.GetSafeNormal2D();
+		if (Push.IsNearlyZero() && Source)
+		{
+			Push = (Owner->GetActorLocation() - Source->GetActorLocation()).GetSafeNormal2D();
+		}
+		return EnterDownPushed(Source, Push, Profile->DownKnockbackStrength, Profile->DownKnockbackUpStrength) ? 1 : 0;
+	}
+	// Small or smaller during the immunity window (rule 14): no effect. Window closed: the usual stun (rule 17).
+	if (Feint->IsFeintInvulnerable() && Rank <= UWB_GrabLibrary::GetObjectSizeRank(FeintTuning->FeintImmuneMaxObjectSize))
+	{
+		return 0;
+	}
+	return -1;
 }
 
 void UWB_PlayerHitComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)

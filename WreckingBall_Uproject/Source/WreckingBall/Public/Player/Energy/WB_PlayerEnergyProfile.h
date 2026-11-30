@@ -64,4 +64,8 @@ public:
 	/** Extra energy used when the dive lands without touching the ball (0.3: a missed dive costs 60% in all). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Energy|Costs", meta = (ClampMin = "0", ClampMax = "1"))
 	float DiveMissEnergyCost = 0.3f;
+
+	/** Energy used by one feint of the ball carrier (0.4 = 40% of the bar, same as the Dash to start). Refused while exhausted, like the Dash. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Energy|Costs", meta = (ClampMin = "0", ClampMax = "1"))
+	float FeintEnergyCost = 0.4f;
 };

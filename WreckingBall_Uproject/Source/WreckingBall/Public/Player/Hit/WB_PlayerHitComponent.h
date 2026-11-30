@@ -102,6 +102,30 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "PlayerHit", meta = (ReturnDisplayName = "Recoiled"))
 	bool ApplyDashRecoil(AActor* HitActor, FVector HitNormal, FVector DashDirection, float RunUpDistance, bool& bStunned);
 
+	/**
+	 * The feint of this player (devis feinte) hit a wall, a destructible or a big object (HitActor, HitNormal: sweep impact normal, FeintDirection: flat feint direction,
+	 * RunUpDistance: cm travelled by the feint before the impact). Same bounce as ApplyDashRecoil, but always Recoiling (never Stunned, the ball is kept) and only while Feinting.
+	 * No damage is dealt. Returns true when the bounce happened (the feint is then over). False on a mostly vertical normal (floor, edge) or another player.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "PlayerHit|Feint", meta = (ReturnDisplayName = "Recoiled"))
+	bool ApplyFeintRecoil(AActor* HitActor, FVector HitNormal, FVector FeintDirection, float RunUpDistance);
+
+	/**
+	 * A dashing player (Dasher, Dash along DashDirection) hit this player. When this player is feinting with the immunity window open (rule 14), the Dash bounces off:
+	 * the dasher is reflected on the contact normal, at least FeintDeflectMinAngle away from it (side: where the contact is relative to this player's center),
+	 * and goes Recoiling without falling; this player keeps the ball and its run. Returns true when deflected: the dasher's Blueprint must then stop its Dash.
+	 * False: not feinting or window closed, the Dash keeps its usual rules (ReceiveDashHit).
+	 */
+	UFUNCTION(BlueprintCallable, Category = "PlayerHit|Feint", meta = (ReturnDisplayName = "Deflected"))
+	bool TryDeflectDash(AActor* Dasher, FVector DashDirection);
+
+	/**
+	 * Dash of this player deflected by a feinting player: Recoiling for RecoilDuration, facing and sliding along SlideDirection (flat) over SlideDistance cm, with the small hop.
+	 * Only while Dashing. Never Stunned, never Down. Returns true when the bounce started.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "PlayerHit|Feint", meta = (ReturnDisplayName = "Recoiled"))
+	bool ApplyDeflectRecoil(FVector SlideDirection, float SlideDistance);
+
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
 	/**
@@ -186,6 +210,15 @@ private:
 
 	/** Ends the bounce slide and turns the tick off. */
 	void StopBounce();
+
+	/** Starts the bounce slide in State (already entered): faces Direction, stops the run, small hop, then slides Distance cm during RecoilDuration. */
+	void StartBounce(const FVector& Direction, float Distance, FGameplayTag State);
+
+	/** Flat mirror of Direction on the surface of normal HitNormal, at least RecoilMinBounceAngle away from it. False: mostly vertical normal (RecoilMaxNormalZ). */
+	bool ComputeSurfaceMirror(const FVector& HitNormal, const FVector& Direction, FVector& OutMirror, float& OutAngle) const;
+
+	/** ReceiveThrownHit while the owner is feinting (rules 14, 16, 17). Returns 1 when knocked Down, 0 when ignored, -1 when the usual rules apply. */
+	int32 HandleThrownHitWhileFeinting(AActor* Source, const FVector& ImpactVelocity);
 
 	/** Toggles the grace blink overlay (GraceBlinkInterval). */
 	FTimerHandle GraceBlinkTimer;

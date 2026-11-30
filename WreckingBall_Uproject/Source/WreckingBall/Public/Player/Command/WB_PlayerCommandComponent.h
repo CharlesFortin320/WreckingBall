@@ -105,6 +105,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "PlayerCommand|Pass")
 	void CancelPassCharge();
 
+	/** Pass charge in progress: counts it as held for HeldSeconds already (a pass pressed during a feint keeps the charge of the remembered press). Safe when not charging. */
+	UFUNCTION(BlueprintCallable, Category = "PlayerCommand|Pass")
+	void SetPassChargeHeldTime(float HeldSeconds);
+
 	/** True between BeginPassCharge and the release (or the cancel). */
 	UFUNCTION(BlueprintPure, Category = "PlayerCommand|Pass")
 	bool IsChargingPass() const { return bChargingPass; }
@@ -128,6 +132,13 @@ public:
 	/** Fires OnDashCommand, as a full Dash (active Dash charge 1). */
 	UFUNCTION(BlueprintCallable, Category = "PlayerCommand")
 	void Dash();
+
+	/**
+	 * Feint of the ball carrier (devis feinte), the command shared by humans and bots: UWB_PlayerFeintComponent::RequestFeintToward(WorldDirection).
+	 * WorldDirection (flattened; zero: straight ahead) replaces the stick. Returns true when the feint started (ball, state, energy, cooldown, not the goalkeeper).
+	 */
+	UFUNCTION(BlueprintCallable, Category = "PlayerCommand", meta = (ReturnDisplayName = "Started"))
+	bool Feint(FVector WorldDirection);
 
 	/** Dashes at Charge (0..1, DashProfile->bUseChargedDash): sets the active Dash charge, then fires OnDashCommand. Used by the bots. */
 	UFUNCTION(BlueprintCallable, Category = "PlayerCommand|Dash")
