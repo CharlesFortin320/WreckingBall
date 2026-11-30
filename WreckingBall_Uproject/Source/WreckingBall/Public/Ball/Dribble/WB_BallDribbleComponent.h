@@ -63,6 +63,28 @@ public:
 	UFUNCTION(BlueprintPure, Category = "BallDribble")
 	AActor* GetDribbledBall() const { return DribbledBall.Get(); }
 
+	/**
+	 * Forces the locked possession (as bLockPossession of the profile: never lost by itself, put back at the feet when stuck) while bLocked is true,
+	 * with CarrierVelocity (cm/s, flat) as the player's velocity. Used by the feint, whose scripted move leaves the movement velocity at zero.
+	 * Call it with false to go back to the profile behavior.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "BallDribble")
+	void SetForcedLock(bool bLocked, FVector CarrierVelocity);
+
+	/**
+	 * While the forced lock is on (SetForcedLock): the ball heads to WorldPoint (flat) instead of the dribble point in front of the feet.
+	 * Used by the feint, whose player turns around the ball. bActive false: back to the dribble point. SetForcedLock(false) clears it too.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "BallDribble")
+	void SetForcedTarget(bool bActive, FVector WorldPoint);
+
+	/**
+	 * bPassThrough true: the dribbled ball stops colliding with pawns, so it can go right under its carrier (feint pivot). False: the collision comes back
+	 * as soon as the ball is out of the carrier's capsule (never while it is inside, which would make it pop out).
+	 */
+	UFUNCTION(BlueprintCallable, Category = "BallDribble")
+	void SetPassThroughCarrier(bool bPassThrough);
+
 	/** Simulated body of the dribbled ball (the component to kick), or none. */
 	UFUNCTION(BlueprintPure, Category = "BallDribble")
 	UPrimitiveComponent* GetDribbledBody() const { return DribbledBody.Get(); }
@@ -88,6 +110,22 @@ private:
 
 	/** Seconds the ball has spent beyond LoseDistance. */
 	float TimeBeyondLoseDistance = 0.f;
+
+	/** SetForcedLock: locked possession forced, and the carrier velocity it uses. */
+	bool bForcedLock = false;
+	FVector ForcedCarrierVelocity = FVector::ZeroVector;
+
+	/** SetForcedTarget: point the ball heads to during the forced lock. */
+	bool bForcedTarget = false;
+	FVector ForcedTargetPoint = FVector::ZeroVector;
+
+	/** SetPassThroughCarrier: pass-through wanted, pass-through applied on the ball body, and the body's pawn response before it. */
+	bool bPassThroughWanted = false;
+	bool bPassThroughApplied = false;
+	TEnumAsByte<ECollisionResponse> BallPawnResponseBefore = ECR_Block;
+
+	/** Restores the ball's pawn collision (pass-through applied). */
+	void RestoreCarrierCollision();
 
 	/** World time of StartDribble (CatchHeightGrace). */
 	double DribbleStartTime = 0.0;

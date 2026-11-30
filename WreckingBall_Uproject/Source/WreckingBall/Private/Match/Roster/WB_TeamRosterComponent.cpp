@@ -1,4 +1,5 @@
 #include "Match/Roster/WB_TeamRosterComponent.h"
+#include "Player/Feint/WB_PlayerFeintComponent.h"
 
 #include "AI/WB_SoccerAIController_Base.h"
 #include "Ball/Dribble/WB_BallDribbleComponent.h"
@@ -846,6 +847,11 @@ bool UWB_TeamRosterComponent::SwitchOrPass(APlayerController* PlayerController)
 	{
 		return false;
 	}
+	// Feint in progress (devis feinte, rule 18): the press is remembered and replayed after the feint, nothing happens now.
+	if (UWB_PlayerFeintComponent* Feint = Pawn->FindComponentByClass<UWB_PlayerFeintComponent>(); Feint && Feint->BufferPassPress(PlayerController))
+	{
+		return true;
+	}
 	const double Now = World->GetTimeSeconds();
 	UWB_PlayerCommandComponent* Commands = Pawn->FindComponentByClass<UWB_PlayerCommandComponent>();
 	const bool bHoldingBall = Commands && Commands->IsHoldingBall();
@@ -929,6 +935,12 @@ bool UWB_TeamRosterComponent::ReleaseSwitchOrPass(APlayerController* PlayerContr
 {
 	APawn* Pawn = PlayerController ? PlayerController->GetPawn() : nullptr;
 	UWB_PlayerCommandComponent* Commands = Pawn ? Pawn->FindComponentByClass<UWB_PlayerCommandComponent>() : nullptr;
+
+	// Release of a pass remembered during a feint: remembered too (the charge stops at this moment).
+	if (UWB_PlayerFeintComponent* Feint = Pawn ? Pawn->FindComponentByClass<UWB_PlayerFeintComponent>() : nullptr; Feint && Feint->BufferPassRelease(PlayerController))
+	{
+		return true;
+	}
 
 	// Sprint on hold: stop the sprint the hold started; a tap (released before the sprint) without the ball switches character.
 	bool bTap = false;

@@ -55,11 +55,11 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PlayerState|Possession", meta = (ClampMin = "0", Units = "CentimetersPerSecond"))
 	float KickedReboundReleaseSpeed = 0.f;
 
-	/** States where the move and look inputs have no effect. Default: Disabled, Down, Stunned, Recoiling, Diving. */
+	/** States where the move and look inputs have no effect. Default: Disabled, Down, Stunned, Recoiling, Diving, Feinting. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PlayerState|Inputs", meta = (Categories = "Player.State"))
 	FGameplayTagContainer StatesBlockingMovement;
 
-	/** States where the sprint input has no effect (a sprint in progress is stopped by the Blueprint). Default: Disabled, Down, Stunned, Celebrating, Recoiling, Diving, Defending. */
+	/** States where the sprint input has no effect (a sprint in progress is stopped by the Blueprint). Default: Disabled, Down, Stunned, Celebrating, Recoiling, Diving, Defending, Feinting. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PlayerState|Inputs", meta = (Categories = "Player.State"))
 	FGameplayTagContainer StatesBlockingSprint;
 

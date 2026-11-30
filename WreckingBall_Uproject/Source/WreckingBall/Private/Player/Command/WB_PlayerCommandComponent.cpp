@@ -8,6 +8,7 @@
 #include "Ball/WB_BallPossessionSubsystem.h"
 #include "Match/WB_TeamLibrary.h"
 #include "Player/Dash/WB_PlayerDashProfile.h"
+#include "Player/Feint/WB_PlayerFeintComponent.h"
 #include "Player/Pass/WB_PassProfile.h"
 #include "Player/Energy/WB_PlayerEnergyProfile.h"
 #include "Player/State/WB_PlayerStateComponent.h"
@@ -55,6 +56,12 @@ void UWB_PlayerCommandComponent::Dash()
 	DashWithCharge(1.f);
 }
 
+bool UWB_PlayerCommandComponent::Feint(FVector WorldDirection)
+{
+	UWB_PlayerFeintComponent* FeintComponent = GetOwner() ? GetOwner()->FindComponentByClass<UWB_PlayerFeintComponent>() : nullptr;
+	return FeintComponent && FeintComponent->RequestFeintToward(WorldDirection);
+}
+
 void UWB_PlayerCommandComponent::DashWithCharge(float Charge)
 {
 	ActiveDashCharge = FMath::Clamp(Charge, 0.f, 1.f);
@@ -69,6 +76,15 @@ bool UWB_PlayerCommandComponent::CanStartDash() const
 
 void UWB_PlayerCommandComponent::PressDash()
 {
+	// Ball carrier (devis feinte): the Dash button feints at once, the feint has no charge.
+	if (IsHoldingBall())
+	{
+		if (UWB_PlayerFeintComponent* FeintComponent = GetOwner() ? GetOwner()->FindComponentByClass<UWB_PlayerFeintComponent>() : nullptr)
+		{
+			FeintComponent->RequestFeint();
+		}
+		return;
+	}
 	const UWB_PlayerDashProfile* Profile = GetDashProfile();
 	if (!Profile || !Profile->bUseChargedDash)
 	{
@@ -299,6 +315,14 @@ bool UWB_PlayerCommandComponent::BeginPassCharge()
 	PassChargeStartTime = GetWorld()->GetTimeSeconds();
 	StartChargeTick();
 	return true;
+}
+
+void UWB_PlayerCommandComponent::SetPassChargeHeldTime(float HeldSeconds)
+{
+	if (bChargingPass && GetWorld())
+	{
+		PassChargeStartTime = GetWorld()->GetTimeSeconds() - FMath::Max(HeldSeconds, 0.f);
+	}
 }
 
 void UWB_PlayerCommandComponent::CancelPassCharge()

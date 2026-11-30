@@ -80,6 +80,8 @@ bool UWB_BallDribbleComponent::StartDribble(AActor* Ball, UWB_BallDribbleProfile
 
 void UWB_BallDribbleComponent::StopDribble()
 {
+	bPassThroughWanted = false;
+	RestoreCarrierCollision();
 	AActor* Ball = DribbledBall.Get();
 	if (Ball)
 	{
@@ -173,6 +175,44 @@ void UWB_BallDribbleComponent::PutBallAtFeet(UPrimitiveComponent* Body, const FV
 	}
 }
 
+void UWB_BallDribbleComponent::SetForcedLock(bool bLocked, FVector CarrierVelocity)
+{
+	bForcedLock = bLocked;
+	ForcedCarrierVelocity = bLocked ? FVector(CarrierVelocity.X, CarrierVelocity.Y, 0.f) : FVector::ZeroVector;
+	if (!bLocked)
+	{
+		bForcedTarget = false;
+	}
+}
+
+void UWB_BallDribbleComponent::SetForcedTarget(bool bActive, FVector WorldPoint)
+{
+	bForcedTarget = bActive;
+	ForcedTargetPoint = WorldPoint;
+}
+
+void UWB_BallDribbleComponent::SetPassThroughCarrier(bool bPassThrough)
+{
+	bPassThroughWanted = bPassThrough;
+	UPrimitiveComponent* Body = DribbledBody.Get();
+	if (bPassThrough && !bPassThroughApplied && Body)
+	{
+		BallPawnResponseBefore = Body->GetCollisionResponseToChannel(ECC_Pawn);
+		Body->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+		bPassThroughApplied = true;
+	}
+	// Turned off: restored in TickComponent once the ball is out of the capsule.
+}
+
+void UWB_BallDribbleComponent::RestoreCarrierCollision()
+{
+	if (UPrimitiveComponent* Body = DribbledBody.Get(); Body && bPassThroughApplied)
+	{
+		Body->SetCollisionResponseToChannel(ECC_Pawn, BallPawnResponseBefore);
+	}
+	bPassThroughApplied = false;
+}
+
 void UWB_BallDribbleComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
@@ -190,7 +230,7 @@ void UWB_BallDribbleComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	const FVector PlayerCenter = Capsule->GetComponentLocation();
 	const FVector Forward = Capsule->GetForwardVector().GetSafeNormal2D();
 	const float FeetZ = PlayerCenter.Z - Capsule->GetScaledCapsuleHalfHeight();
-	const FVector PlayerVelocity = Movement ? Movement->Velocity : Character->GetVelocity();
+	const FVector PlayerVelocity = bForcedLock ? ForcedCarrierVelocity : (Movement ? Movement->Velocity : Character->GetVelocity());
 	const FVector PlayerFlatVelocity(PlayerVelocity.X, PlayerVelocity.Y, 0.f);
 
 	// Ball center: the bounds origin (the soccer ball's pivot is at its base).
@@ -202,6 +242,19 @@ void UWB_BallDribbleComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	const float FrontDistance = Capsule->GetScaledCapsuleRadius() + BallRadius + Profile->FrontGap;
 	FVector DribblePoint = PlayerCenter + Forward * FrontDistance + PlayerFlatVelocity * Profile->LeadTime;
 	DribblePoint.Z = BallCenter.Z;
+	if (bForcedLock && bForcedTarget)
+	{
+		// Feint pivot: the ball goes to the point the feint gives (under the player), not in front of the feet.
+		DribblePoint = FVector(ForcedTargetPoint.X, ForcedTargetPoint.Y, BallCenter.Z);
+	}
+	if (bPassThroughApplied && !bPassThroughWanted)
+	{
+		const float Clear = Capsule->GetScaledCapsuleRadius() + BallRadius;
+		if (FVector::DistSquared2D(BallCenter, PlayerCenter) >= FMath::Square(Clear))
+		{
+			RestoreCarrierCollision();
+		}
+	}
 
 	// Loss: too high above the feet, or too far from the dribble point for too long.
 	const float BallBottomHeight = BallCenter.Z - BallRadius - FeetZ;
@@ -210,7 +263,7 @@ void UWB_BallDribbleComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	// Just after a catch (CatchHeightGrace), a ball still in the air is kept: gravity brings it down to the feet.
 	const bool bHeightGrace = GetWorld()->GetTimeSeconds() - DribbleStartTime < Profile->CatchHeightGrace;
 
-	if (Profile->bLockPossession)
+	if (Profile->bLockPossession || bForcedLock)
 	{
 		// Locked: never lost by itself. Too far or too high (stuck, bumped): back at the feet.
 		if (GapSize > Profile->LockLeashDistance || (BallBottomHeight > Profile->LockMaxHeight && !bHeightGrace))
@@ -219,7 +272,8 @@ void UWB_BallDribbleComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 			return;
 		}
 		// The velocity is set, not pushed: no inertia, the ball follows every turn. The height stays to gravity and the floor.
-		const FVector PathPoint = GetPathPoint(BallCenter, DribblePoint, PlayerCenter, KeepOutRadius, Forward);
+		// Passing through the carrier: straight to the point, no detour around the capsule.
+		const FVector PathPoint = bPassThroughApplied ? DribblePoint : GetPathPoint(BallCenter, DribblePoint, PlayerCenter, KeepOutRadius, Forward);
 		const FVector PathGap(PathPoint.X - BallCenter.X, PathPoint.Y - BallCenter.Y, 0.f);
 		const FVector TargetVelocity = PlayerFlatVelocity + PathGap * Profile->FollowStiffness;
 		const FVector BallVelocity = Body->GetPhysicsLinearVelocity();
@@ -259,7 +313,7 @@ void UWB_BallDribbleComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 
 	const FVector BallVelocity = Body->GetPhysicsLinearVelocity();
 	const FVector BallFlatVelocity(BallVelocity.X, BallVelocity.Y, 0.f);
-	const FVector PathPoint = GetPathPoint(BallCenter, DribblePoint, PlayerCenter, KeepOutRadius, Forward);
+	const FVector PathPoint = bPassThroughApplied ? DribblePoint : GetPathPoint(BallCenter, DribblePoint, PlayerCenter, KeepOutRadius, Forward);
 	const FVector PathGap(PathPoint.X - BallCenter.X, PathPoint.Y - BallCenter.Y, 0.f);
 
 	FVector Acceleration = FVector::ZeroVector;
