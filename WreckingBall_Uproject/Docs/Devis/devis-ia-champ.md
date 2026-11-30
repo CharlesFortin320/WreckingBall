@@ -1,14 +1,14 @@
 # Wrecking Ball — Devis « IA des joueurs de champ » (Behavior Tree 4v4)
 
-Créé le 2026-11-29 (15 h 35). Mis à jour à 15 h 48 (Field Layout en prérequis), à 16 h 50 (**amendement « débogable par construction »** : points d'ancrage pour les outils de debug de l'IA, voir la règle 8, les lots 1, 2, 3 et 10, et le lot V), à 16 h 58 (langue des raisons et bot en pause tranchés), à 17 h 10 (**réalignement sur le bilan Field Layout et le `CLAUDE.md` du 2026-11-29** : API réelle de `AWB_FieldLayout`, systèmes existants à réutiliser, modules, conventions) et à 17 h 12 (map de test = `Lv_000_Soccerfield`, d'après le README). **Brouillon à valider par l'utilisateur avant la remise à Claude++.**
+Créé le 2026-11-29 (15 h 35). Mis à jour à 15 h 48 (Field Layout en prérequis), à 16 h 50 (**amendement « débogable par construction »** : points d'ancrage pour les outils de debug de l'IA, voir la règle 8, les lots 1, 2, 3 et 10, et le lot V), à 16 h 58 (langue des raisons et bot en pause tranchés), à 17 h 10 (**réalignement sur le bilan Field Layout et le `CLAUDE.md` du 2026-11-29** : API réelle de `AWB_FieldLayout`, systèmes existants à réutiliser, modules, conventions), à 17 h 12 (map de test = `Lv_000_Soccerfield`, d'après le README) et à 17 h 22 (points ouverts tranchés : cible par défaut en défense, section IA du `CLAUDE.md`, snapshot du Whiteboard au lot 0 ; Field Layout testé par l'utilisateur). **Validé par l'utilisateur le 2026-11-29 (17 h 20) : prêt pour la remise à Claude++.**
 
 ## Références
 Copies locales à mettre dans `Docs/Devis/` avant la remise (Claude++ ne lit pas le projet claude.ai) :
 - **Design complet** : `design-roles-couloirs.md` (règles, valeurs de départ, ordre des branches). **C'est la référence du comportement** ; ce devis dit comment le construire.
-- **Schéma Behavior Tree + Blackboard** : https://claude.ai/artifact/4NWyn1WKb1awkeGTGMJc15 (arbre principal, sous-arbre `BT_Lancer`, 51 clés). Conventions : `conventions-schemas.md`. Claude++ ouvre ce lien directement (vérifié le 2026-11-29) : **pas de copie locale**, pour garder une seule source.
+- **Schéma Behavior Tree + Blackboard** : https://claude.ai/artifact/4NWyn1WKb1awkeGTGMJc15 (arbre principal, sous-arbre `BT_Lancer`, 51 clés). Conventions : `conventions-schemas.md`. Claude++ ouvre ce lien directement (vérifié le 2026-11-29). Au lot 0, il en écrit un **snapshot daté** dans `Docs/Devis/` (archive, voir la règle 1).
 - **Outils de debug de l'IA** (devis à venir) : décisions dans `design-outils-debug-ia.md` ; maquette : https://claude.ai/artifact/AiGW6g4fZqGaTs9bn8Ctm1. Ce devis-ci pose seulement les **points d'ancrage** dont ces outils auront besoin.
 - **Prérequis** :
-  - `devis-field-layout.md` (version corrigée) et `bilan-field-layout.md` : **livré** le 2026-11-29 (tests de l'utilisateur à faire). API en règle 7.
+  - `devis-field-layout.md` (version corrigée) et `bilan-field-layout.md` : **livré** le 2026-11-29 ; outil testé par l'utilisateur le même jour (fonctionne). Son usage par les bots se valide avec ce devis (`OnCharacterZoneChanged` n'était écouté par rien jusqu'ici). API en règle 7.
   - `devis-match-4v4.md` (format, gardien fixe, places).
   - `devis-gardien.md`, **section 9** (zone défensive unique, briques réutilisables, états exposés).
 - **Remplace** le lot 5 du devis 4v4 (« rôles de champ par place ») et les règles de champ de `devis-npc.md`.
@@ -16,7 +16,7 @@ Copies locales à mettre dans `Docs/Devis/` avant la remise (Claude++ ne lit pas
 - Les lots qui touchent un Blueprint suivent `guide-ergonomie-blueprint.md` (rapport de la section 8) ; le C++ suit le `CLAUDE.md` du projet (modules, réglages, nommage, compilation).
 
 ## Règles générales (valables pour tous les lots)
-1. **Le Whiteboard est la référence.** Les assets Unreal reprennent la même structure : mêmes branches, même ordre, mêmes noms de clés Blackboard. Tout écart est signalé dans le rapport du lot.
+1. **Le Whiteboard est la référence.** Les assets Unreal reprennent la même structure : mêmes branches, même ordre, mêmes noms de clés Blackboard. Tout écart est signalé dans le rapport du lot. Le **snapshot** local (lot 0) est une **archive figée**, jamais une deuxième référence : en cas d'écart entre le snapshot et le lien, **le lien fait foi**, et l'écart est signalé.
 2. **Aucun Event Tick** pour cette IA. Un **coordinateur par équipe** décide (C++) ; les bots exécutent. Réactions par **événements**, plus deux timers : **léger** (~0,5 s) et **lent** (~2 à 3 s).
 3. **Aucune valeur cachée dans le code** (`CLAUDE.md`, section 4). Toutes les distances, durées, seuils et poids vont dans le profil IA (`WB_SoccerAIProfile`, section dédiée aux joueurs de champ), avec Category et Description en anglais. **Pas de repli silencieux** : profil absent → avertissement dans le log et IA de champ coupée.
 4. **Tirages pondérés** : toujours des **poids réglables** (jamais des booléens), tirés par une fonction commune. Valeurs de départ : tableau « Tirages pondérés » du design.
@@ -76,6 +76,7 @@ Compilation : les lots 1 à 3 ajoutent beaucoup de `.h`. Regrouper leurs changem
 
 ## Lot 0 — État des lieux
 Lire sans modifier, et rapporter :
+- **Snapshot du Whiteboard** (seul fichier écrit à ce lot) : `Docs/Devis/snapshot-bt-ia-champ-<date>.md`, écrit à partir du lien : l'arbre `BT_FieldPlayer` et le sous-arbre `BT_Lancer` en liste (branches, décorateurs, tâches, dans l'ordre), puis le tableau des 51 clés (nom, type, rôle). En tête du fichier : « Copie figée du <date>. Le lien fait foi : en cas d'écart, suivre le lien et le signaler. Ne jamais modifier ce fichier. » Si le Whiteboard change avant la remise d'un lot, un **nouveau** snapshot daté est écrit ; les anciens restent (archive).
 - **Field Layout** : livré ; posé dans `Lv_000_Soccerfield`, qui est **la map de test** du projet (README). Les tests de ce devis se font là. Une autre map (un gym, une map officielle) reçoit un layout seulement si un test l'exige (panneau Field Layout ou `GenerateDefaultFieldLayout` par MCP).
 - **`UWB_TeamCoordinatorComponent`** (existe déjà) : ce qu'il décide aujourd'hui, qui l'appelle, ce qui doit être gardé, remplacé ou étendu.
 - IA actuelle des joueurs de champ (`WB_SoccerAIController_Base`, intentions) ; état du devis Gardien (section 9 : la zone unique est faite via le Field Layout ; briques réutilisables et états exposés à vérifier).
@@ -98,6 +99,7 @@ Lire sans modifier, et rapporter :
 - **Blackboard** `BB_FieldPlayer` complet ; **squelettes** `BT_FieldPlayer` et `BT_Lancer` avec toutes les branches dans le bon ordre (tâches vides acceptées à ce lot).
 - Branchement : les bots de champ du 4v4 utilisent `BT_FieldPlayer` ; `ToggleBots` reste respecté.
 - Map de test : `Lv_000_Soccerfield` (layout déjà posé).
+- **`CLAUDE.md`** (décision de l'utilisateur, 2026-11-29) : proposer au lead une **section IA** à ajouter, avec ces règles : le Whiteboard du Behavior Tree est la référence (le snapshot n'est qu'une archive) ; noms de clés Blackboard identiques au Whiteboard ; aucun Event Tick d'IA (événements + timers léger et lent) ; tous les réglages dans le profil IA ; bandes et zones seulement par `AWB_FieldLayout` ; **tout nouveau nœud BT, mesure ou tirage reçoit son tag `AI.*`, son interrupteur Auto / Off / Forcé et ses libellés en anglais** ; commandes de test `WB.AI.*`. Le lead approuve le texte avant le commit (`CLAUDE.md`, section 6).
 - **Points d'ancrage debug (amendement)** :
   - `UWB_AIDebugSubsystem` : interrupteurs Auto / Off / Forcé par tag et par portée (bot, équipe, tous ; la portée la plus précise gagne) ; API C++ exposée à Blueprint (lire, régler, remettre tout en Auto) ; delegate « interrupteur changé » ; commandes `WB.AI.*`.
   - `BTDecorator_WBDebugGate` sur **chaque branche** des deux arbres, avec son tag `AI.Branch.*`. **Off** : la branche échoue, le bot passe à la suivante. **Forcé** : la branche passe même si ses conditions sont fausses, **seulement si elle est exécutable** (une branche qui ne peut pas tourner, ex. Porteur sans ballon, reste fausse et le rapport dit pourquoi). Un parent coupé coupe ses enfants.
@@ -159,7 +161,7 @@ Fonctions C++ réutilisables (aussi utilisées par les outils de debug) :
 - Branche racine « Objet en main » → **Run Behavior `BT_Lancer`**.
 - `ThrowContext` écrit par la branche qui fait prendre l'objet : DégagerChemin, Sentinelle, HarcèlementDéfense, HarcèlementÉclaireur, Attaque.
 - Cibles, charge (Small / Medium : tirage, 75 à 100 % ; Large / XLarge : toujours chargé, sauf drop), précision imparfaite, retour en sprint dans sa ligne.
-- Cible par défaut en défense : voir les points ouverts.
+- **Cible par défaut en défense** (hors harcèlement et Sentinelle ; décision de l'utilisateur, 2026-11-29) : l'**ennemi le plus proche du porteur adverse**. Sans porteur adverse (ballon libre), l'ennemi le plus proche du lanceur ; sinon drop.
 
 ## Lot 6 — Porteur bot (avec la feinte)
 - Branches dans l'ordre du Whiteboard : passer sous pression ; sprint si la pression vient de derrière ; avancer sans sprint + **feinte** si elle vient de devant ; kick dans le mur (tirage 60 / 40, feinte prioritaire si ennemi à moins de 4 m) ; « Finir » en zone ennemie (s'approcher à 8 m, tirer, passer, attendre) ; sinon avancer dans sa bande.
@@ -212,14 +214,13 @@ Les **outils complets** (panneau WB Tools Slate, surcouche en jeu, table de mixa
     - le snapshot et la raison en une ligne (en anglais) sont justes pour au moins une branche de chaque lot 4 à 8 ;
     - `stat unit` tout en Auto, debug fermé : écart négligeable avec la mesure sans points d'ancrage.
 
-## Points ouverts (à trancher avant la remise)
-1. **Feinte** : son devis doit être prêt (ou au moins son interface) avant le lot 6.
-2. **Cible par défaut d'un lancer en défense** (hors harcèlement et Sentinelle). Proposition : l'ennemi le plus proche du porteur adverse.
-3. **CLAUDE.md** : ajouter la section IA (Behavior Tree du Whiteboard = référence, noms de clés identiques, pas d'Event Tick, réglages dans le profil, bandes et zones par `AWB_FieldLayout`, **règle 8 : tout nouveau nœud BT, mesure ou tirage reçoit son tag, son interrupteur et ses libellés en anglais**) au moment de la remise.
-4. **Bot en pause face aux autres** (à confirmer en playtest) : un personnage non figé peut-il lui prendre le ballon (dash, kick) comme à un joueur immobile ? Proposition : oui, la pause fige seulement le bot, pas les règles du jeu.
+## Points ouverts (non bloquants pour la remise)
+1. **Feinte** : design lancé par l'utilisateur le 2026-11-29 ; son devis (ou au moins son interface `TryFeint`) doit être prêt avant le lot 6, sinon le repli du lot 6 s'applique.
+2. **Bot en pause face aux autres** (à confirmer en playtest) : un personnage non figé peut-il lui prendre le ballon (dash, kick) comme à un joueur immobile ? Proposition : oui, la pause fige seulement le bot, pas les règles du jeu.
 
 **Tranchés le 2026-11-29 (16 h 55, utilisateur)** : langue des raisons et libellés → **anglais** (règle 8) ; bot en pause → **inanimé, idle, garde ce qu'il possède** (lot 1).
-**Vérifié le 2026-11-29 (17 h 16)** : Claude++ ouvre le Whiteboard du Behavior Tree et la maquette des outils (10 branches et 51 clés lues correctement) ; aucune copie locale n'est nécessaire.
+**Tranchés le 2026-11-29 (17 h 20, utilisateur)** : cible par défaut d'un lancer en défense → ennemi le plus proche du porteur adverse (lot 5) ; section IA du `CLAUDE.md` → proposée au lot 1 ; snapshot du Whiteboard → écrit au lot 0.
+**Vérifié le 2026-11-29 (17 h 16)** : Claude++ ouvre le Whiteboard du Behavior Tree et la maquette des outils (10 branches et 51 clés lues correctement). Le lien reste la référence ; le snapshot du lot 0 sert d'archive et de preuve de lecture.
 
 ## Hors devis
 - Bandes et zones : `devis-field-layout.md` (livré).

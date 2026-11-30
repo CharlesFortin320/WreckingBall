@@ -6,7 +6,7 @@
 #include "GameplayTagContainer.h"
 #include "WB_PlayerFeintProfile.generated.h"
 
-class UAnimMontage;
+class UAnimSequenceBase;
 class USoundBase;
 
 /**
@@ -136,9 +136,16 @@ public:
 
 	// ---- Animation and sounds ----
 
-	/** Montage played during the feint (cosmetic only: the code moves and turns the player). Played at the rate that makes it last FeintDuration. Empty: no animation. */
+	/**
+	 * Key pose held during the feint (cosmetic only: the code moves and turns the player), e.g. AS_Feint_Pose. Played in FeintAnimSlot as a dynamic montage:
+	 * it blends in over FeintPivotEnterShare and out over FeintPivotExitShare of the feint. Empty: no animation.
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Feint|Feedback")
-	TObjectPtr<UAnimMontage> FeintMontage;
+	TObjectPtr<UAnimSequenceBase> FeintPoseAnim;
+
+	/** Slot of the Animation Blueprint where FeintPoseAnim plays (a Slot node of that name must be in the AnimGraph). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Feint|Feedback")
+	FName FeintAnimSlot = TEXT("DefaultSlot");
 
 	/** Sound at the start of the feint. Empty: no sound. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Feint|Feedback")

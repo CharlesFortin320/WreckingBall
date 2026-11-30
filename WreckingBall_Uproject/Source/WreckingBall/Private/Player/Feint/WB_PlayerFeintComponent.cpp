@@ -231,13 +231,17 @@ bool UWB_PlayerFeintComponent::StartFeint(const FVector& Direction)
 		Dribble->SetForcedTarget(true, BallOrigin);
 	}
 
-	// Cosmetic montage, stretched to the feint duration.
-	if (Profile->FeintMontage && Character->GetMesh())
+	// Cosmetic key pose (user request 2026-11-29): held in the slot, blended in while stepping over the ball, out while stepping off.
+	PoseMontage.Reset();
+	bPoseBlendingOut = false;
+	if (Profile->FeintPoseAnim && Character->GetMesh())
 	{
 		if (UAnimInstance* Anim = Character->GetMesh()->GetAnimInstance())
 		{
-			const float Length = Profile->FeintMontage->GetPlayLength();
-			Anim->Montage_Play(Profile->FeintMontage, Length > UE_KINDA_SMALL_NUMBER ? Length / Duration : 1.f);
+			const float BlendIn = FMath::Max(Profile->FeintPivotEnterShare * Duration, 0.01f);
+			const float BlendOut = FMath::Max(Profile->FeintPivotExitShare * Duration, 0.01f);
+			// Looped many times: the code stops it (StopPoseMontage) at the start of the step off, or when the feint is cut short.
+			PoseMontage = Anim->PlaySlotAnimationAsDynamicMontage(Profile->FeintPoseAnim, Profile->FeintAnimSlot, BlendIn, BlendOut, 1.f, 1000);
 		}
 	}
 	if (IsValid(Profile->FeintStartSound))
@@ -335,6 +339,12 @@ void UWB_PlayerFeintComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	{
 		Dribble->SetForcedLock(true, FeintVelocity);
 	}
+	// Key pose: blends out during the step off the ball (FeintPivotExitShare), so it is gone when the feint ends.
+	if (!bPoseBlendingOut && Alpha >= 1.f - Profile->FeintPivotExitShare)
+	{
+		StopPoseMontage(FMath::Max(Profile->FeintPivotExitShare * Duration, 0.01f));
+	}
+
 	if (!bBallTouchPlayed && Alpha >= Profile->FeintBallTouchFraction)
 	{
 		bBallTouchPlayed = true;
@@ -422,6 +432,21 @@ bool UWB_PlayerFeintComponent::MoveFeint(const FVector& Delta)
 	return true;
 }
 
+void UWB_PlayerFeintComponent::StopPoseMontage(float BlendOutTime)
+{
+	bPoseBlendingOut = true;
+	UAnimMontage* Montage = PoseMontage.Get();
+	const ACharacter* Character = Cast<ACharacter>(GetOwner());
+	if (!Montage || !Character || !Character->GetMesh())
+	{
+		return;
+	}
+	if (UAnimInstance* Anim = Character->GetMesh()->GetAnimInstance())
+	{
+		Anim->Montage_Stop(BlendOutTime, Montage);
+	}
+}
+
 void UWB_PlayerFeintComponent::IgnoreDuringFeint(AActor* Actor)
 {
 	const ACharacter* Character = Cast<ACharacter>(GetOwner());
@@ -468,13 +493,10 @@ void UWB_PlayerFeintComponent::EndFeint(bool bReturnToFree)
 				}
 			}
 		}
-		// Cut short: the montage stops; completed, it ends by itself.
-		if (!bReturnToFree && Profile && Profile->FeintMontage && Character->GetMesh())
+		// Cut short (hit, wall, goal): the key pose goes away quickly. Completed: it is already blending out.
+		if (!bPoseBlendingOut)
 		{
-			if (UAnimInstance* Anim = Character->GetMesh()->GetAnimInstance())
-			{
-				Anim->Montage_Stop(0.1f, Profile->FeintMontage);
-			}
+			StopPoseMontage(0.1f);
 		}
 	}
 	IgnoredActors.Reset();

@@ -155,6 +155,13 @@ private:
 	FVector BallOrigin = FVector::ZeroVector;
 	FVector PivotOffset = FVector::ZeroVector;
 
+	/** Dynamic montage of the key pose (FeintPoseAnim), and whether its blend out already started. */
+	TWeakObjectPtr<class UAnimMontage> PoseMontage;
+	bool bPoseBlendingOut = false;
+
+	/** Stops the key pose montage, blending out over BlendOutTime. */
+	void StopPoseMontage(float BlendOutTime);
+
 	/** Flat velocity of the feint over the last frame (cm/s), given to the dribble and to the exit blend. */
 	FVector FeintVelocity = FVector::ZeroVector;
 
