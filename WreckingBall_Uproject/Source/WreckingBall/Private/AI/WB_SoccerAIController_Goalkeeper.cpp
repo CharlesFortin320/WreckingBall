@@ -750,6 +750,11 @@ void AWB_SoccerAIController_Base::TickKeeperFetch(ACharacter* Me, float DeltaSec
 
 FVector AWB_SoccerAIController_Base::GetShieldTarget() const
 {
+	return GetShieldTargetFor(KeeperTargetObject.Get(), KeeperTargetRank);
+}
+
+FVector AWB_SoccerAIController_Base::GetShieldTargetFor(const AActor* Object, int32 Rank) const
+{
 	const UWB_TeamGoalComponent* OwnGoal = GetGoalToDefend();
 	if (!OwnGoal)
 	{
@@ -768,12 +773,12 @@ FVector AWB_SoccerAIController_Base::GetShieldTarget() const
 		}
 	}
 	FVector Target = GoalLocation + Direction * (GetPerimeterDistance(Direction) + Profile->ShieldDropOffset);
-	if (KeeperTargetRank == 2)
+	if (Rank == 2)
 	{
 		// Two Medium objects side by side: the first one to one side, the second one to the other.
-		const int32 MediumCount = ShieldObjects.FilterByPredicate([this](const FWB_ShieldObject& Entry)
+		const int32 MediumCount = ShieldObjects.FilterByPredicate([Object](const FWB_ShieldObject& Entry)
 		{
-			return Entry.Actor.IsValid() && Entry.SizeRank == 2 && Entry.Actor.Get() != KeeperTargetObject.Get();
+			return Entry.Actor.IsValid() && Entry.SizeRank == 2 && Entry.Actor.Get() != Object;
 		}).Num();
 		const FVector Side = FVector::CrossProduct(FVector::UpVector, Direction);
 		Target += Side * (MediumCount == 0 ? -1.f : 1.f) * Profile->ShieldMediumSpacing;
@@ -783,8 +788,13 @@ FVector AWB_SoccerAIController_Base::GetShieldTarget() const
 
 bool AWB_SoccerAIController_Base::PredictHeldObjectLanding(const ACharacter* Me, FVector& OutLanding) const
 {
-	const AActor* Held = KeeperTargetObject.Get();
-	if (!Held)
+	return PredictObjectLanding(KeeperTargetObject.Get(), OutLanding);
+}
+
+bool AWB_SoccerAIController_Base::PredictObjectLanding(const AActor* Held, FVector& OutLanding) const
+{
+	const APawn* Me = GetPawn();
+	if (!Held || !Me)
 	{
 		return false;
 	}

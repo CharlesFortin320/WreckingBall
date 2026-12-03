@@ -189,6 +189,33 @@ public:
 	/** Point of the path of a pass the bot reaches in time (same computation as the old ReceivePass). */
 	FVector ComputePassReceivePoint(const AActor* Ball) const;
 
+	/**
+	 * BT tasks (shared brick of the goalkeeper): the object of the bot's memory of seen objects (sight, ObjectMemoryDuration) nearest to the bot, with a size rank
+	 * from MinRank to MaxRank, within Radius of Center (Radius <= 0: anywhere), not held by a player. None when nothing fits.
+	 */
+	AActor* FindSeenObject(int32 MinRank, int32 MaxRank, const FVector& Center, float Radius) const;
+
+	/** BT tasks: size rank of Actor (cached, NoGrab and objects without size: -1). */
+	int32 GetSizeRankOf(AActor* Actor) const { return GetCachedSizeRank(Actor); }
+
+	/** BT tasks (shared brick of the goalkeeper): where a shield object of size Rank must land in front of the own goal (ShieldDropOffset, side slot for a Medium). */
+	FVector GetShieldTargetFor(const AActor* Object, int32 Rank) const;
+
+	/** BT tasks (shared brick of the goalkeeper): predicted landing point of Object held in front of the bot. False when nothing is under it. */
+	bool PredictObjectLanding(const AActor* Object, FVector& OutLanding) const;
+
+	/**
+	 * Blocked path (devis IA champ, lot 9): a physics object (Medium or bigger: Large, XLarge, then Medium) in front of the bot, found when its FieldMoveTo
+	 * made almost no progress for PathBlockedTime. None while the way is free. Read and cleared by the BT tasks (ConsumePathBlocker).
+	 */
+	AActor* GetPathBlocker() const { return PathBlocker.Get(); }
+
+	/** Clears the blocked path report (the task takes the object, or gives up). */
+	void ConsumePathBlocker() { PathBlocker.Reset(); }
+
+	/** Destination of the last FieldMoveTo (the opposite of a clear path throw). */
+	FVector GetLastFieldMoveTarget() const { return FieldMoveTarget; }
+
 	/** Role given by the team coordinator (UWB_TeamCoordinatorComponent). None: legacy brain (no coordinator, or AIProfile->bUseTeamRoles off). */
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "SoccerAI|Team")
 	EWB_SoccerRole CurrentRole = EWB_SoccerRole::None;
@@ -384,6 +411,15 @@ private:
 	double NextFieldTreeCheck = 0.0;
 	bool bDebugPaused = false;
 	bool bWarnedNoFieldTree = false;
+
+	/** Blocked path of FieldMoveTo (lot 9): destination, last progress check (location, time), the object found in the way. */
+	FVector FieldMoveTarget = FVector::ZeroVector;
+	FVector FieldProgressLocation = FVector::ZeroVector;
+	double FieldProgressTime = -1.0;
+	TWeakObjectPtr<AActor> PathBlocker;
+
+	/** FieldMoveTo made no progress: looks for a physics object (Large, XLarge, then Medium) in front of the bot, toward Target. */
+	void CheckFieldPathBlocked(const ACharacter* Me, const FVector& Target);
 
 	/** Starts BT_FieldPlayer when the bot holds a field place of a format with a dedicated goalkeeper (4v4). Checked once per second until started. */
 	void TryStartFieldTree();

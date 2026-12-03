@@ -165,4 +165,98 @@ public:
 	 */
 	UFUNCTION(meta = (AICallable), Category = "WB Tools|AI")
 	static FString GiveObjectToAIBot(const FString& BotName, const FString& Context, int32 SizeRank = -1);
+
+	/**
+	 * Running PIE: camera of the AI Inspector.
+	 * @param Camera Ball, Player1, SelectedBot (follows the selected bot) or GodView (top view framed on the Field Layout; wheel zoom, right drag pan, left click selects).
+	 * @param Orthographic God View only: 1 orthographic, 0 perspective, -1 keeps it.
+	 * @param bResetFraming God View only: back to the automatic framing.
+	 * @return What was done, or why not.
+	 */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|AI")
+	static FString SetAIInspectorCamera(const FString& Camera, int32 Orthographic = -1, bool bResetFraming = false);
+
+	/**
+	 * Running PIE: selects a field bot (camera Selected bot, labels in focus, Bot scope of the switches, layers of the selected bot).
+	 * @param BotName Display name without spaces (e.g. RedLeft) or the actor name of the bot or of its pawn.
+	 */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|AI")
+	static FString SelectAIBot(const FString& BotName);
+
+	/**
+	 * Running PIE: sets a debug switch of the field AI or a lock of the coordinator.
+	 * @param Tag AI.Branch.*, AI.Measure.*, AI.Draw.* or AI.Coord.* (Band, Task, Target, Tokens, WallMemory).
+	 * @param Mode Auto, Off or Forced.
+	 * @param Scope Bot, Team or All.
+	 * @param BotName Bot of the Bot scope (empty: the selected bot).
+	 * @param TeamIndex Team of the Team scope (0 or 1).
+	 * @param Value Forced measure value, or forced result: draw option, band 1 Upper / 2 Center / 3 Lower, task 1 Scout / 2 Support / 3 Sentinel / 4 Blocker, tokens, enemy number (AI.Coord.Target).
+	 */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|AI")
+	static FString SetAIGate(const FString& Tag, const FString& Mode, const FString& Scope, const FString& BotName, int32 TeamIndex = -1, float Value = 0.f);
+
+	/** Running PIE: Reset all to Auto (switches, locks, Solo, Mute, pauses). */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|AI")
+	static FString ResetAIGates();
+
+	/**
+	 * Running PIE: pauses or resumes field bots (paused: they stand, keep the ball and their object).
+	 * @param Bots A bot name, team0, team1 or all.
+	 */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|AI")
+	static FString SetAIBotPaused(const FString& Bots, bool bPaused);
+
+	/**
+	 * Running PIE: lets paused field bots take exactly one decision, then pauses them again.
+	 * @param Bots A bot name, team0, team1 or all.
+	 */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|AI")
+	static FString StepAIBot(const FString& Bots);
+
+	/**
+	 * Running PIE: Solo on a field bot (every other one is muted: paused, no decision). Empty BotName: Solo off.
+	 */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|AI")
+	static FString SetAISolo(const FString& BotName);
+
+	/** Running PIE: mutes or unmutes a field bot (muted: paused, no decision). Empty BotName: the selected bot. */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|AI")
+	static FString SetAIBotMuted(const FString& BotName, bool bMuted);
+
+	/**
+	 * Running PIE: turns a 3D layer of the AI debug on or off.
+	 * @param Layer FieldLayout, GoalGrid, ShotLines, WallFan, PathVsWall, PassLine, MarkTarget, UnbreakableWalls or Tokens.
+	 * @param ForAllBots 1 every field bot, 0 the selected bot, -1 keeps it.
+	 */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|AI")
+	static FString SetAIDebugLayer(const FString& Layer, bool bOn, int32 ForAllBots = -1);
+
+	/** Running PIE: world labels of the bots (name and active branch). Mode: Off, Focus (selected bot) or All. */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|AI")
+	static FString SetAILabels(const FString& Mode);
+
+	/**
+	 * Running PIE: provokes a situation through the same path as the real event.
+	 * @param Event GiveBall, FreeBallAt, PassToBot (the carrier of the team passes to the bot), Go, Stun, EnergyEmpty, EnergyFull or WallUnbreakable.
+	 * @param BotName Bot concerned (empty: the selected bot).
+	 * @param Point FreeBallAt only: where the ball drops.
+	 */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|AI")
+	static FString TriggerAIEvent(const FString& Event, const FString& BotName, FVector Point);
+
+	/** Running PIE: seed of the draws of the field AI (same seed, same sequence of draws). */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|AI")
+	static FString SetAISeed(int32 Seed);
+
+	/** Running PIE: saves the current debug configuration (switches, locks, Solo / Mute, seed, layers, labels) as DA_AIDebugPreset_<Name>. */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|AI")
+	static FString SaveAIDebugPreset(const FString& Name);
+
+	/** Running PIE: applies a debug preset (name with or without DA_AIDebugPreset_). Every current debug setting goes back to Auto first. */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|AI")
+	static FString ApplyAIDebugPreset(const FString& Name);
+
+	/** Running PIE: active debug settings (switches, locks, Solo, Mute, pauses), one line each; also the presets of the preset folder. */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|AI")
+	static FString GetAIDebugSettings();
 };

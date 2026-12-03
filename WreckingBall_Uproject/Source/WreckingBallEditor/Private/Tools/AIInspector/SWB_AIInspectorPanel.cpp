@@ -17,6 +17,10 @@
 #include "Tools/AIInspector/WB_AIInspectorLibrary.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SCheckBox.h"
+#include "Widgets/Input/SEditableTextBox.h"
+#include "Widgets/Input/SNumericEntryBox.h"
+#include "AI/Debug/WB_AIDebugPreset.h"
+#include "GameplayTagsManager.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SScrollBox.h"
@@ -131,7 +135,7 @@ void SWB_AIInspectorPanel::Construct(const FArguments& InArgs)
 	{
 		if (TSharedPtr<SWB_AIInspectorPanel> Pinned = WeakThis.Pin())
 		{
-			Pinned->bDirty = true;
+			Pinned->bEventDirty = true;
 		}
 	};
 
@@ -197,15 +201,26 @@ EActiveTimerReturnType SWB_AIInspectorPanel::OnRefreshTimer(double InCurrentTime
 		SelectedBot.Reset();
 		bDirty = true;
 	}
+	const double Interval = GetDefault<UWB_ToolsDeveloperSettings>()->AIInspectorRefreshInterval;
 	if (bInPIE && InCurrentTime >= NextSlowRefresh)
 	{
-		NextSlowRefresh = InCurrentTime + GetDefault<UWB_ToolsDeveloperSettings>()->AIInspectorRefreshInterval;
+		NextSlowRefresh = InCurrentTime + Interval;
+		bDirty = true;
+	}
+	if (bEventDirty && InCurrentTime >= NextEventRebuild)
+	{
 		bDirty = true;
 	}
 	if (bDirty)
 	{
 		bDirty = false;
+		bEventDirty = false;
+		NextEventRebuild = InCurrentTime + Interval;
+		NextSlowRefresh = InCurrentTime + Interval;
 		Rebuild();
+		// The timer runs after the layout pass of this frame: without a prepass, the new widgets would be painted once with no size
+		// (every text piled up at the top left, no background), the flicker seen in PIE.
+		SlatePrepass(GetPrepassLayoutScaleMultiplier());
 	}
 	return EActiveTimerReturnType::Continue;
 }
@@ -266,6 +281,14 @@ const FSlateBrush* SWB_AIInspectorPanel::StrikeBrush()
 
 // ---- Pieces ----
 
+float SWB_AIInspectorPanel::WrapWidth(const TSharedPtr<SVerticalBox>& Column, float Reserved) const
+{
+	// Width of the column at the last frame, minus what sits beside the wrap box: a new wrap box keeps the layout of the previous one
+	// (with an allotted size it has no width on its first frame and puts every item on its own line).
+	const float Width = Column.IsValid() ? static_cast<float>(Column->GetCachedGeometry().GetLocalSize().X) : 0.f;
+	return FMath::Max(Width - Reserved, 1.f);
+}
+
 TSharedRef<SWidget> SWB_AIInspectorPanel::MakeSectionTitle(const FString& Title)
 {
 	return SNew(STextBlock)
@@ -284,7 +307,7 @@ TSharedRef<SWidget> SWB_AIInspectorPanel::MakeCardFrame(TSharedRef<SWidget> Cont
 		];
 }
 
-TSharedRef<SWidget> SWB_AIInspectorPanel::MakeButton(const FString& Label, bool bEnabled, FOnClicked OnClicked, bool bChosen)
+TSharedRef<SWidget> SWB_AIInspectorPanel::MakeButton(const FString& Label, bool bEnabled, FOnClicked OnClicked, bool bChosen, TOptional<FLinearColor> TextColor)
 {
 	const float Step = Value(&UWB_AIDebugStyleProfile::SpacingStep);
 	return SNew(SBox)
@@ -305,7 +328,8 @@ TSharedRef<SWidget> SWB_AIInspectorPanel::MakeButton(const FString& Label, bool 
 					SNew(STextBlock)
 					.Text(Txt(Label))
 					.Font(Font(false, Value(&UWB_AIDebugStyleProfile::SmallSize), bChosen ? TEXT("SemiBold") : TEXT("Regular")))
-					.ColorAndOpacity(bChosen ? Color(&UWB_AIDebugStyleProfile::TextOnColor) : (bEnabled ? Color(&UWB_AIDebugStyleProfile::TextPrimary) : Color(&UWB_AIDebugStyleProfile::TextDim)))
+					.ColorAndOpacity(bChosen ? Color(&UWB_AIDebugStyleProfile::TextOnColor)
+						: (!bEnabled ? Color(&UWB_AIDebugStyleProfile::TextDim) : TextColor.Get(Color(&UWB_AIDebugStyleProfile::TextPrimary))))
 				]
 			]
 		];
@@ -334,7 +358,7 @@ TSharedRef<SWidget> SWB_AIInspectorPanel::MakeStateShape(EWB_AIBranchStatus Stat
 	return SNew(SBox).WidthOverride(Size).HeightOverride(Size)[SNew(SBorder).BorderImage(Brush)];
 }
 
-TSharedRef<SWidget> SWB_AIInspectorPanel::MakeSwitch(EWB_AIGateMode Mode)
+TSharedRef<SWidget> SWB_AIInspectorPanel::MakeSwitch(EWB_AIGateMode Mode, const FGameplayTag& GateTag)
 {
 	const float Step = Value(&UWB_AIDebugStyleProfile::SpacingStep);
 	TSharedRef<SHorizontalBox> Box = SNew(SHorizontalBox);
@@ -342,31 +366,69 @@ TSharedRef<SWidget> SWB_AIInspectorPanel::MakeSwitch(EWB_AIGateMode Mode)
 		{ EWB_AIGateMode::Auto, Color(&UWB_AIDebugStyleProfile::ConditionFalse) },
 		{ EWB_AIGateMode::Off, Color(&UWB_AIDebugStyleProfile::Cut) },
 		{ EWB_AIGateMode::Forced, Color(&UWB_AIDebugStyleProfile::Active) } };
+	// A switch acts at the scope chosen in the panel; without a selected bot, only the All scope can act.
+	const bool bEnabled = GateTag.IsValid() && (GateScope == EWB_AIGateScope::All || SelectedBot.IsValid());
 	for (const TPair<EWB_AIGateMode, FLinearColor>& Position : Positions)
 	{
 		const bool bChosen = Position.Key == Mode;
+		const EWB_AIGateMode NewMode = Position.Key;
 		Box->AddSlot().AutoWidth()
 		[
-			SNew(SBorder)
-			.BorderImage(Rounded(bChosen ? Position.Value : FLinearColor::Transparent, 0.f))
-			.Padding(Step * 2.f, Step)
+			SNew(SButton)
+			.ButtonStyle(FCoreStyle::Get(), "NoBorder")
+			.ContentPadding(0.f)
+			.IsEnabled(bEnabled)
+			.OnClicked_Lambda([this, GateTag, NewMode]()
+			{
+				ApplyGate(GateTag, NewMode);
+				return FReply::Handled();
+			})
 			[
-				SNew(STextBlock)
-				.Text(Txt(ModeLabel(Position.Key)))
-				.Font(Font(false, Value(&UWB_AIDebugStyleProfile::SectionSize)))
-				.ColorAndOpacity(bChosen ? Color(&UWB_AIDebugStyleProfile::TextOnColor) : Color(&UWB_AIDebugStyleProfile::TextSecondary))
+				SNew(SBorder)
+				.BorderImage(Rounded(bChosen ? Position.Value : FLinearColor::Transparent, 0.f))
+				.Padding(Step * 2.f, Step)
+				[
+					SNew(STextBlock)
+					.Text(Txt(ModeLabel(Position.Key)))
+					.Font(Font(false, Value(&UWB_AIDebugStyleProfile::SectionSize)))
+					.ColorAndOpacity(bChosen ? Color(&UWB_AIDebugStyleProfile::TextOnColor) : Color(&UWB_AIDebugStyleProfile::TextSecondary))
+				]
 			]
 		];
 	}
-	// The switches act from lot 4 of the tools devis: shown, not clickable yet.
 	return SNew(SBorder)
 		.BorderImage(Rounded(FLinearColor::Transparent, Value(&UWB_AIDebugStyleProfile::ControlRadius), Color(&UWB_AIDebugStyleProfile::ControlBorder), 1.f))
 		.Padding(0.f)
-		.ColorAndOpacity(FLinearColor(1.f, 1.f, 1.f, 0.55f))
-		.ToolTipText(LOCTEXT("SwitchLater", "Switch: lot 4 of the AI debug tools (use WB.AI.Gate meanwhile)."))
+		.ToolTipText(Txt(FString::Printf(TEXT("%s | scope: %s"), *GateTag.ToString(), *UEnum::GetDisplayValueAsText(GateScope).ToString())))
 		[
 			Box
 		];
+}
+
+TSharedRef<SWidget> SWB_AIInspectorPanel::MakeScopeSelector()
+{
+	const float Step = Value(&UWB_AIDebugStyleProfile::SpacingStep);
+	TSharedRef<SHorizontalBox> Box = SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, Step * 2.f, 0.f)
+		[
+			SNew(STextBlock).Text(LOCTEXT("Scope", "Switch scope")).Font(Font(false, Value(&UWB_AIDebugStyleProfile::SmallSize))).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))
+		];
+	const TArray<TPair<EWB_AIGateScope, FString>> Scopes = {
+		{ EWB_AIGateScope::Bot, TEXT("Selected bot") }, { EWB_AIGateScope::Team, TEXT("Its team") }, { EWB_AIGateScope::All, TEXT("All bots") } };
+	for (const TPair<EWB_AIGateScope, FString>& Entry : Scopes)
+	{
+		const EWB_AIGateScope Scope = Entry.Key;
+		Box->AddSlot().AutoWidth()
+		[
+			MakeButton(Entry.Value, true, FOnClicked::CreateLambda([this, Scope]()
+			{
+				GateScope = Scope;
+				bDirty = true;
+				return FReply::Handled();
+			}), GateScope == Scope)
+		];
+	}
+	return Box;
 }
 
 TSharedRef<SWidget> SWB_AIInspectorPanel::MakeHover(int32 Number, const FWB_AIBranchState& Branch, const FWB_AIDecisionSnapshot& Snapshot)
@@ -486,7 +548,7 @@ TSharedRef<SWidget> SWB_AIInspectorPanel::MakeLadderRow(int32 Number, const FWB_
 				]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 				[
-					MakeSwitch(Branch.GateMode)
+					MakeSwitch(Branch.GateMode, Branch.Tag)
 				]
 			]
 		]
@@ -649,9 +711,27 @@ TSharedRef<SWidget> SWB_AIInspectorPanel::MakeCardBlock(const FString& Title, co
 
 void SWB_AIInspectorPanel::Rebuild()
 {
+	// The selection lives in the runtime (camera Selected bot, labels, layers, God View click): the first field bot by default.
+	SelectedBot.Reset();
+	if (UWB_AIDebugSubsystem* Debug = UWB_AIInspectorLibrary::GetPIEDebug())
+	{
+		if (!Debug->GetSelectedBot())
+		{
+			const TArray<AController*> AllBots = Debug->GetFieldBots(-1);
+			if (AllBots.Num() > 0)
+			{
+				Debug->SetSelectedBot(AllBots[0]);
+			}
+		}
+		SelectedBot = Debug->GetSelectedBot();
+	}
 	BuildToolbar();
 	BuildBotList();
-	BuildCenter();
+	// A value being typed in the Switches or Tests page keeps its field: the page waits for the end of the input.
+	if (Page == EWB_AIInspectorPage::Ladder || !CenterBox->HasFocusedDescendants())
+	{
+		BuildCenter();
+	}
 	BuildCard();
 }
 
@@ -659,10 +739,11 @@ void SWB_AIInspectorPanel::BuildToolbar()
 {
 	ToolbarBox->ClearChildren();
 	const float Step = Value(&UWB_AIDebugStyleProfile::SpacingStep);
+	const float Small = Value(&UWB_AIDebugStyleProfile::SmallSize);
 	UWB_AIDebugSubsystem* Debug = UWB_AIInspectorLibrary::GetPIEDebug();
 	const UWB_AIDebugStyleProfile* Configured = GetDefault<UWB_ToolsDeveloperSettings>()->AIDebugStyle.Get();
 
-	TSharedRef<SWrapBox> Bar = SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(Step * 3.f, Step * 2.f));
+	TSharedRef<SWrapBox> Bar = SNew(SWrapBox).UseAllottedSize(false).PreferredSize_Lambda([this]() { return WrapWidth(ToolbarBox, Value(&UWB_AIDebugStyleProfile::SpacingStep) * 10.f); }).InnerSlotPadding(FVector2D(Step * 3.f, Step * 2.f));
 	Bar->AddSlot().VAlign(VAlign_Center)
 	[
 		SNew(STextBlock).Text(LOCTEXT("Title", "WB Tools > Debug > AI Inspector"))
@@ -674,8 +755,8 @@ void SWB_AIInspectorPanel::BuildToolbar()
 		.BorderImage(Rounded(FLinearColor::Transparent, Value(&UWB_AIDebugStyleProfile::ControlRadius), Color(&UWB_AIDebugStyleProfile::Border), 1.f))
 		.Padding(Step * 2.f, Step)
 		[
-			SNew(STextBlock).Text(Txt(Debug ? UWB_AIInspectorLibrary::GetSessionText() : FString(TEXT("No PIE"))))
-			.Font(Font(true, Value(&UWB_AIDebugStyleProfile::SmallSize))).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))
+			SNew(STextBlock).Text(Txt(Debug ? FString::Printf(TEXT("%s | seed %d"), *UWB_AIInspectorLibrary::GetSessionText(), Debug->GetSeed()) : FString(TEXT("No PIE"))))
+			.Font(Font(true, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))
 		]
 	];
 	if (!Configured)
@@ -683,30 +764,103 @@ void SWB_AIInspectorPanel::BuildToolbar()
 		Bar->AddSlot().VAlign(VAlign_Center)
 		[
 			SNew(STextBlock).Text(LOCTEXT("NoStyle", "AI Debug Style not set (Project Settings > WB Tools): default charter"))
-			.Font(Font(false, Value(&UWB_AIDebugStyleProfile::SmallSize))).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::Cut))
+			.Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::Cut))
 		];
 	}
-	// Lot 4: pause, step and the overrides counter act; lot 3: cameras; lot 5: 3D layers.
-	Bar->AddSlot().VAlign(VAlign_Center)[MakeButton(TEXT("Pause AI"), false, FOnClicked())];
-	Bar->AddSlot().VAlign(VAlign_Center)[MakeButton(TEXT("Step"), false, FOnClicked())];
-	const int32 Overrides = Debug ? Debug->GetGateOverrides().Num() : 0;
-	Bar->AddSlot().VAlign(VAlign_Center)
-	[
-		SNew(STextBlock).Text(Txt(FString::Printf(TEXT("%d override%s"), Overrides, Overrides == 1 ? TEXT("") : TEXT("s"))))
-		.Font(Font(false, Value(&UWB_AIDebugStyleProfile::SmallSize), TEXT("SemiBold")))
-		.ColorAndOpacity(Overrides > 0 ? Color(&UWB_AIDebugStyleProfile::Cut) : Color(&UWB_AIDebugStyleProfile::TextSecondary))
-	];
-	TSharedRef<SHorizontalBox> Cameras = SNew(SHorizontalBox)
-		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, Step * 2.f, 0.f)
-		[
-			SNew(STextBlock).Text(LOCTEXT("Camera", "Camera")).Font(Font(false, Value(&UWB_AIDebugStyleProfile::SmallSize))).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))
-		];
-	for (const TCHAR* Mode : { TEXT("Ball"), TEXT("P1"), TEXT("Selected bot"), TEXT("God View") })
+
+	TArray<FString> Active;
+	if (Debug)
 	{
-		Cameras->AddSlot().AutoWidth()[MakeButton(Mode, false, FOnClicked())];
+		AController* Bot = SelectedBot.Get();
+		const TArray<AController*> AllBots = Debug->GetFieldBots(-1);
+		bool bAllPaused = AllBots.Num() > 0;
+		bool bAnyPaused = false;
+		for (AController* FieldBot : AllBots)
+		{
+			bAllPaused &= Debug->IsBotPaused(FieldBot);
+			bAnyPaused |= Debug->IsBotPaused(FieldBot);
+		}
+		const bool bBotPaused = Bot && Debug->IsBotPaused(Bot);
+		TWeakObjectPtr<AController> WeakBot = Bot;
+
+		// Pause and step: every bot, or the selected one.
+		Bar->AddSlot().VAlign(VAlign_Center)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth()[MakeButton(bAllPaused ? TEXT("Resume AI") : TEXT("Pause AI"), AllBots.Num() > 0,
+				Act([bAllPaused](UWB_AIDebugSubsystem& D) { D.SetAllBotsPaused(!bAllPaused); }), bAllPaused)]
+			+ SHorizontalBox::Slot().AutoWidth()[MakeButton(bBotPaused ? TEXT("Resume bot") : TEXT("Pause bot"), Bot != nullptr,
+				Act([WeakBot, bBotPaused](UWB_AIDebugSubsystem& D) { D.SetBotPaused(WeakBot.Get(), !bBotPaused); }), bBotPaused)]
+			+ SHorizontalBox::Slot().AutoWidth()[MakeButton(TEXT("Step"), bBotPaused, Act([WeakBot](UWB_AIDebugSubsystem& D) { D.StepBot(WeakBot.Get()); }))]
+			+ SHorizontalBox::Slot().AutoWidth()[MakeButton(TEXT("Step all"), bAnyPaused, Act([](UWB_AIDebugSubsystem& D)
+				{
+					for (AController* FieldBot : D.GetFieldBots(-1))
+					{
+						D.StepBot(FieldBot);
+					}
+				}))]
+		];
+
+		// Counter of the active debug settings: a click lists them, with Reset all to Auto.
+		Active = Debug->GetActiveDebugSettings();
+		Bar->AddSlot().VAlign(VAlign_Center)
+		[
+			MakeButton(FString::Printf(TEXT("%d override%s"), Active.Num(), Active.Num() == 1 ? TEXT("") : TEXT("s")), true,
+				FOnClicked::CreateLambda([this]() { bShowOverrides = !bShowOverrides; bDirty = true; return FReply::Handled(); }), bShowOverrides,
+				Active.Num() > 0 ? TOptional<FLinearColor>(Color(&UWB_AIDebugStyleProfile::Cut)) : TOptional<FLinearColor>())
+		];
+
+		// Cameras.
+		TSharedRef<SHorizontalBox> Cameras = SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, Step * 2.f, 0.f)
+			[
+				SNew(STextBlock).Text(LOCTEXT("Camera", "Camera")).Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))
+			];
+		const TArray<TPair<EWB_AIDebugCamera, FString>> CameraList = {
+			{ EWB_AIDebugCamera::Ball, TEXT("Ball") }, { EWB_AIDebugCamera::Player1, TEXT("P1") },
+			{ EWB_AIDebugCamera::SelectedBot, TEXT("Selected bot") }, { EWB_AIDebugCamera::GodView, TEXT("God View") } };
+		for (const TPair<EWB_AIDebugCamera, FString>& Entry : CameraList)
+		{
+			const EWB_AIDebugCamera Camera = Entry.Key;
+			Cameras->AddSlot().AutoWidth()[MakeButton(Entry.Value, true, Act([Camera](UWB_AIDebugSubsystem& D) { D.SetDebugCamera(Camera); }), Debug->GetDebugCamera() == Camera)];
+		}
+		if (Debug->GetDebugCamera() == EWB_AIDebugCamera::GodView)
+		{
+			const bool bOrtho = Debug->IsGodViewOrthographic();
+			Cameras->AddSlot().AutoWidth().Padding(Step * 2.f, 0.f, 0.f, 0.f)[MakeButton(bOrtho ? TEXT("Orthographic") : TEXT("Perspective"), true,
+				Act([bOrtho](UWB_AIDebugSubsystem& D) { D.SetGodViewOrthographic(!bOrtho); }))];
+			Cameras->AddSlot().AutoWidth()[MakeButton(TEXT("Reset framing"), true, Act([](UWB_AIDebugSubsystem& D) { D.ResetGodViewFraming(); }))];
+		}
+		Bar->AddSlot().VAlign(VAlign_Center)[Cameras];
+
+		// World labels.
+		TSharedRef<SHorizontalBox> Labels = SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, Step * 2.f, 0.f)
+			[
+				SNew(STextBlock).Text(LOCTEXT("Labels", "Labels")).Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))
+			];
+		const TArray<TPair<EWB_AILabelMode, FString>> LabelList = {
+			{ EWB_AILabelMode::Off, TEXT("Off") }, { EWB_AILabelMode::Focus, TEXT("Focus") }, { EWB_AILabelMode::All, TEXT("All") } };
+		for (const TPair<EWB_AILabelMode, FString>& Entry : LabelList)
+		{
+			const EWB_AILabelMode Mode = Entry.Key;
+			Labels->AddSlot().AutoWidth()[MakeButton(Entry.Value, true, Act([Mode](UWB_AIDebugSubsystem& D) { D.SetLabelMode(Mode); }), Debug->GetLabelMode() == Mode)];
+		}
+		Bar->AddSlot().VAlign(VAlign_Center)[Labels];
+
+		// 3D layers menu.
+		int32 LayersOn = 0;
+		for (int32 Index = 0; Index <= static_cast<int32>(EWB_AIDebugLayer::Tokens); ++Index)
+		{
+			LayersOn += Debug->IsLayerOn(static_cast<EWB_AIDebugLayer>(Index)) ? 1 : 0;
+		}
+		Bar->AddSlot().VAlign(VAlign_Center)
+		[
+			MakeButton(FString::Printf(TEXT("3D layers (%d)"), LayersOn), true,
+				FOnClicked::CreateLambda([this]() { bShowLayers = !bShowLayers; bDirty = true; return FReply::Handled(); }), bShowLayers)
+		];
 	}
-	Bar->AddSlot().VAlign(VAlign_Center)[Cameras];
-	Bar->AddSlot().VAlign(VAlign_Center)[MakeButton(TEXT("3D layers"), false, FOnClicked())];
+
 	TSharedRef<SHorizontalBox> Pages = SNew(SHorizontalBox);
 	const TArray<TPair<EWB_AIInspectorPage, FString>> PageList = {
 		{ EWB_AIInspectorPage::Ladder, TEXT("Ladder") }, { EWB_AIInspectorPage::Switches, TEXT("Switches") }, { EWB_AIInspectorPage::Tests, TEXT("Tests") } };
@@ -716,13 +870,69 @@ void SWB_AIInspectorPanel::BuildToolbar()
 	}
 	Bar->AddSlot().VAlign(VAlign_Center)[Pages];
 
+	TSharedRef<SVerticalBox> Content = SNew(SVerticalBox) + SVerticalBox::Slot().AutoHeight()[Bar];
+
+	// Overrides list: one line each, and Reset all to Auto.
+	if (Debug && bShowOverrides)
+	{
+		TSharedRef<SVerticalBox> List = SNew(SVerticalBox);
+		if (Active.IsEmpty())
+		{
+			List->AddSlot().AutoHeight()[SNew(STextBlock).Text(LOCTEXT("NoOverride", "Every switch on Auto, no Solo, no Mute, no pause.")).Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))];
+		}
+		for (const FString& Line : Active)
+		{
+			List->AddSlot().AutoHeight().Padding(0.f, Step * 0.5f)[SNew(STextBlock).Text(Txt(Line)).Font(Font(true, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::Cut))];
+		}
+		Content->AddSlot().AutoHeight().Padding(0.f, Step * 2.f, 0.f, 0.f)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1.f)[List]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top)[MakeButton(TEXT("Reset all to Auto"), Active.Num() > 0, Act([](UWB_AIDebugSubsystem& D) { D.ResetAllDebugSettings(); }))]
+		];
+	}
+
+	// 3D layers: each one alone, for the selected bot or every bot.
+	if (Debug && bShowLayers)
+	{
+		TSharedRef<SWrapBox> Layers = SNew(SWrapBox).UseAllottedSize(false).PreferredSize_Lambda([this]() { return WrapWidth(ToolbarBox, Value(&UWB_AIDebugStyleProfile::SpacingStep) * 10.f); }).InnerSlotPadding(FVector2D(Step * 3.f, Step));
+		const bool bAll = Debug->AreLayersForAllBots();
+		Layers->AddSlot()
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth()[MakeButton(TEXT("Selected bot"), true, Act([](UWB_AIDebugSubsystem& D) { D.SetLayersForAllBots(false); }), !bAll)]
+			+ SHorizontalBox::Slot().AutoWidth()[MakeButton(TEXT("All bots"), true, Act([](UWB_AIDebugSubsystem& D) { D.SetLayersForAllBots(true); }), bAll)]
+		];
+		for (int32 Index = 0; Index <= static_cast<int32>(EWB_AIDebugLayer::Tokens); ++Index)
+		{
+			const EWB_AIDebugLayer Layer = static_cast<EWB_AIDebugLayer>(Index);
+			Layers->AddSlot().VAlign(VAlign_Center)
+			[
+				SNew(SCheckBox)
+				.IsChecked(Debug->IsLayerOn(Layer) ? ECheckBoxState::Checked : ECheckBoxState::Unchecked)
+				.OnCheckStateChanged_Lambda([this, Layer](ECheckBoxState State)
+				{
+					if (UWB_AIDebugSubsystem* PIEDebug = UWB_AIInspectorLibrary::GetPIEDebug())
+					{
+						PIEDebug->SetLayer(Layer, State == ECheckBoxState::Checked);
+					}
+					bDirty = true;
+				})
+				[
+					SNew(STextBlock).Text(UEnum::GetDisplayValueAsText(Layer)).Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextPrimary))
+				]
+			];
+		}
+		Content->AddSlot().AutoHeight().Padding(0.f, Step * 2.f, 0.f, 0.f)[Layers];
+	}
+
 	ToolbarBox->AddSlot().AutoHeight()
 	[
 		SNew(SBorder)
 		.BorderImage(Rounded(Color(&UWB_AIDebugStyleProfile::Surface), 0.f))
 		.Padding(Step * 5.f, Step * 3.f)
 		[
-			Bar
+			Content
 		]
 	];
 	ToolbarBox->AddSlot().AutoHeight()[SNew(SBox).HeightOverride(1.f)[SNew(SBorder).BorderImage(Rounded(Color(&UWB_AIDebugStyleProfile::Border), 0.f))]];
@@ -740,11 +950,6 @@ void SWB_AIInspectorPanel::BuildBotList()
 	const float Small = Value(&UWB_AIDebugStyleProfile::SmallSize);
 	LeftBox->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, Step * 3.f)[MakeSectionTitle(TEXT("Bots (mixing table)"))];
 
-	const TArray<AController*> AllBots = Debug->GetFieldBots(-1);
-	if (!SelectedBot.IsValid() && AllBots.Num() > 0)
-	{
-		SelectedBot = AllBots[0];
-	}
 	const TArray<FWB_AIInspectorGoalkeeper> Goalkeepers = UWB_AIInspectorLibrary::GetGoalkeepers();
 
 	for (int32 Team = 0; Team < 2; ++Team)
@@ -752,6 +957,11 @@ void SWB_AIInspectorPanel::BuildBotList()
 		TSharedRef<SVerticalBox> Rows = SNew(SVerticalBox);
 		auto AddRow = [&](const FString& Name, const FString& Summary, bool bSelected, bool bSelectable, TWeakObjectPtr<AController> Bot)
 		{
+			// Solo / Mute: field bots only (humans and goalkeepers are out of the field AI).
+			const bool bSolo = Bot.IsValid() && Debug->GetSoloBot() == Bot.Get();
+			const bool bMuted = Bot.IsValid() && Debug->IsBotMuted(Bot.Get());
+			FOnClicked OnSolo = Act([Bot, bSolo](UWB_AIDebugSubsystem& D) { D.SetSolo(bSolo ? nullptr : Bot.Get()); });
+			FOnClicked OnMute = Act([Bot, bMuted](UWB_AIDebugSubsystem& D) { D.SetBotMuted(Bot.Get(), !bMuted); });
 			TSharedRef<SWidget> Content = SNew(SBorder)
 				.BorderImage(Rounded(bSelected ? Color(&UWB_AIDebugStyleProfile::ActiveBackground) : FLinearColor::Transparent, 0.f))
 				.Padding(0.f)
@@ -776,8 +986,8 @@ void SWB_AIInspectorPanel::BuildBotList()
 							SNew(STextBlock).Text(Txt(Summary)).Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))
 						]
 					]
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, Step, 0.f)[MakeButton(TEXT("S"), false, FOnClicked())]
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, Step * 2.f, 0.f)[MakeButton(TEXT("M"), false, FOnClicked())]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, Step, 0.f)[MakeButton(TEXT("S"), Bot.IsValid(), OnSolo, bSolo)]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, Step * 2.f, 0.f)[MakeButton(TEXT("M"), Bot.IsValid(), OnMute, bMuted)]
 				];
 			if (bSelectable)
 			{
@@ -792,7 +1002,11 @@ void SWB_AIInspectorPanel::BuildBotList()
 		{
 			const FWB_AIDecisionSnapshot Snapshot = Debug->GetBotSnapshot(Bot);
 			FString Summary = Snapshot.ActiveChain.IsEmpty() ? FString(TEXT("-")) : Snapshot.ActiveChain;
-			if (Debug->IsBotPaused(Bot))
+			if (Debug->IsBotMuted(Bot))
+			{
+				Summary += TEXT(" | muted");
+			}
+			else if (Debug->IsBotPaused(Bot))
 			{
 				Summary += TEXT(" | paused");
 			}
@@ -836,7 +1050,7 @@ void SWB_AIInspectorPanel::BuildBotList()
 	}
 	LeftBox->AddSlot().AutoHeight()
 	[
-		SNew(STextBlock).AutoWrapText(true).Text(LOCTEXT("MixingLater", "Solo / Mute: lot 4. Goalkeepers are out of the field AI, read only."))
+		SNew(STextBlock).AutoWrapText(true).Text(LOCTEXT("MixingNote", "S: Solo (every other field bot muted). M: Mute (the bot is paused). Goalkeepers are out of the field AI, read only."))
 		.Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))
 	];
 }
@@ -855,17 +1069,22 @@ void SWB_AIInspectorPanel::BuildCenter()
 		];
 		return;
 	}
-	if (Page != EWB_AIInspectorPage::Ladder)
+	if (Page == EWB_AIInspectorPage::Switches)
 	{
-		CenterBox->AddSlot().AutoHeight().Padding(0.f, Step * 10.f)
-		[
-			SNew(STextBlock).Justification(ETextJustify::Center)
-			.Text(Page == EWB_AIInspectorPage::Switches ? LOCTEXT("SwitchesLater", "Switches and coordinator locks: lot 4 of the AI debug tools (WB.AI.Gate meanwhile).")
-				: LOCTEXT("TestsLater", "Provoke situations, seed, presets: lot 6 of the AI debug tools (WB.AI.Seed meanwhile)."))
-			.Font(Font(false, Value(&UWB_AIDebugStyleProfile::BodySize))).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))
-		];
+		BuildSwitchesPage(Debug);
 		return;
 	}
+	if (Page == EWB_AIInspectorPage::Tests)
+	{
+		BuildTestsPage(Debug);
+		return;
+	}
+	BuildLadderPage(Debug);
+}
+
+void SWB_AIInspectorPanel::BuildLadderPage(UWB_AIDebugSubsystem* Debug)
+{
+	const float Step = Value(&UWB_AIDebugStyleProfile::SpacingStep);
 	AController* Bot = SelectedBot.Get();
 	if (!Bot)
 	{
@@ -880,7 +1099,7 @@ void SWB_AIInspectorPanel::BuildCenter()
 	const FWB_AIDecisionSnapshot Snapshot = Debug->GetBotSnapshot(Bot);
 
 	// Header: bot name, root, legend of the shapes.
-	TSharedRef<SWrapBox> Legend = SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(Step * 3.f, Step));
+	TSharedRef<SWrapBox> Legend = SNew(SWrapBox).UseAllottedSize(false).PreferredSize_Lambda([this]() { return WrapWidth(CenterBox, Value(&UWB_AIDebugStyleProfile::BotListWidth)); }).InnerSlotPadding(FVector2D(Step * 3.f, Step));
 	const TArray<TPair<EWB_AIBranchStatus, FString>> LegendItems = {
 		{ EWB_AIBranchStatus::Active, TEXT("active") }, { EWB_AIBranchStatus::ConditionFalse, TEXT("condition false") },
 		{ EWB_AIBranchStatus::Cut, TEXT("cut (debug)") }, { EWB_AIBranchStatus::NotEvaluated, TEXT("not evaluated") } };
@@ -906,6 +1125,8 @@ void SWB_AIInspectorPanel::BuildCenter()
 		]
 		+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Bottom)[Legend]
 	];
+
+	CenterBox->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, Step * 3.f)[MakeScopeSelector()];
 
 	TSharedRef<SVerticalBox> Ladder = SNew(SVerticalBox);
 	for (int32 Index = 0; Index < Snapshot.RootBranches.Num(); ++Index)
@@ -946,14 +1167,16 @@ void SWB_AIInspectorPanel::BuildCard()
 			{ TEXT("Sprint allowed"), Card.bSprintAllowed ? TEXT("yes") : TEXT("no") },
 			{ TEXT("ThrowContext"), Card.ThrowContext.IsEmpty() ? FString(TEXT("-")) : Card.ThrowContext },
 			{ TEXT("Destruction tokens (team)"), FString::Printf(TEXT("%d / %d"), Card.TeamTokensUsed, Card.TeamTokensMax) },
-			{ TEXT("Paused"), Card.bPaused ? TEXT("yes") : TEXT("no") } })
+			{ TEXT("Paused"), Card.bMuted ? TEXT("muted") : (Card.bPaused ? TEXT("yes") : TEXT("no")) },
+			{ TEXT("Solo"), Card.bSolo ? TEXT("yes") : TEXT("no") } })
 	];
 
 	// Measures of lot 3: last value of each, "not computed" for the ones the bot did not need yet.
 	const TArray<FGameplayTag> MeasureTags = {
 		WBAITags::MeasureEnemyGoalCoverage(), WBAITags::MeasureOwnGoalCoverage(), WBAITags::MeasureBlockedShotLines(), WBAITags::MeasureWallAheadRatio(),
 		WBAITags::MeasureCarrierPressure(), WBAITags::MeasurePassTarget(), WBAITags::MeasureNearestEnemyDist(), WBAITags::MeasureTargetDist(),
-		WBAITags::MeasureGoalDist(), WBAITags::MeasureCarrierToOwnGoalDist(), WBAITags::MeasurePathVsWall() };
+		WBAITags::MeasureGoalDist(), WBAITags::MeasureCarrierToOwnGoalDist(), WBAITags::MeasurePathVsWall(), WBAITags::MeasureEnemyGoalSeen(),
+		WBAITags::MeasurePassLineObject(), WBAITags::MeasureShieldThief() };
 	const TArray<FWB_AIMeasureRecord> Records = Debug->GetBotMeasures(Bot);
 	TArray<TPair<FString, FString>> MeasureRows;
 	for (const FGameplayTag& MeasureTag : MeasureTags)
@@ -1002,13 +1225,313 @@ void SWB_AIInspectorPanel::BuildCard()
 	RightBox->AddSlot().AutoHeight()[MakeCardBlock(TEXT("Last draw"), DrawRows)];
 }
 
+void SWB_AIInspectorPanel::BuildSwitchesPage(UWB_AIDebugSubsystem* Debug)
+{
+	const float Step = Value(&UWB_AIDebugStyleProfile::SpacingStep);
+	const float Small = Value(&UWB_AIDebugStyleProfile::SmallSize);
+	AController* Bot = SelectedBot.Get();
+	UGameplayTagsManager& Tags = UGameplayTagsManager::Get();
+
+	CenterBox->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, Step * 2.f)
+	[
+		SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, Step * 3.f, 0.f)
+		[
+			SNew(STextBlock).Text(LOCTEXT("SwitchesTitle", "Switches and coordinator locks")).Font(Font(false, Value(&UWB_AIDebugStyleProfile::BotNameSize), TEXT("Bold")))
+			.ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextPrimary))
+		]
+		+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
+		[
+			SNew(STextBlock).Text(Txt(Bot ? FString::Printf(TEXT("positions read for %s"), *Debug->GetBotDisplayName(Bot)) : FString(TEXT("no bot selected"))))
+			.Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))
+		]
+	];
+	CenterBox->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, Step * 3.f)[MakeScopeSelector()];
+	CenterBox->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, Step * 3.f)
+	[
+		SNew(STextBlock).AutoWrapText(true)
+		.Text(LOCTEXT("SwitchesHelp", "Off on a parent cuts its children. Forced: type the value first (measure: value; draw: option number from 0; Band 1-3, Task 1-4, Tokens: count; Target: enemy number), then click Forced."))
+		.Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))
+	];
+
+	const TArray<FString> Roots = { TEXT("AI.Branch"), TEXT("AI.Measure"), TEXT("AI.Draw"), TEXT("AI.Coord") };
+	for (const FString& RootName : Roots)
+	{
+		const FGameplayTag RootTag = FGameplayTag::RequestGameplayTag(FName(*RootName), false);
+		if (!RootTag.IsValid())
+		{
+			continue;
+		}
+		TArray<FGameplayTag> List = { RootTag };
+		TArray<FGameplayTag> Children;
+		Tags.RequestGameplayTagChildren(RootTag).GetGameplayTagArray(Children);
+		Children.Sort([](const FGameplayTag& A, const FGameplayTag& B) { return A.ToString() < B.ToString(); });
+		List.Append(Children);
+		const bool bBranches = RootName == TEXT("AI.Branch");
+		TArray<FString> RootParts;
+		const int32 RootDepth = RootName.ParseIntoArray(RootParts, TEXT("."));
+
+		TSharedRef<SVerticalBox> Rows = SNew(SVerticalBox);
+		for (const FGameplayTag& GateTag : List)
+		{
+			TArray<FString> Parts;
+			const int32 Depth = GateTag.ToString().ParseIntoArray(Parts, TEXT(".")) - RootDepth;
+			FString Comment;
+			if (const TSharedPtr<FGameplayTagNode> Node = Tags.FindTagNode(GateTag))
+			{
+				Comment = Node->GetDevComment();
+			}
+			float ForcedValue = 0.f;
+			int32 ForcedResult = 0;
+			const EWB_AIGateMode Mode = Debug->GetGateMode(GateTag, Bot, ForcedValue, ForcedResult);
+			const bool bHasValue = !bBranches && GateTag != RootTag && !GateTag.ToString().EndsWith(TEXT("WallMemory"));
+
+			// Hint of the forced value: the enemies of Target, the options of the last draw of the selected bot.
+			FString Hint;
+			if (GateTag.ToString() == TEXT("AI.Coord.Target") && Bot)
+			{
+				const TArray<APawn*> Options = Debug->GetTargetOptions(Bot);
+				for (int32 Index = 0; Index < Options.Num(); ++Index)
+				{
+					Hint += FString::Printf(TEXT("%s%d %s"), Index > 0 ? TEXT(" / ") : TEXT(""), Index + 1, *GetNameSafe(Options[Index]));
+				}
+			}
+			FWB_AIDrawRecord Draw;
+			if (Bot && GateTag.ToString().StartsWith(TEXT("AI.Draw.")) && Debug->GetBotDraw(Bot, GateTag, Draw))
+			{
+				for (int32 Index = 0; Index < Draw.Options.Num(); ++Index)
+				{
+					Hint += FString::Printf(TEXT("%s%d %s"), Index > 0 ? TEXT(" / ") : TEXT(""), Index, *Draw.Options[Index]);
+				}
+			}
+
+			TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center).Padding(Depth * Value(&UWB_AIDebugStyleProfile::IndentPerLevel), 0.f, Step * 2.f, 0.f)
+				[
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight()
+					[
+						SNew(STextBlock).Text(Txt(Parts.Num() > 0 ? Parts.Last() : GateTag.ToString())).ToolTipText(Txt(FString::Printf(TEXT("%s\n%s"), *GateTag.ToString(), *Comment)))
+						.Font(Font(false, Value(&UWB_AIDebugStyleProfile::BodySize), GateTag == RootTag ? TEXT("Bold") : TEXT("SemiBold")))
+						.ColorAndOpacity(Mode == EWB_AIGateMode::Off ? Color(&UWB_AIDebugStyleProfile::Cut)
+							: (Mode == EWB_AIGateMode::Forced ? Color(&UWB_AIDebugStyleProfile::Active) : Color(&UWB_AIDebugStyleProfile::TextPrimary)))
+					]
+					+ SVerticalBox::Slot().AutoHeight()
+					[
+						SNew(STextBlock).AutoWrapText(true).Text(Txt(Hint.IsEmpty() ? Comment : FString::Printf(TEXT("%s  [%s]"), *Comment, *Hint)))
+						.Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))
+					]
+				];
+			if (bHasValue)
+			{
+				const FGameplayTag ValueTag = GateTag;
+				Row->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, Step * 2.f, 0.f)
+				[
+					SNew(SBox).WidthOverride(Step * 18.f)
+					[
+						SNew(SNumericEntryBox<float>)
+						.Value_Lambda([this, ValueTag]() { return TOptional<float>(ForcedValues.FindRef(ValueTag)); })
+						.OnValueCommitted_Lambda([this, ValueTag](float NewValue, ETextCommit::Type)
+						{
+							ForcedValues.Add(ValueTag, NewValue);
+							// Already Forced: the new value applies at once.
+							UWB_AIDebugSubsystem* PIEDebug = UWB_AIInspectorLibrary::GetPIEDebug();
+							float Unused = 0.f;
+							int32 UnusedResult = 0;
+							if (PIEDebug && PIEDebug->GetGateMode(ValueTag, SelectedBot.Get(), Unused, UnusedResult) == EWB_AIGateMode::Forced)
+							{
+								ApplyGate(ValueTag, EWB_AIGateMode::Forced);
+							}
+						})
+					]
+				];
+			}
+			Row->AddSlot().AutoWidth().VAlign(VAlign_Center)[MakeSwitch(Mode, GateTag)];
+			Rows->AddSlot().AutoHeight().Padding(Step * 3.f, Step * 1.5f)[Row];
+			Rows->AddSlot().AutoHeight()[SNew(SBox).HeightOverride(1.f)[SNew(SBorder).BorderImage(Rounded(Color(&UWB_AIDebugStyleProfile::RowSeparator), 0.f))]];
+		}
+		CenterBox->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, Step * 3.f)[MakeCardFrame(Rows)];
+	}
+}
+
+void SWB_AIInspectorPanel::BuildTestsPage(UWB_AIDebugSubsystem* Debug)
+{
+	const float Step = Value(&UWB_AIDebugStyleProfile::SpacingStep);
+	const float Small = Value(&UWB_AIDebugStyleProfile::SmallSize);
+	AController* Bot = SelectedBot.Get();
+	TWeakObjectPtr<AController> WeakBot = Bot;
+
+	auto Card = [&](const FString& Title, TSharedRef<SWidget> Body)
+	{
+		CenterBox->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, Step * 3.f)
+		[
+			MakeCardFrame(
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight().Padding(Step * 3.f, Step * 2.f)
+				[
+					SNew(STextBlock).Text(Txt(Title)).Font(Font(false, Value(&UWB_AIDebugStyleProfile::BodySize), TEXT("SemiBold"))).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextPrimary))
+				]
+				+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(1.f)[SNew(SBorder).BorderImage(Rounded(Color(&UWB_AIDebugStyleProfile::Border), 0.f))]]
+				+ SVerticalBox::Slot().AutoHeight().Padding(Step * 3.f, Step * 2.f)[Body])
+		];
+	};
+
+	if (!LastMessage.IsEmpty())
+	{
+		CenterBox->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, Step * 3.f)
+		[
+			SNew(STextBlock).AutoWrapText(true).Text(Txt(LastMessage)).Font(Font(true, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::Link))
+		];
+	}
+
+	// Provoked situations: the same path as the real event.
+	TSharedRef<SWrapBox> Events = SNew(SWrapBox).UseAllottedSize(false).PreferredSize_Lambda([this]() { return WrapWidth(CenterBox, Value(&UWB_AIDebugStyleProfile::SpacingStep) * 6.f); }).InnerSlotPadding(FVector2D(Step * 2.f, Step * 2.f));
+	const TArray<EWB_AIDebugEvent> BotEvents = { EWB_AIDebugEvent::GiveBall, EWB_AIDebugEvent::PassToBot, EWB_AIDebugEvent::Stun, EWB_AIDebugEvent::EnergyEmpty,
+		EWB_AIDebugEvent::EnergyFull, EWB_AIDebugEvent::WallUnbreakable, EWB_AIDebugEvent::Go };
+	for (const EWB_AIDebugEvent Event : BotEvents)
+	{
+		const bool bNeedsBot = Event != EWB_AIDebugEvent::Go;
+		Events->AddSlot()
+		[
+			MakeButton(UEnum::GetDisplayValueAsText(Event).ToString(), !bNeedsBot || Bot != nullptr, FOnClicked::CreateLambda([this, Event, WeakBot]()
+			{
+				if (UWB_AIDebugSubsystem* PIEDebug = UWB_AIInspectorLibrary::GetPIEDebug())
+				{
+					PIEDebug->TriggerEvent(Event, WeakBot.Get(), FVector::ZeroVector, LastMessage);
+				}
+				bDirty = true;
+				return FReply::Handled();
+			}))
+		];
+	}
+	const bool bArmed = Debug->IsFreeBallClickArmed();
+	Events->AddSlot()
+	[
+		MakeButton(bArmed ? TEXT("Free ball: click in the God View...") : TEXT("Free ball at a point"), true, Act([](UWB_AIDebugSubsystem& D)
+		{
+			if (D.GetDebugCamera() != EWB_AIDebugCamera::GodView)
+			{
+				D.SetDebugCamera(EWB_AIDebugCamera::GodView);
+			}
+			D.ArmFreeBallClick();
+		}), bArmed)
+	];
+	Card(Bot ? FString::Printf(TEXT("Provoke | %s"), *Debug->GetBotDisplayName(Bot)) : FString(TEXT("Provoke | no bot selected")), Events);
+
+	// Seed of the draws.
+	Card(FString::Printf(TEXT("Seed of the draws | current %d"), Debug->GetSeed()),
+		SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, Step * 2.f, 0.f)
+		[
+			SNew(SBox).WidthOverride(Step * 24.f)
+			[
+				SNew(SNumericEntryBox<int32>)
+				.Value_Lambda([this]() { return TOptional<int32>(SeedValue); })
+				.OnValueCommitted_Lambda([this](int32 NewValue, ETextCommit::Type) { SeedValue = NewValue; })
+			]
+		]
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+		[
+			MakeButton(TEXT("Apply"), true, FOnClicked::CreateLambda([this]()
+			{
+				LastMessage = UWB_AIInspectorLibrary::SetSeed(SeedValue);
+				bDirty = true;
+				return FReply::Handled();
+			}))
+		]);
+
+	// Presets: save the current configuration, apply a saved one.
+	TSharedRef<SVerticalBox> Presets = SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, Step * 2.f)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center).Padding(0.f, 0.f, Step * 2.f, 0.f)
+			[
+				SNew(SEditableTextBox)
+				.Text_Lambda([this]() { return Txt(PresetName); })
+				.HintText(LOCTEXT("PresetHint", "Preset name (saved as DA_AIDebugPreset_<name>)"))
+				.OnTextCommitted_Lambda([this](const FText& NewText, ETextCommit::Type) { PresetName = NewText.ToString(); })
+			]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+			[
+				MakeButton(TEXT("Save current as preset"), true, FOnClicked::CreateLambda([this]()
+				{
+					LastMessage = UWB_AIInspectorLibrary::SavePreset(PresetName);
+					bDirty = true;
+					return FReply::Handled();
+				}))
+			]
+		];
+	const TArray<FString> Names = UWB_AIInspectorLibrary::GetPresetNames();
+	if (Names.IsEmpty())
+	{
+		Presets->AddSlot().AutoHeight()[SNew(STextBlock).Text(LOCTEXT("NoPreset", "No preset in the preset folder yet.")).Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))];
+	}
+	for (const FString& Name : Names)
+	{
+		Presets->AddSlot().AutoHeight().Padding(0.f, Step * 0.5f)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
+			[
+				SNew(STextBlock).Text(Txt(Name)).Font(Font(true, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextPrimary))
+			]
+			+ SHorizontalBox::Slot().AutoWidth()
+			[
+				MakeButton(TEXT("Apply preset"), true, FOnClicked::CreateLambda([this, Name]()
+				{
+					LastMessage = UWB_AIInspectorLibrary::ApplyPreset(Name);
+					bDirty = true;
+					return FReply::Handled();
+				}))
+			]
+		];
+	}
+	Presets->AddSlot().AutoHeight().Padding(0.f, Step * 2.f, 0.f, 0.f)
+	[
+		SNew(STextBlock).AutoWrapText(true).Text(LOCTEXT("PresetGym", "A gym applies a preset when it starts: bApplyAIDebugPreset and AIDebugPreset on its DA_Gym_* (off by default)."))
+		.Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))
+	];
+	Card(TEXT("Presets"), Presets);
+}
+
 // ---- Actions ----
 
 FReply SWB_AIInspectorPanel::OnSelectBot(TWeakObjectPtr<AController> Bot)
 {
-	SelectedBot = Bot;
+	if (UWB_AIDebugSubsystem* Debug = UWB_AIInspectorLibrary::GetPIEDebug())
+	{
+		Debug->SetSelectedBot(Bot.Get());
+	}
 	bDirty = true;
 	return FReply::Handled();
+}
+
+FOnClicked SWB_AIInspectorPanel::Act(TFunction<void(UWB_AIDebugSubsystem&)> Action)
+{
+	return FOnClicked::CreateLambda([this, Action]()
+	{
+		if (UWB_AIDebugSubsystem* Debug = UWB_AIInspectorLibrary::GetPIEDebug())
+		{
+			Action(*Debug);
+		}
+		bDirty = true;
+		return FReply::Handled();
+	});
+}
+
+void SWB_AIInspectorPanel::ApplyGate(const FGameplayTag& GateTag, EWB_AIGateMode Mode)
+{
+	UWB_AIDebugSubsystem* Debug = UWB_AIInspectorLibrary::GetPIEDebug();
+	AController* Bot = SelectedBot.Get();
+	if (!Debug || !GateTag.IsValid() || (GateScope != EWB_AIGateScope::All && !Bot))
+	{
+		return;
+	}
+	const int32 Team = Bot ? UWB_TeamLibrary::GetTeamOf(Bot->GetPawn()) : -1;
+	const float Forced = ForcedValues.FindRef(GateTag);
+	Debug->SetGate(GateTag, Mode, GateScope, GateScope == EWB_AIGateScope::Bot ? Bot : nullptr, GateScope == EWB_AIGateScope::Team ? Team : -1, Forced, FMath::RoundToInt(Forced));
+	bDirty = true;
 }
 
 FReply SWB_AIInspectorPanel::OnSelectPage(EWB_AIInspectorPage NewPage)

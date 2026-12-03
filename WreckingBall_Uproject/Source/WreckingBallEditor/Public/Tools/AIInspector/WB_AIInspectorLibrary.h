@@ -44,8 +44,14 @@ public:
 	/** World of the running Play In Editor (the first PIE client). None outside PIE. */
 	static UWorld* GetPIEWorld();
 
-	/** Debug subsystem of the PIE world. None outside PIE. */
+	/** Debug subsystem of the PIE world, with the AI Debug Style given to it (God View, labels and layers need it). None outside PIE. */
 	static UWB_AIDebugSubsystem* GetPIEDebug();
+
+	/** Gives the AI Debug Style to the PIE world at each Play start, so a preset applied by a gym can draw before the panel opens. */
+	static void RegisterPIEHook();
+
+	/** Removes the hook of RegisterPIEHook. */
+	static void UnregisterPIEHook();
 
 	/** Field bots of the PIE world, team then place order, with their card. Empty outside PIE. */
 	UFUNCTION(BlueprintCallable, Category = "WB Tools|AI Inspector")
@@ -68,6 +74,63 @@ public:
 
 	/** Short text of the session for the toolbar: map, format, play time. */
 	static FString GetSessionText();
+
+	// ---- Act (debug-tools devis, lots 3 to 6): the panel and the MCP tools share these. Each returns what it did, or why not. ----
+
+	/** Camera: Ball, Player1, SelectedBot or GodView. Orthographic: 1 / 0 for the God View, -1 keeps it. bResetFraming: God View back to the automatic framing. */
+	static FString SetCamera(const FString& Camera, int32 Orthographic = -1, bool bResetFraming = false);
+
+	/** Selects a field bot (camera Selected bot, labels in focus, Bot scope). */
+	static FString SelectBot(const FString& BotName);
+
+	/**
+	 * Sets a switch or a coordinator lock. Mode: Auto, Off or Forced. Scope: Bot (BotName, or the selected bot when empty), Team (TeamIndex) or All.
+	 * Value: forced measure value, or forced result (draw option, band 1-3, task 1-4, tokens, enemy number of AI.Coord.Target).
+	 */
+	static FString SetGate(const FString& Tag, const FString& Mode, const FString& Scope, const FString& BotName, int32 TeamIndex, float Value);
+
+	/** Reset all to Auto: switches, locks, Solo, Mute, pauses. */
+	static FString ResetAll();
+
+	/** Pauses or resumes field bots. Bots: a bot name, team0, team1 or all. */
+	static FString SetPaused(const FString& Bots, bool bPaused);
+
+	/** Lets paused field bots take one decision. Bots: a bot name, team0, team1 or all. */
+	static FString Step(const FString& Bots);
+
+	/** Solo on a bot (every other one muted). Empty BotName: Solo off. */
+	static FString SetSolo(const FString& BotName);
+
+	/** Mutes or unmutes a bot (muted: paused, no decision). */
+	static FString SetMuted(const FString& BotName, bool bMuted);
+
+	/** Turns a 3D layer on or off (EWB_AIDebugLayer name, e.g. ShotLines). ForAllBots: 1 every bot, 0 the selected bot, -1 keeps it. */
+	static FString SetLayer(const FString& Layer, bool bOn, int32 ForAllBots = -1);
+
+	/** World labels: Off, Focus (selected bot) or All. */
+	static FString SetLabels(const FString& Mode);
+
+	/** Provokes a situation (EWB_AIDebugEvent name, e.g. GiveBall) for a bot (empty: the selected one). Point: FreeBallAt only. */
+	static FString TriggerEvent(const FString& Event, const FString& BotName, FVector Point);
+
+	/** Seed of the draws of every bot. */
+	static FString SetSeed(int32 Seed);
+
+	/** Saves the current debug configuration as DA_AIDebugPreset_<Name> in the preset folder of the WB Tools settings (replaced when it exists). */
+	static FString SavePreset(const FString& Name);
+
+	/** Applies a preset of the preset folder, by name (with or without DA_AIDebugPreset_). */
+	static FString ApplyPreset(const FString& Name);
+
+	/** Names of the presets of the preset folder. */
+	static TArray<FString> GetPresetNames();
+
+	/** Active debug settings, one line each (toolbar counter). */
+	static TArray<FString> GetActiveDebugSettings();
+
+private:
+	static AController* ResolveBot(UWB_AIDebugSubsystem* Debug, const FString& BotName);
+	static TArray<AController*> ResolveBots(UWB_AIDebugSubsystem* Debug, const FString& Bots);
 };
 
 /** Bridge of the AI Inspector panel to the delegates of UWB_AIDebugSubsystem (dynamic delegates need a UObject). */
@@ -106,4 +169,10 @@ private:
 
 	UFUNCTION()
 	void HandleBots();
+
+	UFUNCTION()
+	void HandleSelection(AController* Bot);
+
+	UFUNCTION()
+	void HandleDisplay();
 };

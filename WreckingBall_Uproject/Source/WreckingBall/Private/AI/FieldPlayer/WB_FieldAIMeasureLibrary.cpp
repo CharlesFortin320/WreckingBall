@@ -211,6 +211,84 @@ float UWB_FieldAIMeasureLibrary::MeasureWallAheadRatio(const UObject* WorldConte
 	return static_cast<float>(Blocked) / RayCount;
 }
 
+AActor* UWB_FieldAIMeasureLibrary::FindWallAhead(const UObject* WorldContextObject, const FVector& Origin, const FVector& Direction, float FullAngle, float Range,
+	int32 RayCount, const AActor* IgnoreActor)
+{
+	const UWorld* World = WorldOf(WorldContextObject);
+	const FVector Forward = Direction.GetSafeNormal2D();
+	if (!World || Forward.IsNearlyZero() || Range <= 0.f)
+	{
+		return nullptr;
+	}
+	RayCount = FMath::Max(1, RayCount);
+	// Same rays as MeasureWallAheadRatio; the breakable wall hit by most rays wins.
+	TMap<AActor*, int32> Counts;
+	for (int32 Ray = 0; Ray < RayCount; ++Ray)
+	{
+		const float Alpha = RayCount > 1 ? static_cast<float>(Ray) / (RayCount - 1) : 0.5f;
+		const float Yaw = FMath::Lerp(-FullAngle * 0.5f, FullAngle * 0.5f, Alpha);
+		const FVector End = Origin + Forward.RotateAngleAxis(Yaw, FVector::UpVector) * Range;
+		FCollisionQueryParams RayParams(SCENE_QUERY_STAT(WBWallAhead), false, IgnoreActor);
+		for (int32 Step = 0; Step < 8; ++Step)
+		{
+			FHitResult Hit;
+			if (!World->LineTraceSingleByChannel(Hit, Origin, End, ECC_Pawn, RayParams))
+			{
+				break;
+			}
+			AActor* HitActor = Hit.GetActor();
+			const UPrimitiveComponent* HitComponent = Hit.GetComponent();
+			if (Cast<APawn>(HitActor) || (HitComponent && HitComponent->IsSimulatingPhysics()) || Hit.ImpactNormal.Z > 0.7f)
+			{
+				RayParams.AddIgnoredActor(HitActor);
+				continue;
+			}
+			if (HitActor && IsBreakableWall(HitActor))
+			{
+				Counts.FindOrAdd(HitActor)++;
+			}
+			break;
+		}
+	}
+	AActor* Best = nullptr;
+	int32 BestCount = 0;
+	for (const TPair<AActor*, int32>& Pair : Counts)
+	{
+		if (Pair.Value > BestCount)
+		{
+			Best = Pair.Key;
+			BestCount = Pair.Value;
+		}
+	}
+	return Best;
+}
+
+AActor* UWB_FieldAIMeasureLibrary::FindPassLineObject(const UObject* WorldContextObject, const FVector& From, const FVector& To, int32 MinRank, int32 MaxRank,
+	const TArray<AActor*>& IgnoreActors, float& OutDistanceToEnd)
+{
+	OutDistanceToEnd = TNumericLimits<float>::Max();
+	const UWorld* World = WorldOf(WorldContextObject);
+	if (!World)
+	{
+		return nullptr;
+	}
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(WBPassLineObject), false);
+	Params.AddIgnoredActors(IgnoreActors);
+	TArray<FHitResult> Hits;
+	World->LineTraceMultiByObjectType(Hits, From, To, ObjectQueryParams(false), Params);
+	for (const FHitResult& Hit : Hits)
+	{
+		AActor* HitActor = Hit.GetActor();
+		const int32 Rank = HitActor && !Cast<APawn>(HitActor) ? GetActorSizeRank(HitActor) : -1;
+		if (Rank >= MinRank && Rank <= MaxRank)
+		{
+			OutDistanceToEnd = static_cast<float>(FVector::Dist2D(Hit.ImpactPoint, To));
+			return HitActor;
+		}
+	}
+	return nullptr;
+}
+
 bool UWB_FieldAIMeasureLibrary::IsBreakableWall(const AActor* Actor)
 {
 	if (!Actor)
@@ -414,7 +492,7 @@ int32 UWB_FieldAIMeasureLibrary::GetActorSizeRank(AActor* Actor)
 	return UWB_GrabLibrary::GetObjectSizeRank(UWB_GrabLibrary::GetObjectSizeTag(Actor));
 }
 
-bool UWB_FieldAIMeasureLibrary::GetNavPathLength(const APawn* Pawn, const FVector& Target, float& OutLength)
+bool UWB_FieldAIMeasureLibrary::GetNavPathLength(const APawn* Pawn, const FVector& Target, float& OutLength, TArray<FVector>* OutPoints)
 {
 	OutLength = 0.f;
 	UWorld* World = Pawn ? Pawn->GetWorld() : nullptr;
@@ -435,11 +513,18 @@ bool UWB_FieldAIMeasureLibrary::GetNavPathLength(const APawn* Pawn, const FVecto
 	{
 		OutLength += static_cast<float>(FVector::Dist2D(Points[Index - 1].Location, Points[Index].Location));
 	}
+	if (OutPoints)
+	{
+		for (const FNavPathPoint& Point : Points)
+		{
+			OutPoints->Add(Point.Location);
+		}
+	}
 	return true;
 }
 
 bool UWB_FieldAIMeasureLibrary::ComparePathWithWall(const APawn* Pawn, const FVector& Target, float ShortcutRatio, float MaxWallHealth,
-	TFunctionRef<bool(const AActor*)> IsUnbreakable, AActor*& OutWall, float& OutPathLength, float& OutWallWayLength)
+	TFunctionRef<bool(const AActor*)> IsUnbreakable, AActor*& OutWall, float& OutPathLength, float& OutWallWayLength, TArray<FWB_AIRay>* OutRays)
 {
 	OutWall = nullptr;
 	OutPathLength = 0.f;
@@ -454,6 +539,7 @@ bool UWB_FieldAIMeasureLibrary::ComparePathWithWall(const APawn* Pawn, const FVe
 	const FVector End(Target.X, Target.Y, Start.Z);
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(WBPathVsWall), false, Pawn);
 	AActor* Wall = nullptr;
+	FVector WallPoint = End;
 	for (int32 Step = 0; Step < 8; ++Step)
 	{
 		FHitResult Hit;
@@ -469,6 +555,7 @@ bool UWB_FieldAIMeasureLibrary::ComparePathWithWall(const APawn* Pawn, const FVe
 			continue;
 		}
 		Wall = HitActor;
+		WallPoint = Hit.ImpactPoint;
 		break;
 	}
 	if (!Wall || !IsBreakableWall(Wall) || IsUnbreakable(Wall))
@@ -484,7 +571,25 @@ bool UWB_FieldAIMeasureLibrary::ComparePathWithWall(const APawn* Pawn, const FVe
 	}
 	OutWall = Wall;
 	OutWallWayLength = static_cast<float>(FVector::Dist2D(Start, Target));
-	if (!GetNavPathLength(Pawn, Target, OutPathLength))
+	TArray<FVector> PathPoints;
+	const bool bHasPath = GetNavPathLength(Pawn, Target, OutPathLength, OutRays ? &PathPoints : nullptr);
+	if (OutRays)
+	{
+		auto AddRay = [OutRays](const FVector& From, const FVector& To, bool bBlocked)
+		{
+			FWB_AIRay& Ray = OutRays->AddDefaulted_GetRef();
+			Ray.Start = From;
+			Ray.End = To;
+			Ray.bBlocked = bBlocked;
+		};
+		for (int32 Index = 1; Index < PathPoints.Num(); ++Index)
+		{
+			AddRay(PathPoints[Index - 1], PathPoints[Index], false);
+		}
+		AddRay(Start, WallPoint, true);
+		AddRay(WallPoint, End, true);
+	}
+	if (!bHasPath)
 	{
 		// No complete path: the wall is the only way.
 		return true;

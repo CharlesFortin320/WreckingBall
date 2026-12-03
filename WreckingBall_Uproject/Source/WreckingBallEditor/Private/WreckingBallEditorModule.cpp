@@ -25,10 +25,12 @@ public:
 		UWB_CollectionsLibrary::RegisterAssetRegistryTags();
 		FWB_CollectionsUI::Register();
 		UWB_FieldLayoutLibrary::RegisterMapOpenValidation();
+		UWB_AIInspectorLibrary::RegisterPIEHook();
 	}
 
 	virtual void ShutdownModule() override
 	{
+		UWB_AIInspectorLibrary::UnregisterPIEHook();
 		UWB_FieldLayoutLibrary::UnregisterMapOpenValidation();
 		FWB_CollectionsUI::Unregister();
 		UWB_CollectionsLibrary::UnregisterAssetRegistryTags();

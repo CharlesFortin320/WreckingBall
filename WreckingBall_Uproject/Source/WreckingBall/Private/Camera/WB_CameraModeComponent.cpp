@@ -16,7 +16,7 @@ namespace
 {
 	bool IsKnownMode(const FGameplayTag& Mode)
 	{
-		return Mode.MatchesTagExact(WBTags::Camera_Mode_Ball) || Mode.MatchesTagExact(WBTags::Camera_Mode_Player1);
+		return Mode.MatchesTagExact(WBTags::Camera_Mode_Ball) || Mode.MatchesTagExact(WBTags::Camera_Mode_Player1) || Mode.MatchesTagExact(WBTags::Camera_Mode_Bot);
 	}
 
 #if !UE_BUILD_SHIPPING
@@ -76,7 +76,7 @@ void UWB_CameraModeComponent::SetCameraMode(FGameplayTag ModeTag)
 {
 	if (!IsKnownMode(ModeTag))
 	{
-		UE_LOG(LogWBCameraMode, Warning, TEXT("SetCameraMode: %s is not a camera mode (Camera.Mode.Ball or Camera.Mode.Player1), mode unchanged."), *ModeTag.ToString());
+		UE_LOG(LogWBCameraMode, Warning, TEXT("SetCameraMode: %s is not a camera mode (Camera.Mode.Ball, Camera.Mode.Player1 or Camera.Mode.Bot), mode unchanged."), *ModeTag.ToString());
 		return;
 	}
 	const FGameplayTag OldMode = GetCameraMode();
@@ -86,6 +86,11 @@ void UWB_CameraModeComponent::SetCameraMode(FGameplayTag ModeTag)
 		UE_LOG(LogWBCameraMode, Log, TEXT("Camera mode: %s."), *ModeTag.ToString());
 		OnCameraModeChanged.Broadcast(OldMode, ModeTag);
 	}
+}
+
+void UWB_CameraModeComponent::SetFollowPawn(APawn* Pawn)
+{
+	FollowPawn = Pawn;
 }
 
 void UWB_CameraModeComponent::ApplyStartMode(FGameplayTag GameModeDefault)
@@ -122,9 +127,10 @@ bool UWB_CameraModeComponent::ComputeCameraTarget(const UWB_SoccerCameraProfile*
 	{
 		return false;
 	}
-	if (GetCameraMode().MatchesTagExact(WBTags::Camera_Mode_Player1))
+	const bool bBotMode = GetCameraMode().MatchesTagExact(WBTags::Camera_Mode_Bot);
+	if (bBotMode || GetCameraMode().MatchesTagExact(WBTags::Camera_Mode_Player1))
 	{
-		const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+		const APawn* Player = bBotMode ? FollowPawn.Get() : UGameplayStatics::GetPlayerPawn(this, 0);
 		if (!Player)
 		{
 			return false;

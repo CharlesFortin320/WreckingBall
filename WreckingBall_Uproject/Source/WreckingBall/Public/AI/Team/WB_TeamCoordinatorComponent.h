@@ -56,6 +56,17 @@ struct WRECKINGBALL_API FWB_FieldMemberState
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "TeamCoordinator|FieldPlayer")
 	bool bSentinelWillBuild = false;
 
+	/** Scout: it has looked at the enemy goal since it became Scout (EnemyGoalSeen). */
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "TeamCoordinator|FieldPlayer")
+	bool bEnemyGoalSeen = false;
+
+	/** Sentinel carrying a shield object to its goal: the object is not "in hands" for BT_Lancer (HeldObject stays empty) until the transport is interrupted. */
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "TeamCoordinator|FieldPlayer")
+	bool bCarryingShield = false;
+
+	/** World time before which an object search with no result is not tried again (SearchRetryDelay). */
+	double SearchBlockedUntil = 0.0;
+
 	/** World time of the last offensive task change (OffensiveTaskMinHoldTime). */
 	double OffensiveTaskSince = 0.0;
 
@@ -132,6 +143,18 @@ public:
 	/** The kickoff taker ended its Dash (done or no opening in time): its KickoffChoice becomes Sprint, it now goes for the ball. */
 	void NotifyKickoffDashDone(APawn* Taker);
 
+	/** Sentinel (lot 8): starts or ends the transport of a shield object. While carrying, HeldObject stays empty (the object is not thrown by BT_Lancer). */
+	void SetCarryingShield(APawn* Member, bool bCarrying);
+
+	/** Sentinel (lot 8): its shield search found nothing, it becomes a Blocker (SentinelWillBuild false until it is Sentinel again). */
+	void NotifySentinelSearchFailed(APawn* Member);
+
+	/** An object search of Member found nothing: no new search before SearchRetryDelay. */
+	void NotifySearchFailed(APawn* Member);
+
+	/** True while Member may not start a new object search (SearchRetryDelay after a search with no result). */
+	bool IsSearchBlocked(const APawn* Member) const;
+
 	/** A bot started BT_FieldPlayer: the coordinator now decides for it and writes its Blackboard keys. */
 	void RegisterFieldBot(AWB_SoccerAIController_Base* Bot);
 
@@ -169,6 +192,9 @@ public:
 	/** A member Dashed into Wall without breaking it: past WallMaxDashesBeforeUnbreakable, the wall is remembered as unbreakable by the team. */
 	UFUNCTION(BlueprintCallable, Category = "TeamCoordinator|FieldPlayer")
 	void ReportWallDash(APawn* Member, AActor* Wall);
+
+	/** Remembers Wall as unbreakable by the team at once (debug tools, provoked situation). Member: whose log gets the Reason. */
+	void MarkWallUnbreakable(APawn* Member, AActor* Wall, const FString& Reason);
 
 	/** True when the team remembers Wall as unbreakable. */
 	UFUNCTION(BlueprintPure, Category = "TeamCoordinator|FieldPlayer")

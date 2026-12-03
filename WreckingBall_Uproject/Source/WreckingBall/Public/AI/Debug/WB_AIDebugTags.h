@@ -20,6 +20,9 @@ namespace WBAITags
 	WRECKINGBALL_API const FGameplayTag& MeasureGoalDist();
 	WRECKINGBALL_API const FGameplayTag& MeasureCarrierToOwnGoalDist();
 	WRECKINGBALL_API const FGameplayTag& MeasurePathVsWall();
+	WRECKINGBALL_API const FGameplayTag& MeasureEnemyGoalSeen();
+	WRECKINGBALL_API const FGameplayTag& MeasurePassLineObject();
+	WRECKINGBALL_API const FGameplayTag& MeasureShieldThief();
 
 	WRECKINGBALL_API const FGameplayTag& DrawDashCharge();
 	WRECKINGBALL_API const FGameplayTag& DrawThrowCharge();
@@ -28,6 +31,7 @@ namespace WBAITags
 	WRECKINGBALL_API const FGameplayTag& DrawKickWallChoice();
 	WRECKINGBALL_API const FGameplayTag& DrawShotChoice();
 	WRECKINGBALL_API const FGameplayTag& DrawKickoffChoice();
+	WRECKINGBALL_API const FGameplayTag& DrawFeintRead();
 
 	WRECKINGBALL_API const FGameplayTag& CoordBand();
 	WRECKINGBALL_API const FGameplayTag& CoordTask();

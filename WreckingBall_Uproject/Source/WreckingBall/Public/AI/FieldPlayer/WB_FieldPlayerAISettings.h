@@ -77,6 +77,30 @@ struct WRECKINGBALL_API FWB_FieldPlayerAISettings
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FieldPlayer|Offensive", meta = (ClampMin = "0", Units = "Centimeters"))
 	float PassLineObjectPickDistance = 300.f;
 
+	/** Scout "go and look at the enemy goal": the goal counts as seen once the Scout is this close to it with a clear line of sight. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FieldPlayer|Offensive", meta = (ClampMin = "0", Units = "Centimeters"))
+	float ScoutGoalCheckDistance = 1500.f;
+
+	/** Scout clearing the enemy goal: Large / XLarge objects within this distance of the enemy goal mouth are candidates. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FieldPlayer|Offensive", meta = (ClampMin = "0", Units = "Centimeters"))
+	float GoalClearSearchRadius = 600.f;
+
+	/** Harass (Scout, exhausted chaser, Sentinel without energy): Small / Medium objects within this distance of the bot are candidates. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FieldPlayer|Offensive", meta = (ClampMin = "0", Units = "Centimeters"))
+	float HarassObjectSearchRadius = 800.f;
+
+	/** P3 + P4 pass spot: number of candidate spots tried along its band in the enemy zone (the best one: clear pass line, fewest blocked shot lines). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FieldPlayer|Offensive", meta = (ClampMin = "1"))
+	int32 PassSpotCandidateCount = 3;
+
+	/** P3 + P4 pass spot: nearest candidate, at this distance from the enemy goal. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FieldPlayer|Offensive", meta = (ClampMin = "0", Units = "Centimeters"))
+	float PassSpotGoalDistanceMin = 500.f;
+
+	/** P3 + P4 pass spot: farthest candidate, at this distance from the enemy goal. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FieldPlayer|Offensive", meta = (ClampMin = "0", Units = "Centimeters"))
+	float PassSpotGoalDistanceMax = 1100.f;
+
 	// ---- Carrier ----
 
 	/** Pressure on the carrier: an enemy in its way (between it and the enemy territory) at this distance or less. */
@@ -130,6 +154,22 @@ struct WRECKINGBALL_API FWB_FieldPlayerAISettings
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FieldPlayer|Carrier")
 	TArray<float> ShootChanceByBlockedLines = { 1.f, 0.85f, 0.65f, 0.4f, 0.15f, 0.f };
 
+	/** Carrier advancing toward the enemy territory: walks to a point of its band this far ahead of itself. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FieldPlayer|Carrier", meta = (ClampMin = "0", Units = "Centimeters"))
+	float CarrierAdvanceStep = 600.f;
+
+	/** Carrier pressed from the front: feints once the enemy in front is this close (and the feint is ready). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FieldPlayer|Carrier", meta = (ClampMin = "0", Units = "Centimeters"))
+	float FeintTriggerDistance = 300.f;
+
+	/** Carrier waiting in the enemy zone (no shot, no available ally): steps back this far from the approach distance, facing its allies. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FieldPlayer|Carrier", meta = (ClampMin = "0", Units = "Centimeters"))
+	float CarrierWaitBackDistance = 300.f;
+
+	/** Shot of the bot carrier on a free shot line: charge (0..1). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FieldPlayer|Carrier", meta = (ClampMin = "0", ClampMax = "1"))
+	float ShotCharge = 1.f;
+
 	// ---- Reception ----
 
 	/** Receiver in the enemy zone at this distance or less from the goal: turns toward the shot during the reception. */
@@ -181,6 +221,26 @@ struct WRECKINGBALL_API FWB_FieldPlayerAISettings
 	/** Blocker whose target holds the ball: gets this close, then Dashes. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FieldPlayer|Defensive", meta = (ClampMin = "0", Units = "Centimeters"))
 	float BlockerPressDistance = 300.f;
+
+	/** Defender without an enemy in its band: stands in its band at this share of the way from the enemy carrier to its own goal (0 = at the carrier, 1 = at the goal). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FieldPlayer|Defensive", meta = (ClampMin = "0", ClampMax = "1"))
+	float NoTargetGoalShare = 0.5f;
+
+	/** Cutting the pass line enemy carrier - its target: stands at this share of the way from the carrier to the target (0 = at the carrier, 1 = at the target). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FieldPlayer|Defensive", meta = (ClampMin = "0", ClampMax = "1"))
+	float CutPassTargetShare = 0.7f;
+
+	/** Sentinel watching a covered goal: stands this far from its goal, toward the ball. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FieldPlayer|Defensive", meta = (ClampMin = "0", Units = "Centimeters"))
+	float SentinelWatchDistance = 400.f;
+
+	/** Shield thief: an enemy that holds a Large / XLarge object within this distance of the own goal. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FieldPlayer|Defensive", meta = (ClampMin = "0", Units = "Centimeters"))
+	float ShieldThiefGoalDistance = 1000.f;
+
+	/** Dash into a wall (path or wall): the bot Dashes once this close to the wall. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FieldPlayer|Defensive", meta = (ClampMin = "0", Units = "Centimeters"))
+	float WallDashRange = 300.f;
 
 	// ---- Energy and Dash ----
 
@@ -255,6 +315,22 @@ struct WRECKINGBALL_API FWB_FieldPlayerAISettings
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FieldPlayer|Movement", meta = (ClampMin = "0", ClampMax = "180", Units = "Degrees"))
 	float ClearPathThrowTolerance = 45.f;
 
+	/** Blocked path: a moving bot that gains less than PathBlockedMinProgress in this time looks for a physics object in its way. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FieldPlayer|Movement", meta = (ClampMin = "0.1", Units = "Seconds"))
+	float PathBlockedTime = 1.f;
+
+	/** Blocked path: least distance gained during PathBlockedTime by a bot that moves freely. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FieldPlayer|Movement", meta = (ClampMin = "0", Units = "Centimeters"))
+	float PathBlockedMinProgress = 50.f;
+
+	/** Blocked path: physics objects (Medium or bigger) this far in front of the bot are candidates to clear (Large, XLarge, then Medium). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FieldPlayer|Movement", meta = (ClampMin = "0", Units = "Centimeters"))
+	float PathBlockProbeDistance = 200.f;
+
+	/** An object search with no result (harass, shield) is not tried again before this time. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FieldPlayer|Movement", meta = (ClampMin = "0", Units = "Seconds"))
+	float SearchRetryDelay = 3.f;
+
 	// ---- Weighted draws (weights, any scale) ----
 
 	/** Dash on a player or a wall: weight of the charged Dash (65 at start). */
@@ -305,6 +381,14 @@ struct WRECKINGBALL_API FWB_FieldPlayerAISettings
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FieldPlayer|Draws", meta = (ClampMin = "0"))
 	float CarrierKickWallWeight = 40.f;
 
+	/** FeintRead (defender facing a carrier that feints): weight of Dashing into the feint anyway (fooled, the Dash misses). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FieldPlayer|Draws", meta = (ClampMin = "0"))
+	float FeintFooledWeight = 50.f;
+
+	/** FeintRead: weight of reading the feint (the defender waits for its end, then reacts after FeintReactionDelay). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FieldPlayer|Draws", meta = (ClampMin = "0"))
+	float FeintReadWeight = 50.f;
+
 	/** KickoffChoice: weight of walking to the ball (50 at start). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FieldPlayer|Draws", meta = (ClampMin = "0"))
 	float KickoffWalkWeight = 50.f;
@@ -338,6 +422,10 @@ struct WRECKINGBALL_API FWB_FieldPlayerAISettings
 	/** Missed Dash: delay before the bot evaluates its situation again. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FieldPlayer|Imperfection", meta = (ClampMin = "0", Units = "Seconds"))
 	float MissedDashReactionDelay = 0.5f;
+
+	/** Defender that read a feint: delay between the end of the feint and its Dash. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FieldPlayer|Imperfection", meta = (ClampMin = "0", Units = "Seconds"))
+	float FeintReactionDelay = 0.3f;
 
 	// ---- Debug ----
 

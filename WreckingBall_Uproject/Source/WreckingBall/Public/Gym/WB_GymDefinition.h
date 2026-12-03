@@ -7,6 +7,7 @@
 #include "WB_GymDefinition.generated.h"
 
 class UWB_MatchFormatData;
+class UWB_AIDebugPreset;
 
 /**
  * One prototyping gym (devis gym-camera-p1, lot 2): the roster composition, the controls, the forced roles, and the match systems kept on or off.
@@ -49,4 +50,12 @@ public:
 	/** Camera mode when the gym starts: Camera.Mode.Ball or Camera.Mode.Player1. Empty: the DefaultCameraMode of the GameMode. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Gym|Camera", meta = (Categories = "Camera.Mode"))
 	FGameplayTag DefaultCameraMode;
+
+	/** True: AIDebugPreset is applied when the gym starts (switches, Solo / Mute, seed, layers of the field AI). Off by default. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Gym|Debug")
+	bool bApplyAIDebugPreset = false;
+
+	/** Debug preset of the field AI applied when the gym starts (DA_AIDebugPreset_*, saved from the AI Inspector). Required when bApplyAIDebugPreset is on. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Gym|Debug", meta = (EditCondition = "bApplyAIDebugPreset"))
+	TObjectPtr<UWB_AIDebugPreset> AIDebugPreset;
 };

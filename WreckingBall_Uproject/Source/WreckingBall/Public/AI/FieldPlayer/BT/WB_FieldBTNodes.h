@@ -25,13 +25,21 @@ protected:
 	virtual FString GetStaticDescription() const override;
 };
 
-/** Memory of the field tasks: time spent (pause excluded), phase, a value of the task. */
+/** Memory of the field tasks: time spent (pause excluded), phase, a value of the task, an actor of the task. */
 struct FWB_FieldTaskMemory
 {
 	float Elapsed = 0.f;
 	int32 Phase = 0;
 	float Value = 0.f;
 	bool bHasToken = false;
+	/** Path blocked (lot 9): the bot is taking the object in its way (no other move meanwhile). */
+	bool bClearingPath = false;
+	/** Second value of the task (a next time, a draw result). */
+	float Value2 = 0.f;
+	/** Actor of the task (object to fetch...). */
+	TWeakObjectPtr<AActor> Actor;
+	/** Point of the task (cached spot). */
+	FVector Point = FVector::ZeroVector;
 };
 
 /**
@@ -159,7 +167,23 @@ protected:
 	virtual FString GetStaticDescription() const override;
 };
 
-/** Dash on an actor (player or wall): draw charged / tap (AI.Draw.DashCharge), aim error, destruction token for a wall. Succeeds when the Dash ends. */
+/** Who WB Dash At Dashes on. */
+UENUM()
+enum class EWB_AIDashPick : uint8
+{
+	/** The actor of TargetKey. */
+	Key UMETA(DisplayName = "Target key"),
+	/** Scout harass: the nearest enemy within ScoutHarassRange, else the enemy goalkeeper. Written to TargetKey. */
+	ScoutHarass UMETA(DisplayName = "Scout harass"),
+	/** Support helping the carrier: the enemy nearest to the ally carrier (within SupportHelpEnemyDistance of it). Written to TargetKey. */
+	CarrierHelp UMETA(DisplayName = "Help the carrier")
+};
+
+/**
+ * Dash on an actor (player or wall): approaches within Dash reach (EvaluateDash for a player, WallDashRange for a wall), then draws charged / tap
+ * (AI.Draw.DashCharge) with the aim error, destruction token for a wall. A target that feints: draw AI.Draw.FeintRead (fooled: Dashes anyway; read: waits for
+ * the end of the feint plus FeintReactionDelay). Succeeds once the Dash runs (the Committed action branch waits for its end).
+ */
 UCLASS(meta = (DisplayName = "WB Dash At"))
 class WRECKINGBALL_API UBTTask_WBDashAt : public UBTTask_WBBase
 {
@@ -176,12 +200,36 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Dash")
 	bool bWallDash = false;
 
+	/** Who to Dash on: the key, or a pick of the task (written to TargetKey). */
+	UPROPERTY(EditAnywhere, Category = "Dash")
+	EWB_AIDashPick Pick = EWB_AIDashPick::Key;
+
+	/** True: walks (sprints when allowed) into Dash reach first. False: Dashes at once. */
+	UPROPERTY(EditAnywhere, Category = "Dash")
+	bool bApproach = true;
+
+	/** Name of the minimum energy setting (0..1) of the FieldPlayer profile (AttackDashMinEnergy). Empty: any energy left (defense rule). */
+	UPROPERTY(EditAnywhere, Category = "Dash")
+	FName MinEnergySetting;
+
+	/** True: an empty TargetKey is not a failure, the task succeeds at once (optional step of a Sequence, e.g. the wall of the path or wall choice). */
+	UPROPERTY(EditAnywhere, Category = "Dash")
+	bool bSucceedWhenNoTarget = false;
+
 	virtual void InitializeFromAsset(UBehaviorTree& Asset) override;
+	virtual FString GetStaticDescription() const override;
 
 protected:
 	virtual EBTNodeResult::Type StartFieldTask(UBehaviorTreeComponent& OwnerComp, AWB_SoccerAIController_Base& Bot, FWB_FieldTaskMemory& Memory) override;
 	virtual EBTNodeResult::Type TickFieldTask(UBehaviorTreeComponent& OwnerComp, AWB_SoccerAIController_Base& Bot, FWB_FieldTaskMemory& Memory, float DeltaSeconds) override;
 	virtual void EndFieldTask(UBehaviorTreeComponent& OwnerComp, AWB_SoccerAIController_Base* Bot, FWB_FieldTaskMemory& Memory) override;
+
+private:
+	/** Target actor of the task now (TargetKey). */
+	AActor* GetTarget(const UBehaviorTreeComponent& OwnerComp) const;
+
+	/** Fires the Dash on Target (token for a wall, draw, Committed). False when it cannot start. */
+	bool Fire(UBehaviorTreeComponent& OwnerComp, AWB_SoccerAIController_Base& Bot, FWB_FieldTaskMemory& Memory, const FVector& AimPoint);
 };
 
 /** Goes to an object and grabs it; writes HeldObject and ThrowContext (why it holds it, read by BT_Lancer). */
@@ -206,6 +254,94 @@ public:
 protected:
 	virtual EBTNodeResult::Type StartFieldTask(UBehaviorTreeComponent& OwnerComp, AWB_SoccerAIController_Base& Bot, FWB_FieldTaskMemory& Memory) override;
 	virtual EBTNodeResult::Type TickFieldTask(UBehaviorTreeComponent& OwnerComp, AWB_SoccerAIController_Base& Bot, FWB_FieldTaskMemory& Memory, float DeltaSeconds) override;
+};
+
+/** Where WB Fetch Object looks for an object. */
+UENUM()
+enum class EWB_AIFetchSource : uint8
+{
+	/** The bot's memory of seen objects, within RadiusSetting of the bot. */
+	NearBot UMETA(DisplayName = "Seen, near the bot"),
+	/** The bot's memory of seen objects, within RadiusSetting of the enemy goal mouth (Scout clearing the goal). Once held, TargetLocation = the enemy goal (the clear path throw goes away from it). */
+	NearEnemyGoal UMETA(DisplayName = "Seen, near the enemy goal"),
+	/** The actor of ObjectKey (PassLineObject). */
+	Key UMETA(DisplayName = "Object key")
+};
+
+/**
+ * Finds an object (size rank MinRank to MaxRank), goes to it and grabs it, then writes ThrowContext: the root branch "Object in hands" (BT_Lancer) throws it.
+ * Nothing found: looks around until SearchDurationSetting (no search: fails at once), then fails and blocks new searches for SearchRetryDelay.
+ * bShieldCarry (Sentinel): the object is carried to the goal by WB Place Shield, it does not count as "in hands" (HeldObject stays empty).
+ */
+UCLASS(meta = (DisplayName = "WB Fetch Object"))
+class WRECKINGBALL_API UBTTask_WBFetchObject : public UBTTask_WBBase
+{
+	GENERATED_BODY()
+
+public:
+	UBTTask_WBFetchObject();
+
+	/** Where to look. */
+	UPROPERTY(EditAnywhere, Category = "Fetch")
+	EWB_AIFetchSource Source = EWB_AIFetchSource::NearBot;
+
+	/** Source Key: an Actor key (PassLineObject). */
+	UPROPERTY(EditAnywhere, Category = "Fetch")
+	FBlackboardKeySelector ObjectKey;
+
+	/** Smallest size rank (Tiny 0, Small 1, Medium 2, Large 3, XLarge 4). */
+	UPROPERTY(EditAnywhere, Category = "Fetch")
+	int32 MinRank = 1;
+
+	/** Biggest size rank. */
+	UPROPERTY(EditAnywhere, Category = "Fetch")
+	int32 MaxRank = 2;
+
+	/** Name of the search radius setting of the FieldPlayer profile (HarassObjectSearchRadius, GoalClearSearchRadius). Empty: anywhere. */
+	UPROPERTY(EditAnywhere, Category = "Fetch")
+	FName RadiusSetting;
+
+	/** Name of the search duration setting of the FieldPlayer profile (HarassSearchDuration, SentinelSearchDuration). Empty: no search, fails at once when nothing is known. */
+	UPROPERTY(EditAnywhere, Category = "Fetch")
+	FName SearchDurationSetting;
+
+	/** Why the bot takes it: written to ThrowContext once held (read by BT_Lancer). */
+	UPROPERTY(EditAnywhere, Category = "Fetch")
+	EWB_ThrowContext ThrowContext = EWB_ThrowContext::None;
+
+	/** True (Sentinel shield): the held object is carried by the next task (WB Place Shield) instead of being thrown. A failed search makes the Sentinel a Blocker. */
+	UPROPERTY(EditAnywhere, Category = "Fetch")
+	bool bShieldCarry = false;
+
+	virtual void InitializeFromAsset(UBehaviorTree& Asset) override;
+	virtual FString GetStaticDescription() const override;
+
+protected:
+	virtual EBTNodeResult::Type StartFieldTask(UBehaviorTreeComponent& OwnerComp, AWB_SoccerAIController_Base& Bot, FWB_FieldTaskMemory& Memory) override;
+	virtual EBTNodeResult::Type TickFieldTask(UBehaviorTreeComponent& OwnerComp, AWB_SoccerAIController_Base& Bot, FWB_FieldTaskMemory& Memory, float DeltaSeconds) override;
+	virtual void EndFieldTask(UBehaviorTreeComponent& OwnerComp, AWB_SoccerAIController_Base* Bot, FWB_FieldTaskMemory& Memory) override;
+
+private:
+	/** The object to fetch now. None when nothing fits. */
+	AActor* FindObject(const UBehaviorTreeComponent& OwnerComp, const AWB_SoccerAIController_Base& Bot) const;
+};
+
+/**
+ * Sentinel (lot 8): carries the shield object it holds in front of its goal (same drop point and landing check as the goalkeeper), drops it there and waits
+ * for it to settle. An enemy carrier within SentinelInterruptDistance of the goal: it stops, the object becomes "in hands" with ThrowContext Sentinel (BT_Lancer throws or drops it).
+ */
+UCLASS(meta = (DisplayName = "WB Place Shield"))
+class WRECKINGBALL_API UBTTask_WBPlaceShield : public UBTTask_WBBase
+{
+	GENERATED_BODY()
+
+public:
+	UBTTask_WBPlaceShield();
+
+protected:
+	virtual EBTNodeResult::Type StartFieldTask(UBehaviorTreeComponent& OwnerComp, AWB_SoccerAIController_Base& Bot, FWB_FieldTaskMemory& Memory) override;
+	virtual EBTNodeResult::Type TickFieldTask(UBehaviorTreeComponent& OwnerComp, AWB_SoccerAIController_Base& Bot, FWB_FieldTaskMemory& Memory, float DeltaSeconds) override;
+	virtual void EndFieldTask(UBehaviorTreeComponent& OwnerComp, AWB_SoccerAIController_Base* Bot, FWB_FieldTaskMemory& Memory) override;
 };
 
 /** Charge of a kick or a throw. */
@@ -302,6 +438,22 @@ protected:
 private:
 	/** Aim point of the rule. False: drop (no valid target). OutActor: the target actor (None for a point). OutLabel: which item of the rule, for the log. */
 	bool PickTarget(const UBehaviorTreeComponent& OwnerComp, AWB_SoccerAIController_Base& Bot, FVector& OutPoint, AActor*& OutActor, FString& OutLabel) const;
+};
+
+/**
+ * Shot of the bot carrier (lot 6): aims at a free shot line (CountBlockedShotLines, one drawn from the free ones with the stream of the bot; all blocked: the middle one),
+ * writes the aim point to TargetKey (ThrowPoint), then kicks like WB Charged Kick (ShotCharge, ShotAimError).
+ */
+UCLASS(meta = (DisplayName = "WB Shoot"))
+class WRECKINGBALL_API UBTTask_WBShoot : public UBTTask_WBChargedKick
+{
+	GENERATED_BODY()
+
+public:
+	UBTTask_WBShoot();
+
+protected:
+	virtual EBTNodeResult::Type StartFieldTask(UBehaviorTreeComponent& OwnerComp, AWB_SoccerAIController_Base& Bot, FWB_FieldTaskMemory& Memory) override;
 };
 
 /** Passes the ball to an ally (Actor key, PassTarget). */
@@ -454,7 +606,27 @@ enum class EWB_AIFieldSpot : uint8
 	/** Enemy goalkeeper with the ball: center of the triangle of the enemy field players (the presser). */
 	TriangleCenter UMETA(DisplayName = "Triangle center"),
 	/** Border between the allied zone and the rest of the field, in its band. */
-	ZoneBorder UMETA(DisplayName = "Zone border")
+	ZoneBorder UMETA(DisplayName = "Zone border"),
+	/** Carrier (lot 6): CarrierAdvanceStep ahead in its band, toward the enemy goal. */
+	Advance UMETA(DisplayName = "Advance in its band"),
+	/** Carrier (lot 6): on the way to the enemy goal, FinishApproachDistance from it. */
+	GoalApproach UMETA(DisplayName = "Enemy goal approach"),
+	/** Carrier waiting (lot 6): CarrierWaitBackDistance behind the approach distance, in its band; faces its allies. */
+	CarrierWait UMETA(DisplayName = "Carrier wait"),
+	/** Scout (lot 7): in sight of the enemy goal, ScoutGoalCheckDistance from it. */
+	GoalLook UMETA(DisplayName = "Look at the enemy goal"),
+	/** Support (lot 7): forward pass spot, 5 to 10 m ahead of the carrier in the next band; from the opposite band, the Center band when it is free and its own band is threatened. */
+	SupportForward UMETA(DisplayName = "Support forward pass"),
+	/** P2 (lot 7): KeepDistanceFromEnemy away from the nearest enemy, in its band when possible. */
+	AwayFromEnemy UMETA(DisplayName = "Away from the enemy"),
+	/** P3 + P4 (lot 7): pass spot of its band in the enemy zone: clear pass line from the carrier, fewest blocked shot lines (blind spot of the goalkeeper). */
+	PassSpot UMETA(DisplayName = "Pass spot"),
+	/** Defense without target (lot 8): in its band, NoTargetGoalShare of the way from the enemy carrier to its goal. */
+	BetweenCarrierAndGoal UMETA(DisplayName = "Between carrier and goal"),
+	/** Cut the pass (lot 8): CutPassTargetShare of the way from the enemy carrier to its target (ChaseTarget). */
+	CutPass UMETA(DisplayName = "Cut the pass"),
+	/** Sentinel watching the shield (lot 8): SentinelWatchDistance from its goal, toward the ball. */
+	ShieldWatch UMETA(DisplayName = "Watch the shield")
 };
 
 /** Goes to a spot of the field (bands and zones of AWB_FieldLayout), writes it to TargetLocation, and holds it facing the ball (or succeeds on arrival). */
@@ -482,10 +654,15 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Move")
 	bool bHold = true;
 
-	virtual void InitializeFromAsset(UBehaviorTree& Asset) override;
+	/** Carrier (lot 6): feints sideways when the nearest enemy in front is within FeintTriggerDistance (same command as the humans). */
+	UPROPERTY(EditAnywhere, Category = "Move")
+	bool bFeintWhenPressed = false;
 
-	/** The spot for the bot of OwnerComp now. False when it cannot be computed (no field layout, no band). */
-	bool ComputeSpot(const UBehaviorTreeComponent& OwnerComp, const AWB_SoccerAIController_Base& Bot, FVector& OutSpot) const;
+	virtual void InitializeFromAsset(UBehaviorTree& Asset) override;
+	virtual FString GetStaticDescription() const override;
+
+	/** The spot for the bot of OwnerComp now. False when it cannot be computed (no field layout, no band). Memory: cache of the slow spots (PassSpot). */
+	bool ComputeSpot(const UBehaviorTreeComponent& OwnerComp, const AWB_SoccerAIController_Base& Bot, FVector& OutSpot, FWB_FieldTaskMemory* Memory = nullptr) const;
 
 protected:
 	virtual EBTNodeResult::Type StartFieldTask(UBehaviorTreeComponent& OwnerComp, AWB_SoccerAIController_Base& Bot, FWB_FieldTaskMemory& Memory) override;

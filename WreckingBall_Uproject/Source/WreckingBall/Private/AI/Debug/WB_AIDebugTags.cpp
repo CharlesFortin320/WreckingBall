@@ -21,6 +21,9 @@ namespace WBAITags
 	WB_AI_TAG(MeasureGoalDist, "AI.Measure.GoalDist")
 	WB_AI_TAG(MeasureCarrierToOwnGoalDist, "AI.Measure.CarrierToOwnGoalDist")
 	WB_AI_TAG(MeasurePathVsWall, "AI.Measure.PathVsWall")
+	WB_AI_TAG(MeasureEnemyGoalSeen, "AI.Measure.EnemyGoalSeen")
+	WB_AI_TAG(MeasurePassLineObject, "AI.Measure.PassLineObject")
+	WB_AI_TAG(MeasureShieldThief, "AI.Measure.ShieldThief")
 
 	WB_AI_TAG(DrawDashCharge, "AI.Draw.DashCharge")
 	WB_AI_TAG(DrawThrowCharge, "AI.Draw.ThrowCharge")
@@ -29,6 +32,7 @@ namespace WBAITags
 	WB_AI_TAG(DrawKickWallChoice, "AI.Draw.KickWallChoice")
 	WB_AI_TAG(DrawShotChoice, "AI.Draw.ShotChoice")
 	WB_AI_TAG(DrawKickoffChoice, "AI.Draw.KickoffChoice")
+	WB_AI_TAG(DrawFeintRead, "AI.Draw.FeintRead")
 
 	WB_AI_TAG(CoordBand, "AI.Coord.Band")
 	WB_AI_TAG(CoordTask, "AI.Coord.Task")

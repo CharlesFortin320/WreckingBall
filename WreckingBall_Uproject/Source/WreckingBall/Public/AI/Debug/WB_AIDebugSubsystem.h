@@ -2,33 +2,51 @@
 
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
+#include "Tickable.h"
 #include "AI/Debug/WB_AIDebugTypes.h"
 #include "AI/FieldPlayer/WB_FieldPlayerTypes.h"
+#include "AI/FieldPlayer/WB_FieldAIMeasureLibrary.h"
 #include "WB_AIDebugSubsystem.generated.h"
 
 class AController;
+class AActor;
+class APlayerController;
+class AWB_AIGodViewCamera;
 class AWB_SoccerAIController_Base;
 class UBehaviorTree;
 class UBTNode;
+class UWB_AIDebugPreset;
+class UWB_AIDebugStyleProfile;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FWB_OnAIDecisionChanged, AController*, Bot);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FWB_OnAIGateChanged, FGameplayTag, Tag);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FWB_OnAIBotPauseChanged, AController*, Bot, bool, bPaused);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FWB_OnAILogEntryAdded, AController*, Bot, const FWB_AILogEntry&, Entry);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FWB_OnAIBotsChanged);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FWB_OnAISelectionChanged, AController*, Bot);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FWB_OnAIDisplayChanged);
 
 /**
  * Debug anchor points of the field player AI (devis IA champ, rule 8 and lots 1, 3, 10): the switches Auto / Off / Forced and their scope,
  * the seed of the draws, the pause and step of a bot, the decision snapshot, the last measures and draws, and the decision log.
+ * Debug-tools devis, lots 3 to 6: the selected bot, the cameras (Selected bot, God View), the world labels, Solo / Mute, the count of active
+ * debug settings, the 3D layers, the provoked situations and the presets.
  * Read and drive it from Blueprint, the WB Tools AI Inspector, the MCP tools or the console commands WB.AI.*.
- * Cost: nothing is computed when no tool reads it; with every switch on Auto, a gate check is one test on an empty list. In Shipping every switch is Auto.
+ * Cost: nothing is computed when no tool reads it; with every switch on Auto, a gate check is one test on an empty list. It ticks only while labels,
+ * a 3D layer or the God View are on. In Shipping every switch is Auto.
  */
 UCLASS()
-class WRECKINGBALL_API UWB_AIDebugSubsystem : public UWorldSubsystem
+class WRECKINGBALL_API UWB_AIDebugSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 
 public:
+	virtual void Tick(float DeltaTime) override;
+	virtual TStatId GetStatId() const override;
+	virtual ETickableTickType GetTickableTickType() const override;
+	virtual bool IsTickable() const override;
+	virtual void Deinitialize() override;
+
 	/** The subsystem of the world of WorldContextObject. None outside a game world. */
 	UFUNCTION(BlueprintPure, Category = "AIDebug", meta = (WorldContext = "WorldContextObject"))
 	static UWB_AIDebugSubsystem* GetAIDebug(const UObject* WorldContextObject);
@@ -182,6 +200,149 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "AIDebug|Provoke")
 	AActor* GiveObjectToBot(AController* Bot, EWB_ThrowContext Context, int32 SizeRank = -1);
 
+	// ---- Style (colors and sizes of the God View, labels and layers) ----
+
+	/** Visual charter of the debug tools (DA_AIDebugStyle_Default), given by the WB Tools at each PIE. The God View, labels and layers need it. */
+	void SetStyle(const UWB_AIDebugStyleProfile* InStyle);
+
+	/** Visual charter given by SetStyle. None until the editor tools give it. */
+	const UWB_AIDebugStyleProfile* GetStyle() const { return Style.Get(); }
+
+	// ---- Selection (debug-tools devis, lot 3) ----
+
+	/** Selects a bot for the tools: camera Selected bot, labels in focus, layers of the selected bot, Bot scope of the panel. */
+	UFUNCTION(BlueprintCallable, Category = "AIDebug|Selection")
+	void SetSelectedBot(AController* Bot);
+
+	/** Selected bot. None when none is selected or it left. */
+	UFUNCTION(BlueprintPure, Category = "AIDebug|Selection")
+	AController* GetSelectedBot() const { return SelectedBot.Get(); }
+
+	// ---- Cameras (lot 3) ----
+
+	/**
+	 * Camera of the tools. Ball / Player1 / SelectedBot: the shared match camera (UWB_CameraModeComponent). GodView: a top view framed on the Field Layout,
+	 * mouse freed (wheel: zoom, right drag: pan, left click: select a bot). Returns false when it cannot (no camera mode component, no style, no Field Layout).
+	 */
+	UFUNCTION(BlueprintCallable, Category = "AIDebug|Camera")
+	bool SetDebugCamera(EWB_AIDebugCamera Camera);
+
+	/** Current camera of the tools. */
+	UFUNCTION(BlueprintPure, Category = "AIDebug|Camera")
+	EWB_AIDebugCamera GetDebugCamera() const { return DebugCamera; }
+
+	/** God View: orthographic (true) or perspective. */
+	UFUNCTION(BlueprintCallable, Category = "AIDebug|Camera")
+	void SetGodViewOrthographic(bool bOrthographic);
+
+	/** True when the God View is orthographic. */
+	UFUNCTION(BlueprintPure, Category = "AIDebug|Camera")
+	bool IsGodViewOrthographic() const;
+
+	/** God View: back to the automatic framing on the Field Layout. */
+	UFUNCTION(BlueprintCallable, Category = "AIDebug|Camera")
+	void ResetGodViewFraming();
+
+	// ---- World labels (lot 3) ----
+
+	/** Labels above the bots: name and active branch, for the selected bot or every field bot. */
+	UFUNCTION(BlueprintCallable, Category = "AIDebug|Labels")
+	void SetLabelMode(EWB_AILabelMode Mode);
+
+	/** Current labels. */
+	UFUNCTION(BlueprintPure, Category = "AIDebug|Labels")
+	EWB_AILabelMode GetLabelMode() const { return LabelMode; }
+
+	// ---- Solo / Mute (lot 4) ----
+
+	/** Mutes or unmutes Bot: muted, it is paused (it stays, takes no decision). */
+	UFUNCTION(BlueprintCallable, Category = "AIDebug|Mixing")
+	void SetBotMuted(AController* Bot, bool bMuted);
+
+	/** True while Bot is muted. */
+	UFUNCTION(BlueprintPure, Category = "AIDebug|Mixing")
+	bool IsBotMuted(const AController* Bot) const;
+
+	/** Solo on Bot: every other field bot is muted. None: Solo off, every muted bot plays again. */
+	UFUNCTION(BlueprintCallable, Category = "AIDebug|Mixing")
+	void SetSolo(AController* Bot);
+
+	/** Solo bot. None when Solo is off. */
+	UFUNCTION(BlueprintPure, Category = "AIDebug|Mixing")
+	AController* GetSoloBot() const { return SoloBot.Get(); }
+
+	// ---- Active debug settings (lot 4) ----
+
+	/** Every debug setting that changes the behavior of the bots (switches, locks, Solo, Mute, pauses), one line each, for the toolbar counter. */
+	UFUNCTION(BlueprintPure, Category = "AIDebug|Switches")
+	TArray<FString> GetActiveDebugSettings() const;
+
+	/** Reset all to Auto: every switch and lock on Auto, Solo and Mute off, every bot resumed. */
+	UFUNCTION(BlueprintCallable, Category = "AIDebug|Switches")
+	void ResetAllDebugSettings();
+
+	/** Enemies a Forced AI.Coord.Target of Bot can choose: ForcedResult N is the Nth of this list (1 first). */
+	UFUNCTION(BlueprintPure, Category = "AIDebug|Switches")
+	TArray<APawn*> GetTargetOptions(AController* Bot) const;
+
+	/** Last draw of Tag for Bot (its options and result). False when Bot never drew it. */
+	UFUNCTION(BlueprintPure, Category = "AIDebug|Read")
+	bool GetBotDraw(const AController* Bot, FGameplayTag Tag, FWB_AIDrawRecord& OutDraw) const;
+
+	// ---- 3D layers (lot 5) ----
+
+	/** Turns a 3D layer on or off. Nothing is kept nor drawn while it is off. */
+	UFUNCTION(BlueprintCallable, Category = "AIDebug|Layers")
+	void SetLayer(EWB_AIDebugLayer Layer, bool bOn);
+
+	/** True when Layer is on. */
+	UFUNCTION(BlueprintPure, Category = "AIDebug|Layers")
+	bool IsLayerOn(EWB_AIDebugLayer Layer) const;
+
+	/** The layers show every field bot (true) or only the selected bot. */
+	UFUNCTION(BlueprintCallable, Category = "AIDebug|Layers")
+	void SetLayersForAllBots(bool bAllBots);
+
+	/** True when the layers show every field bot. */
+	UFUNCTION(BlueprintPure, Category = "AIDebug|Layers")
+	bool AreLayersForAllBots() const { return bLayersForAllBots; }
+
+	/** True when the measures of Bot should hand their geometry for Layer (the layer is on and Bot is shown). One test: free when the layers are off. */
+	bool WantsGeometry(EWB_AIDebugLayer Layer, const AController* Bot) const;
+
+	/** Geometry of a measure of Bot for Layer (the rays of the measure, as measured). Replaces the previous one, or adds to it when bAppend. */
+	void RecordGeometry(const AController* Bot, EWB_AIDebugLayer Layer, const TArray<FWB_AIRay>& Rays, bool bAppend = false);
+
+	// ---- Provoked situations (lot 6) ----
+
+	/**
+	 * Provokes a situation through the same path as the real event (see EWB_AIDebugEvent). Bot: the bot concerned (the selected one from the tools).
+	 * Point: FreeBallAt only. Returns false when it could not (OutMessage says why, also written in the log of the bot).
+	 */
+	UFUNCTION(BlueprintCallable, Category = "AIDebug|Provoke")
+	bool TriggerEvent(EWB_AIDebugEvent Event, AController* Bot, FVector Point, FString& OutMessage);
+
+	/** Free ball at a point: the next left click in the God View drops the ball there. */
+	UFUNCTION(BlueprintCallable, Category = "AIDebug|Provoke")
+	void ArmFreeBallClick();
+
+	/** True while the God View waits for the click of Free ball at a point. */
+	UFUNCTION(BlueprintPure, Category = "AIDebug|Provoke")
+	bool IsFreeBallClickArmed() const { return bFreeBallClickArmed; }
+
+	// ---- Presets (lot 6) ----
+
+	/** Writes the current configuration (switches, locks, Solo / Mute, seed, layers, labels) into Preset. The caller saves the asset. */
+	UFUNCTION(BlueprintCallable, Category = "AIDebug|Presets")
+	void CaptureToPreset(UWB_AIDebugPreset* Preset) const;
+
+	/**
+	 * Applies Preset: every current debug setting back to Auto first, then its switches, locks, Solo / Mute, seed, layers and labels.
+	 * A bot named by the preset and not started yet gets its entries when it starts.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "AIDebug|Presets")
+	void ApplyPreset(const UWB_AIDebugPreset* Preset);
+
 	// ---- Events for the tools ----
 
 	/** The active chain of a bot changed. */
@@ -204,6 +365,14 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "AIDebug")
 	FWB_OnAIBotsChanged OnBotsChanged;
 
+	/** The selected bot changed. */
+	UPROPERTY(BlueprintAssignable, Category = "AIDebug")
+	FWB_OnAISelectionChanged OnSelectionChanged;
+
+	/** Camera, labels, layers, Solo / Mute or seed changed. */
+	UPROPERTY(BlueprintAssignable, Category = "AIDebug")
+	FWB_OnAIDisplayChanged OnDisplayChanged;
+
 protected:
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
 
@@ -219,7 +388,9 @@ private:
 		FGameplayTag LastDrawTag;
 		FRandomStream Stream;
 		EWB_AIEvalTrigger PendingTrigger = EWB_AIEvalTrigger::None;
+		TMap<EWB_AIDebugLayer, TArray<FWB_AIRay>> Geometry;
 		bool bPaused = false;
+		bool bMuted = false;
 		bool bStepPending = false;
 		int32 StableId = 0;
 	};
@@ -231,10 +402,46 @@ private:
 	int32 GetLogSize(const AController* Bot) const;
 	bool MatchesScope(const FWB_AIGateOverride& Override, const AController* Bot, int32 BotTeam) const;
 	void NotifyGateChanged(const FGameplayTag& Tag);
+	void UpdateTickNeeded();
+	bool CheckStyle(const TCHAR* Feature) const;
+	APlayerController* GetFirstPlayerController() const;
+	void LeaveGodView();
+	void TickGodViewInput();
+	void DrawLabels() const;
+	void DrawLayers() const;
+	void ApplyPendingPresetTo(AController* Bot);
+	AActor* GetMatchBall() const;
+	void ReleaseBall(AActor* Ball) const;
 
 	UPROPERTY(Transient)
 	TArray<FWB_AIGateOverride> Overrides;
 
+	UPROPERTY(Transient)
+	TObjectPtr<UWB_AIDebugStyleProfile> Style;
+
+	UPROPERTY(Transient)
+	TObjectPtr<AWB_AIGodViewCamera> GodView;
+
+	UPROPERTY(Transient)
+	TObjectPtr<AActor> ViewTargetBeforeGodView;
+
+	/** Entries of the applied preset for bots that were not started yet (Bot scope switches, Mute, Solo). */
+	TArray<FWB_AIDebugPresetGate> PendingBotGates;
+	TArray<FString> PendingMutedBots;
+	FString PendingSoloBot;
+
 	TMap<TWeakObjectPtr<AController>, FBotData> Bots;
+	TWeakObjectPtr<AController> SelectedBot;
+	TWeakObjectPtr<AController> SoloBot;
+	EWB_AIDebugCamera DebugCamera = EWB_AIDebugCamera::Ball;
+	EWB_AILabelMode LabelMode = EWB_AILabelMode::Off;
+	uint32 LayerMask = 0;
+	bool bLayersForAllBots = false;
+	bool bTickNeeded = false;
+	bool bFreeBallClickArmed = false;
+	bool bShowCursorBeforeGodView = false;
+	FVector2D LastMousePosition = FVector2D::ZeroVector;
+	bool bPanning = false;
+	mutable bool bWarnedNoStyle = false;
 	int32 Seed = 0;
 };

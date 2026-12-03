@@ -54,7 +54,7 @@
 			{ "name": "GKCarrierIsAlly", "type": "Bool", "description": "The goalkeeper carrier is an ally." },
 			{ "name": "IsPresser", "type": "Bool", "description": "Chosen to press the enemy goalkeeper's pass." },
 			{ "name": "ThrowContext", "type": "Enum", "enum": "/Script/WreckingBall.EWB_ThrowContext", "description": "Why the bot holds an object (read by BT_Lancer)." },
-			{ "name": "ThrowPoint", "type": "Vector", "description": "Aim point of the throw, written by WB Throw (BT_Lancer)." }
+			{ "name": "ThrowPoint", "type": "Vector", "description": "Aim point of a throw (WB Throw, BT_Lancer) or of a shot (WB Shoot)." }
 		]
 	},
 	"trees": [
@@ -116,26 +116,26 @@
 				{ "gate": ["AI.Branch.Carrier", "Carrier"], "conds": [{ "key": "IsCarrier", "op": "IsTrue", "req": true }],
 				  "type": "Selector", "name": "Carrier", "children": [
 					{ "gate": ["AI.Branch.Carrier.Pass", "Pass under pressure"], "conds": [{ "key": "CarrierUnderPressure", "op": "IsTrue" }, { "key": "PassTarget", "op": "IsSet", "req": true }],
-					  "todo": ["Pass", "Lot 6"] },
+					  "type": "Task", "class": "BTTask_WBPass", "props": { "TaskLabel": "Pass to the available ally", "ReceiverKey": "(SelectedKeyName=\"PassTarget\")" } },
 					{ "gate": ["AI.Branch.Carrier.Sprint", "Sprint (pressure from behind)"], "conds": [{ "key": "CarrierUnderPressure", "op": "IsTrue" }, { "key": "PressureFromBehind", "op": "IsTrue" }],
-					  "todo": ["Sprint toward the enemy territory", "Lot 6"] },
+					  "type": "Task", "class": "BTTask_WBFieldSpot", "props": { "TaskLabel": "Sprint toward the enemy territory in its band", "Spot": "Advance", "Speed": "Sprint", "bHold": "false", "bNoMaxDuration": "true" } },
 					{ "gate": ["AI.Branch.Carrier.Feint", "Feint (pressure in front)"], "conds": [{ "key": "CarrierUnderPressure", "op": "IsTrue" }],
-					  "todo": ["Walk on without sprint + feint", "Lot 6"] },
-					{ "gate": ["AI.Branch.Carrier.KickWall", "Kick into the wall"], "conds": [{ "key": "WallAheadRatio", "op": "GreaterOrEqual", "profile": "WallAheadThreshold" }, { "key": "KickWallChoice", "op": "IsTrue" }],
-					  "todo": ["Charged kick into the wall", "Lot 6"] },
+					  "type": "Task", "class": "BTTask_WBFieldSpot", "props": { "TaskLabel": "Walk on without sprint, feint the enemy in front", "Spot": "Advance", "Speed": "Walk", "bHold": "false", "bNoMaxDuration": "true", "bFeintWhenPressed": "true" } },
+					{ "gate": ["AI.Branch.Carrier.KickWall", "Kick into the wall"], "conds": [{ "key": "WallAheadRatio", "op": "GreaterOrEqual", "profile": "WallAheadThreshold" }, { "key": "KickWallChoice", "op": "IsTrue" }, { "key": "PassTarget", "op": "IsNotSet" }, { "key": "NearestEnemyDist", "op": "GreaterOrEqual", "profile": "FeintBeforeKickDistance" }, { "key": "WallToBreak", "op": "IsSet", "req": true }],
+					  "type": "Task", "class": "BTTask_WBChargedKick", "props": { "TaskLabel": "Charged kick into the wall", "TargetKey": "(SelectedKeyName=\"WallToBreak\")", "ChargeMode": "Charged", "AimErrorSetting": "ShotAimError", "bDestructionAction": "true" } },
 					{ "gate": ["AI.Branch.Carrier.Finish", "Finish"], "conds": [{ "key": "CarrierZone", "op": "Equal", "enum": "Enemy" }],
 					  "type": "Selector", "name": "Finish", "children": [
 						{ "gate": ["AI.Branch.Carrier.Finish.Approach", "Approach"], "conds": [{ "key": "GoalDist", "op": "Greater", "profile": "FinishApproachDistance" }],
-						  "todo": ["Get within 8 m of the goal", "Lot 6"] },
+						  "type": "Task", "class": "BTTask_WBFieldSpot", "props": { "TaskLabel": "Get within 8 m of the goal", "Spot": "GoalApproach", "Speed": "Walk", "bHold": "false" } },
 						{ "gate": ["AI.Branch.Carrier.Finish.Shoot", "Shoot"], "conds": [{ "key": "ShotChoice", "op": "Equal", "enum": "Shoot" }],
-						  "todo": ["Shoot on a free line", "Lot 6"] },
+						  "type": "Task", "class": "BTTask_WBShoot", "props": { "TaskLabel": "Shoot on a free line", "TargetKey": "(SelectedKeyName=\"ThrowPoint\")" } },
 						{ "gate": ["AI.Branch.Carrier.Finish.Pass", "Pass"], "conds": [{ "key": "PassTarget", "op": "IsSet", "req": true }],
-						  "todo": ["Pass", "Lot 6"] },
+						  "type": "Task", "class": "BTTask_WBPass", "props": { "TaskLabel": "Pass to the available ally", "ReceiverKey": "(SelectedKeyName=\"PassTarget\")" } },
 						{ "gate": ["AI.Branch.Carrier.Finish.Wait", "Wait"],
-						  "todo": ["Wait: step back facing the allies", "Lot 6"] }
+						  "type": "Task", "class": "BTTask_WBFieldSpot", "props": { "TaskLabel": "Wait: step back facing the allies", "Spot": "CarrierWait", "Speed": "Walk", "bHold": "true" } }
 					] },
 					{ "gate": ["AI.Branch.Carrier.Advance", "Advance"],
-					  "todo": ["Walk toward the enemy territory in its band", "Lot 6"] }
+					  "type": "Task", "class": "BTTask_WBFieldSpot", "props": { "TaskLabel": "Walk toward the enemy territory in its band", "Spot": "Advance", "Speed": "Walk", "bHold": "false", "bNoMaxDuration": "true" } }
 				] },
 				{ "gate": ["AI.Branch.Offensive", "Offensive"], "conds": [{ "key": "TeamHasBall", "op": "IsTrue" }],
 				  "type": "Selector", "name": "Offensive", "children": [
@@ -143,36 +143,37 @@
 					  "type": "Selector", "name": "Scout", "children": [
 						{ "gate": ["AI.Branch.Offensive.Scout.Clear", "Clear the goal"], "conds": [{ "key": "EnemyGoalCoverage", "op": "GreaterOrEqual", "profile": "GoalBlockedThreshold" }],
 						  "type": "Sequence", "name": "Clear", "children": [
-							{ "todo": ["1. Grab a Large / XLarge object", "Lot 7"] },
-							{ "todo": ["2. Take it out of the grid (cover 10 % or less)", "Lot 7"] }
+							{ "type": "Task", "class": "BTTask_WBFetchObject", "props": { "TaskLabel": "1. Grab a Large / XLarge object of the grid (2. BT_Lancer throws it out, away from the goal)", "Source": "NearEnemyGoal", "MinRank": "3", "MaxRank": "4", "RadiusSetting": "GoalClearSearchRadius", "ThrowContext": "ClearPath" } }
 						] },
 						{ "gate": ["AI.Branch.Offensive.Scout.Harass", "Harass"], "conds": [{ "key": "CarrierZone", "op": "NotEqual", "enum": "Enemy" }],
-						  "type": "Sequence", "name": "Harass", "children": [
-							{ "todo": ["1. Medium / Small object: throw", "Lot 7"] },
-							{ "todo": ["2. Else Dash", "Lot 7"] }
+						  "type": "Selector", "name": "Harass", "children": [
+							{ "type": "Task", "class": "BTTask_WBFetchObject", "props": { "TaskLabel": "1. Medium / Small object: throw (BT_Lancer)", "Source": "NearBot", "MinRank": "1", "MaxRank": "2", "RadiusSetting": "HarassObjectSearchRadius", "ThrowContext": "ScoutHarass" } },
+							{ "type": "Task", "class": "BTTask_WBDashAt", "props": { "TaskLabel": "2. Else Dash (enemy within range, else the goalkeeper)", "TargetKey": "(SelectedKeyName=\"DashTarget\")", "Pick": "ScoutHarass", "MinEnergySetting": "AttackDashMinEnergy" } }
 						] },
 						{ "gate": ["AI.Branch.Offensive.Scout.CheckGoal", "Check the goal"], "conds": [{ "key": "EnemyGoalSeen", "op": "IsFalse" }],
-						  "todo": ["Go and look at the enemy goal", "Lot 7"] }
+						  "type": "Task", "class": "BTTask_WBFieldSpot", "props": { "TaskLabel": "Go and look at the enemy goal", "Spot": "GoalLook", "Speed": "Sprint", "bHold": "false" } },
+						{ "gate": ["AI.Branch.Offensive.Scout.Advance", "Advance"],
+						  "type": "Task", "class": "BTTask_WBFieldSpot", "props": { "TaskLabel": "Advance toward the enemy territory in its band", "Spot": "Advance", "Speed": "Walk", "bHold": "false", "bNoMaxDuration": "true" } }
 					] },
 					{ "gate": ["AI.Branch.Offensive.Support", "Support"], "conds": [{ "key": "OffensiveTask", "op": "Equal", "enum": "Support" }],
 					  "type": "Selector", "name": "Support", "children": [
 						{ "gate": ["AI.Branch.Offensive.Support.Help", "Help the carrier"], "conds": [{ "key": "CarrierUnderPressure", "op": "IsTrue" }, { "key": "Energy", "op": "GreaterOrEqual", "profile": "AttackDashMinEnergy" }],
 						  "type": "Sequence", "name": "Help", "children": [
-							{ "todo": ["1. Go to the carrier", "Lot 7"] },
-							{ "todo": ["2. Dash", "Lot 7"] },
-							{ "todo": ["3. Open up", "Lot 7"] }
+							{ "type": "Task", "class": "BTTask_WBMoveTo", "props": { "TaskLabel": "1. Go to the carrier", "TargetKey": "(SelectedKeyName=\"Carrier\")", "Speed": "Sprint", "AcceptanceSetting": "SupportHelpEnemyDistance" } },
+							{ "type": "Task", "class": "BTTask_WBDashAt", "props": { "TaskLabel": "2. Dash on the enemy nearest to the carrier", "TargetKey": "(SelectedKeyName=\"DashTarget\")", "Pick": "CarrierHelp", "MinEnergySetting": "AttackDashMinEnergy" } },
+							{ "type": "Task", "class": "BTTask_WBFieldSpot", "props": { "TaskLabel": "3. Open up forward", "Spot": "SupportForward", "Speed": "Sprint", "bHold": "false" } }
 						] },
 						{ "gate": ["AI.Branch.Offensive.Support.ForwardPass", "Forward pass"], "conds": [{ "key": "CarrierZone", "op": "Equal", "enum": "Allied" }],
-						  "todo": ["Offer a forward pass (5 to 10 m in the next band)", "Lot 7"] }
+						  "type": "Task", "class": "BTTask_WBFieldSpot", "props": { "TaskLabel": "Offer a forward pass (5 to 10 m in the next band)", "Spot": "SupportForward", "Speed": "Walk", "bHold": "true" } }
 					] },
 					{ "gate": ["AI.Branch.Offensive.Positioning", "P2 to P4"], "conds": [{ "key": "CarrierZone", "op": "Equal", "enum": "Enemy" }],
 					  "type": "Selector", "name": "P2 to P4", "children": [
 						{ "gate": ["AI.Branch.Offensive.Positioning.KeepDistance", "P2 keep distance"], "conds": [{ "key": "NearestEnemyDist", "op": "Less", "profile": "KeepDistanceFromEnemy" }],
-						  "todo": ["P2: move away (sprint)", "Lot 7"] },
+						  "type": "Task", "class": "BTTask_WBFieldSpot", "props": { "TaskLabel": "P2: move away (sprint)", "Spot": "AwayFromEnemy", "Speed": "Sprint", "bHold": "false" } },
 						{ "gate": ["AI.Branch.Offensive.Positioning.TakeObject", "P3 take the object"], "conds": [{ "key": "PassLineObject", "op": "IsSet", "req": true }],
-						  "todo": ["P3: take the object", "Lot 7"] },
+						  "type": "Task", "class": "BTTask_WBFetchObject", "props": { "TaskLabel": "P3: take the object (BT_Lancer throws it)", "Source": "Key", "ObjectKey": "(SelectedKeyName=\"PassLineObject\")", "MinRank": "2", "MaxRank": "2" } },
 						{ "gate": ["AI.Branch.Offensive.Positioning.Open", "P3 + P4 open up"],
-						  "todo": ["P3 + P4: pass spot (band, free line, blind spot of the goalkeeper)", "Lot 7"] }
+						  "type": "Task", "class": "BTTask_WBFieldSpot", "props": { "TaskLabel": "P3 + P4: pass spot (band, free line, blind spot of the goalkeeper)", "Spot": "PassSpot", "Speed": "Walk", "bHold": "true" } }
 					] }
 				] },
 				{ "gate": ["AI.Branch.ReturnToBand", "Back to its band"], "conds": [{ "key": "InOwnBand", "op": "IsFalse" }],
@@ -180,39 +181,37 @@
 				{ "gate": ["AI.Branch.Defensive", "Defensive"], "conds": [{ "key": "TeamHasBall", "op": "IsFalse" }],
 				  "type": "Selector", "name": "Defensive", "children": [
 					{ "gate": ["AI.Branch.Defensive.NoTarget", "No target"], "conds": [{ "key": "ChaseTarget", "op": "IsNotSet" }],
-					  "todo": ["In its band, between the carrier and its goal", "Lot 8"] },
+					  "type": "Task", "class": "BTTask_WBFieldSpot", "props": { "TaskLabel": "In its band, between the carrier and its goal", "Spot": "BetweenCarrierAndGoal", "Speed": "SprintIfFar", "SprintDistanceSetting": "ChaseSprintDistance", "bHold": "true" } },
 					{ "gate": ["AI.Branch.Defensive.Chase", "Chase"], "conds": [{ "key": "MyZone", "op": "Equal", "enum": "Enemy" }],
 					  "type": "Selector", "name": "Chase", "children": [
 						{ "gate": ["AI.Branch.Defensive.Chase.Harass", "Harass (no energy)"], "conds": [{ "key": "Energy", "op": "LessOrEqual", "float": 0 }, { "key": "TargetDist", "op": "Greater", "profile": "ChaseSuccessDistanceExhausted" }],
 						  "type": "Sequence", "name": "Harass", "children": [
-							{ "todo": ["1. Small / Medium object (search HarassSearchDuration)", "Lot 8"] },
-							{ "todo": ["2. Throw on the target", "Lot 8"] }
+							{ "type": "Task", "class": "BTTask_WBFetchObject", "props": { "TaskLabel": "1. Small / Medium object (search HarassSearchDuration; 2. BT_Lancer throws it on the target)", "Source": "NearBot", "MinRank": "1", "MaxRank": "2", "RadiusSetting": "HarassObjectSearchRadius", "SearchDurationSetting": "HarassSearchDuration", "ThrowContext": "DefenseHarass" } }
 						] },
 						{ "gate": ["AI.Branch.Defensive.Chase.CatchUp", "Catch up"], "conds": [{ "key": "TargetDist", "op": "Greater", "profile": "ChaseSuccessDistance" }],
 						  "type": "Sequence", "name": "Catch up", "children": [
-							{ "todo": ["1. Path or wall?", "Lot 8"] },
-							{ "todo": ["2. Dash the wall if chosen (65 % charged)", "Lot 8"] },
-							{ "todo": ["3. Run (sprint when far)", "Lot 8"] }
+							{ "type": "Task", "class": "BTTask_WBDashAt", "props": { "TaskLabel": "1-2. Path or wall? Dash the wall if chosen (65 % charged)", "TargetKey": "(SelectedKeyName=\"WallToBreak\")", "bWallDash": "true", "bSucceedWhenNoTarget": "true" } },
+							{ "type": "Task", "class": "BTTask_WBMoveTo", "props": { "TaskLabel": "3. Run (sprint when far)", "TargetKey": "(SelectedKeyName=\"ChaseTarget\")", "Speed": "SprintIfFar", "SprintDistanceSetting": "ChaseSprintDistance", "AcceptanceSetting": "ChaseSuccessDistance" } }
 						] },
 						{ "gate": ["AI.Branch.Defensive.Chase.DashCarrier", "Dash on the carrier"], "conds": [{ "key": "TargetHasBall", "op": "IsTrue" }],
-						  "todo": ["Dash on the carrier (65 % charged)", "Lot 8"] },
+						  "type": "Task", "class": "BTTask_WBDashAt", "props": { "TaskLabel": "Dash on the carrier (65 % charged)", "TargetKey": "(SelectedKeyName=\"ChaseTarget\")" } },
 						{ "gate": ["AI.Branch.Defensive.Chase.CutPass", "Cut the pass"],
-						  "todo": ["Cut the pass line carrier - target", "Lot 8"] }
+						  "type": "Task", "class": "BTTask_WBFieldSpot", "props": { "TaskLabel": "Cut the pass line carrier - target", "Spot": "CutPass", "Speed": "SprintIfFar", "SprintDistanceSetting": "ChaseSprintDistance", "bHold": "true" } }
 					] },
 					{ "gate": ["AI.Branch.Defensive.Sentinel", "Sentinel"], "conds": [{ "key": "MyZone", "op": "Equal", "enum": "Allied" }, { "key": "DefensiveTask", "op": "Equal", "enum": "Sentinel" }],
 					  "type": "Selector", "name": "Sentinel", "children": [
 						{ "gate": ["AI.Branch.Defensive.Sentinel.DashThief", "Stop the thief"], "conds": [{ "key": "OwnGoalCoverage", "op": "GreaterOrEqual", "profile": "OwnGoalCoveredThreshold" }, { "key": "ShieldThief", "op": "IsSet", "req": true }],
-						  "todo": ["Dash on the thief; without energy, throw an object", "Lot 8"] },
+						  "type": "Selector", "name": "Thief", "children": [ { "type": "Task", "class": "BTTask_WBDashAt", "props": { "TaskLabel": "Dash on the thief", "TargetKey": "(SelectedKeyName=\"ShieldThief\")" } }, { "type": "Task", "class": "BTTask_WBFetchObject", "props": { "TaskLabel": "Without energy: take an object, throw it on the thief (BT_Lancer)", "Source": "NearBot", "MinRank": "1", "MaxRank": "2", "RadiusSetting": "HarassObjectSearchRadius", "ThrowContext": "DefenseHarass" } } ] },
 						{ "gate": ["AI.Branch.Defensive.Sentinel.Watch", "Watch the shield"], "conds": [{ "key": "OwnGoalCoverage", "op": "GreaterOrEqual", "profile": "OwnGoalCoveredThreshold" }],
-						  "todo": ["Watch the shield near the goal", "Lot 8"] },
+						  "type": "Task", "class": "BTTask_WBFieldSpot", "props": { "TaskLabel": "Watch the shield near the goal", "Spot": "ShieldWatch", "Speed": "Walk", "bHold": "true" } },
 						{ "gate": ["AI.Branch.Defensive.Sentinel.Build", "Build"], "conds": [{ "key": "GoalkeeperBuilding", "op": "IsFalse" }, { "key": "SentinelWillBuild", "op": "IsTrue" }],
 						  "type": "Selector", "name": "Build", "children": [
 							{ "gate": ["AI.Branch.Defensive.Sentinel.Build.GetRid", "Get rid of the object"], "conds": [{ "key": "HeldObject", "op": "IsSet", "req": true }, { "key": "CarrierToOwnGoalDist", "op": "Less", "profile": "SentinelInterruptDistance" }],
-							  "todo": ["Get rid of it: in view, charged throw (75 % path / 25 % carrier); else drop", "Lot 8"] },
+							  "type": "Task", "class": "BTTask_WBThrow", "props": { "TaskLabel": "Get rid of it: in view, charged throw (75 % path / 25 % carrier); else drop", "Target": "Sentinel", "ChargeMode": "Charged", "TargetKey": "(SelectedKeyName=\"ThrowPoint\")" } },
 							{ "gate": ["AI.Branch.Defensive.Sentinel.Build.Shield", "Shield"],
 							  "type": "Sequence", "name": "Shield", "children": [
-								{ "todo": ["1. Search a Large / XLarge object (SentinelSearchDuration)", "Lot 8"] },
-								{ "todo": ["2. Bring it in front of the goal", "Lot 8"] }
+								{ "type": "Task", "class": "BTTask_WBFetchObject", "props": { "TaskLabel": "1. Search a Large / XLarge object (SentinelSearchDuration)", "Source": "NearBot", "MinRank": "3", "MaxRank": "4", "SearchDurationSetting": "SentinelSearchDuration", "bShieldCarry": "true" } },
+								{ "type": "Task", "class": "BTTask_WBPlaceShield", "props": { "TaskLabel": "2. Bring it in front of the goal" } }
 							] }
 						] }
 					] },
@@ -220,13 +219,13 @@
 					  "type": "Selector", "name": "Blocker", "children": [
 						{ "gate": ["AI.Branch.Defensive.Blocker.Press", "Press the carrier"], "conds": [{ "key": "TargetHasBall", "op": "IsTrue" }],
 						  "type": "Sequence", "name": "Press", "children": [
-							{ "todo": ["1. Get within 3 m", "Lot 8"] },
-							{ "todo": ["2. Dash (65 % charged)", "Lot 8"] }
+							{ "type": "Task", "class": "BTTask_WBMoveTo", "props": { "TaskLabel": "1. Get within 3 m", "TargetKey": "(SelectedKeyName=\"ChaseTarget\")", "Speed": "SprintIfFar", "SprintDistanceSetting": "ChaseSprintDistance", "AcceptanceSetting": "BlockerPressDistance" } },
+							{ "type": "Task", "class": "BTTask_WBDashAt", "props": { "TaskLabel": "2. Dash (65 % charged)", "TargetKey": "(SelectedKeyName=\"ChaseTarget\")" } }
 						] },
 						{ "gate": ["AI.Branch.Defensive.Blocker.CutPass", "Cut the pass"], "conds": [{ "key": "TargetZone", "op": "Equal", "enum": "Allied" }],
-						  "todo": ["Between the target and the carrier", "Lot 8"] },
+						  "type": "Task", "class": "BTTask_WBFieldSpot", "props": { "TaskLabel": "Between the target and the carrier", "Spot": "CutPass", "Speed": "SprintIfFar", "SprintDistanceSetting": "ChaseSprintDistance", "bHold": "true" } },
 						{ "gate": ["AI.Branch.Defensive.Blocker.ZoneEntry", "Zone entry"],
-						  "todo": ["Between the target and the entry of the allied zone", "Lot 8"] }
+						  "type": "Task", "class": "BTTask_WBFieldSpot", "props": { "TaskLabel": "Between the target and the entry of the allied zone", "Spot": "ZoneBorder", "Speed": "SprintIfFar", "SprintDistanceSetting": "ChaseSprintDistance", "bHold": "true" } }
 					] }
 				] }
 			] }

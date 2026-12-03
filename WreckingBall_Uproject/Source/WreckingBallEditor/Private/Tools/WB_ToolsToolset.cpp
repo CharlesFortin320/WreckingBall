@@ -150,6 +150,83 @@ FString UWB_ToolsToolset::GiveObjectToAIBot(const FString& BotName, const FStrin
 	return Object ? Object->GetName() : FString();
 }
 
+FString UWB_ToolsToolset::SetAIInspectorCamera(const FString& Camera, int32 Orthographic, bool bResetFraming)
+{
+	return UWB_AIInspectorLibrary::SetCamera(Camera, Orthographic, bResetFraming);
+}
+
+FString UWB_ToolsToolset::SelectAIBot(const FString& BotName)
+{
+	return UWB_AIInspectorLibrary::SelectBot(BotName);
+}
+
+FString UWB_ToolsToolset::SetAIGate(const FString& Tag, const FString& Mode, const FString& Scope, const FString& BotName, int32 TeamIndex, float Value)
+{
+	return UWB_AIInspectorLibrary::SetGate(Tag, Mode, Scope, BotName, TeamIndex, Value);
+}
+
+FString UWB_ToolsToolset::ResetAIGates()
+{
+	return UWB_AIInspectorLibrary::ResetAll();
+}
+
+FString UWB_ToolsToolset::SetAIBotPaused(const FString& Bots, bool bPaused)
+{
+	return UWB_AIInspectorLibrary::SetPaused(Bots, bPaused);
+}
+
+FString UWB_ToolsToolset::StepAIBot(const FString& Bots)
+{
+	return UWB_AIInspectorLibrary::Step(Bots);
+}
+
+FString UWB_ToolsToolset::SetAISolo(const FString& BotName)
+{
+	return UWB_AIInspectorLibrary::SetSolo(BotName);
+}
+
+FString UWB_ToolsToolset::SetAIBotMuted(const FString& BotName, bool bMuted)
+{
+	return UWB_AIInspectorLibrary::SetMuted(BotName, bMuted);
+}
+
+FString UWB_ToolsToolset::SetAIDebugLayer(const FString& Layer, bool bOn, int32 ForAllBots)
+{
+	return UWB_AIInspectorLibrary::SetLayer(Layer, bOn, ForAllBots);
+}
+
+FString UWB_ToolsToolset::SetAILabels(const FString& Mode)
+{
+	return UWB_AIInspectorLibrary::SetLabels(Mode);
+}
+
+FString UWB_ToolsToolset::TriggerAIEvent(const FString& Event, const FString& BotName, FVector Point)
+{
+	return UWB_AIInspectorLibrary::TriggerEvent(Event, BotName, Point);
+}
+
+FString UWB_ToolsToolset::SetAISeed(int32 Seed)
+{
+	return UWB_AIInspectorLibrary::SetSeed(Seed);
+}
+
+FString UWB_ToolsToolset::SaveAIDebugPreset(const FString& Name)
+{
+	return UWB_AIInspectorLibrary::SavePreset(Name);
+}
+
+FString UWB_ToolsToolset::ApplyAIDebugPreset(const FString& Name)
+{
+	return UWB_AIInspectorLibrary::ApplyPreset(Name);
+}
+
+FString UWB_ToolsToolset::GetAIDebugSettings()
+{
+	const TArray<FString> Settings = UWB_AIInspectorLibrary::GetActiveDebugSettings();
+	return FString::Printf(TEXT("Active settings (%d):\n%s\nPresets: %s"), Settings.Num(), *FString::Join(Settings, TEXT("\n")),
+		*FString::Join(UWB_AIInspectorLibrary::GetPresetNames(), TEXT(", ")));
+}
+
 FWB_FieldLayoutReport UWB_ToolsToolset::SetFieldLayoutDebug(bool bEnabled)
 {
 	return UWB_FieldLayoutLibrary::SetDebugEnabled(bEnabled);

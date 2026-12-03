@@ -27,9 +27,17 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Camera|Mode")
 	FWB_OnCameraModeChanged OnCameraModeChanged;
 
-	/** Changes the camera mode (Camera.Mode.Ball or Camera.Mode.Player1). Another tag is refused (warning). The camera glides to the new target. */
+	/** Changes the camera mode (Camera.Mode.Ball, Camera.Mode.Player1 or Camera.Mode.Bot). Another tag is refused (warning). The camera glides to the new target. */
 	UFUNCTION(BlueprintCallable, Category = "Camera|Mode")
 	void SetCameraMode(FGameplayTag ModeTag);
+
+	/** Character followed by Camera.Mode.Bot (AI Inspector, camera Selected bot). None: the camera keeps its place in that mode. */
+	UFUNCTION(BlueprintCallable, Category = "Camera|Mode")
+	void SetFollowPawn(APawn* Pawn);
+
+	/** Character followed by Camera.Mode.Bot. */
+	UFUNCTION(BlueprintPure, Category = "Camera|Mode")
+	APawn* GetFollowPawn() const { return FollowPawn.Get(); }
 
 	/** Current camera mode. Camera.Mode.Ball until a mode is set. */
 	UFUNCTION(BlueprintPure, Category = "Camera|Mode")
@@ -59,4 +67,7 @@ public:
 private:
 	UPROPERTY(VisibleInstanceOnly, Category = "Camera|Mode")
 	FGameplayTag CurrentMode;
+
+	/** Character of Camera.Mode.Bot. */
+	TWeakObjectPtr<APawn> FollowPawn;
 };

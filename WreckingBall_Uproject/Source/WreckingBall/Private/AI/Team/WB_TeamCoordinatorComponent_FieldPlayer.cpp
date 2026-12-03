@@ -229,6 +229,50 @@ void UWB_TeamCoordinatorComponent::NotifyKickoffDashDone(APawn* Taker)
 	UpdateFieldPlayers(EWB_AIEvalTrigger::Event);
 }
 
+void UWB_TeamCoordinatorComponent::SetCarryingShield(APawn* Member, bool bCarrying)
+{
+	FWB_FieldMemberState* State = FindFieldState(Member);
+	if (!State || State->bCarryingShield == bCarrying)
+	{
+		return;
+	}
+	State->bCarryingShield = bCarrying;
+	LogDecision(Member, bCarrying ? TEXT("Carries a shield object to its goal") : TEXT("Shield transport over"));
+	if (!bCarrying)
+	{
+		// The object may now be "in hands" (interrupted transport): written at once.
+		UpdateFieldPlayers(EWB_AIEvalTrigger::Event);
+	}
+}
+
+void UWB_TeamCoordinatorComponent::NotifySentinelSearchFailed(APawn* Member)
+{
+	FWB_FieldMemberState* State = FindFieldState(Member);
+	if (!State || !State->bSentinelWillBuild)
+	{
+		return;
+	}
+	State->bSentinelWillBuild = false;
+	LogDecision(Member, TEXT("Sentinel: no shield object found, becomes Blocker"));
+	UpdateFieldPlayers(EWB_AIEvalTrigger::Event);
+}
+
+void UWB_TeamCoordinatorComponent::NotifySearchFailed(APawn* Member)
+{
+	FWB_FieldMemberState* State = FindFieldState(Member);
+	if (!State || !AIProfile)
+	{
+		return;
+	}
+	State->SearchBlockedUntil = GetWorld()->GetTimeSeconds() + AIProfile->FieldPlayer.SearchRetryDelay;
+}
+
+bool UWB_TeamCoordinatorComponent::IsSearchBlocked(const APawn* Member) const
+{
+	const FWB_FieldMemberState* State = FieldStates.FindByPredicate([Member](const FWB_FieldMemberState& Item) { return Item.Member == Member; });
+	return State && GetWorld()->GetTimeSeconds() < State->SearchBlockedUntil;
+}
+
 // ---- Team ----
 
 void UWB_TeamCoordinatorComponent::GatherFieldPlayers(TArray<APawn*>& OutMembers, TArray<APawn*>& OutOpponents) const
@@ -361,6 +405,15 @@ void UWB_TeamCoordinatorComponent::ReportWallDash(APawn* Member, AActor* Wall)
 	{
 		UnbreakableWalls.Add(Wall);
 		LogDecision(Member, FString::Printf(TEXT("Wall %s resists %d Dashes: remembered as unbreakable by the team"), *Wall->GetName(), Count));
+	}
+}
+
+void UWB_TeamCoordinatorComponent::MarkWallUnbreakable(APawn* Member, AActor* Wall, const FString& Reason)
+{
+	if (Wall && !UnbreakableWalls.Contains(Wall))
+	{
+		UnbreakableWalls.Add(Wall);
+		LogDecision(Member, FString::Printf(TEXT("Wall %s remembered as unbreakable by the team (%s)"), *Wall->GetName(), *Reason));
 	}
 }
 
@@ -541,8 +594,21 @@ void UWB_TeamCoordinatorComponent::AssignTargets(const TArray<APawn*>& Opponents
 			continue;
 		}
 		AController* Bot = State.Member->GetController();
-		if (Debug && Debug->QueryGate(WBAITags::CoordTarget(), Bot) == EWB_AIGateMode::Off)
+		int32 ForcedTarget = 0;
+		const EWB_AIGateMode TargetMode = Debug ? Debug->QueryGate(WBAITags::CoordTarget(), Bot, nullptr, &ForcedTarget) : EWB_AIGateMode::Auto;
+		if (TargetMode == EWB_AIGateMode::Off)
 		{
+			continue;
+		}
+		// Forced: the Nth field player of the other team (1 first, order of GatherFieldPlayers).
+		if (TargetMode == EWB_AIGateMode::Forced)
+		{
+			APawn* Forced = Opponents.IsValidIndex(ForcedTarget - 1) ? Opponents[ForcedTarget - 1] : nullptr;
+			if (Forced != State.ChaseTarget)
+			{
+				LogDecision(State.Member, Forced ? FString::Printf(TEXT("Target %s (forced by the debug)"), *Forced->GetName()) : FString(TEXT("No target (forced number out of range)")));
+				State.ChaseTarget = Forced;
+			}
 			continue;
 		}
 		// The enemy of its band, nearest first. The band of an enemy is the one its coordinator gives it (a human: the band it stands in);
@@ -656,6 +722,8 @@ void UWB_TeamCoordinatorComponent::AssignTasks(const TArray<APawn*>& Members, AP
 					Mode == EWB_AIGateMode::Forced ? TEXT("forced by the debug") : (NewTask == EWB_OffensiveTask::Scout ? TEXT("nearest to the enemy territory") : TEXT("not the nearest to the enemy territory"))));
 				State->OffensiveTask = NewTask;
 				State->OffensiveTaskSince = Now;
+				// A new Scout looks at the enemy goal again.
+				State->bEnemyGoalSeen = false;
 			}
 		}
 	}
@@ -900,8 +968,10 @@ void UWB_TeamCoordinatorComponent::WriteBotKeys(AWB_SoccerAIController_Base* Bot
 	Blackboard->SetValueAsBool(WBFieldKeys::SentinelWillBuild, State.bSentinelWillBuild);
 
 	// ---- Energy, held object ----
-	Blackboard->SetValueAsFloat(WBFieldKeys::Energy, Commands->GetEnergyPercent());
-	if (!PlayerState->IsHoldingAnything() || Commands->IsHoldingBall())
+	// Exhausted (no sprint, no Dash until 100 %): the energy counts as empty for the branches.
+	Blackboard->SetValueAsFloat(WBFieldKeys::Energy, Commands->IsExhausted() ? 0.f : Commands->GetEnergyPercent());
+	// A shield object carried by the Sentinel is not "in hands" for BT_Lancer (WB Place Shield carries it).
+	if (!PlayerState->IsHoldingAnything() || Commands->IsHoldingBall() || State.bCarryingShield)
 	{
 		Blackboard->ClearValue(WBFieldKeys::HeldObject);
 	}
@@ -1010,7 +1080,89 @@ void UWB_TeamCoordinatorComponent::WriteBotKeys(AWB_SoccerAIController_Base* Bot
 		}
 		return PassTarget ? 1.f : 0.f;
 	});
+	if (Debug && bIsCarrier && Debug->WantsGeometry(EWB_AIDebugLayer::PassLine, Bot))
+	{
+		TArray<FWB_AIRay> PassRays;
+		if (PassTarget)
+		{
+			FWB_AIRay& Ray = PassRays.AddDefaulted_GetRef();
+			Ray.Start = MyLocation;
+			Ray.End = PassTarget->GetActorLocation();
+		}
+		Debug->RecordGeometry(Bot, EWB_AIDebugLayer::PassLine, PassRays);
+	}
 	Blackboard->SetValueAsObject(WBFieldKeys::PassTarget, PassTarget);
+
+	// ---- Scout: enemy goal seen (close enough, line of sight) ----
+	FWB_FieldMemberState* MutableState = FindFieldState(Me);
+	const float GoalSeen = Measure(WBAITags::MeasureEnemyGoalSeen(), 0.f, [&]()
+	{
+		if (!MutableState || State.OffensiveTask != EWB_OffensiveTask::Scout || !EnemyGoal)
+		{
+			return 0.f;
+		}
+		if (!MutableState->bEnemyGoalSeen && FVector::Dist2D(MyLocation, EnemyGoal->GetAimLocation()) <= Settings.ScoutGoalCheckDistance)
+		{
+			FHitResult Hit;
+			FCollisionQueryParams Params(SCENE_QUERY_STAT(WBScoutGoalSight), false, Me);
+			const FVector Eyes = MyLocation + FVector(0.f, 0.f, Me->BaseEyeHeight);
+			MutableState->bEnemyGoalSeen = !GetWorld()->LineTraceSingleByChannel(Hit, Eyes, EnemyGoal->GetAimLocation(), ECC_Visibility, Params)
+				|| FVector::Dist(Hit.ImpactPoint, EnemyGoal->GetAimLocation()) <= EnemyGoal->MouthHalfWidth;
+			if (MutableState->bEnemyGoalSeen)
+			{
+				LogDecision(Me, TEXT("Scout: has looked at the enemy goal"));
+			}
+		}
+		return MutableState->bEnemyGoalSeen ? 1.f : 0.f;
+	});
+	Blackboard->SetValueAsBool(WBFieldKeys::EnemyGoalSeen, GoalSeen > 0.5f);
+
+	// ---- P3: Medium object on the pass line carrier - bot, near the bot ----
+	AActor* LineObject = nullptr;
+	Measure(WBAITags::MeasurePassLineObject(), 0.f, [&]()
+	{
+		if (!bTeamHasBall || bIsCarrier || State.Zone != EWB_FieldZone::Enemy)
+		{
+			return 0.f;
+		}
+		TArray<AActor*> Ignore{ Me, Carrier };
+		if (Ball)
+		{
+			Ignore.Add(Ball);
+		}
+		float ToMe = 0.f;
+		// Medium objects only (design: a Medium object about 3 m away on the line).
+		LineObject = UWB_FieldAIMeasureLibrary::FindPassLineObject(this, Carrier->GetActorLocation(), MyLocation, 2, 2, Ignore, ToMe);
+		if (ToMe > Settings.PassLineObjectPickDistance)
+		{
+			LineObject = nullptr;
+		}
+		return LineObject ? 1.f : 0.f;
+	});
+	Blackboard->SetValueAsObject(WBFieldKeys::PassLineObject, LineObject);
+
+	// ---- Sentinel: enemy that takes a Large / XLarge object near the own goal ----
+	APawn* Thief = nullptr;
+	Measure(WBAITags::MeasureShieldThief(), 0.f, [&]()
+	{
+		if (!OwnGoal)
+		{
+			return 0.f;
+		}
+		float BestDistance = Settings.ShieldThiefGoalDistance;
+		for (APawn* Opponent : Opponents)
+		{
+			AActor* Held = UWB_FieldAIMeasureLibrary::GetHeldObject(Opponent);
+			const float Distance = Opponent ? static_cast<float>(FVector::Dist2D(Opponent->GetActorLocation(), OwnGoal->GetAimLocation())) : FarDistance;
+			if (Held && UWB_FieldAIMeasureLibrary::GetActorSizeRank(Held) >= 3 && Distance <= BestDistance)
+			{
+				Thief = Opponent;
+				BestDistance = Distance;
+			}
+		}
+		return Thief ? 1.f : 0.f;
+	});
+	Blackboard->SetValueAsObject(WBFieldKeys::ShieldThief, Thief);
 
 	// ---- Shot lines and ShotChoice (carrier close to the enemy goal) ----
 	if (bIsCarrier && EnemyGoal && GoalDist <= Settings.FinishApproachDistance)
@@ -1022,6 +1174,10 @@ void UWB_TeamCoordinatorComponent::WriteBotKeys(AWB_SoccerAIController_Base* Bot
 			return static_cast<float>(UWB_FieldAIMeasureLibrary::CountBlockedShotLines(this, Ball ? Ball->GetActorLocation() : MyLocation, EnemyGoal,
 				Settings.ShotLineCount, Settings.PassLineBlockMinSizeRank, Me, Lines));
 		}));
+		if (Debug)
+		{
+			Debug->RecordGeometry(Bot, EWB_AIDebugLayer::ShotLines, Lines);
+		}
 		Blackboard->SetValueAsInt(WBFieldKeys::BlockedShotLines, Blocked);
 		const EWB_ShotChoice Previous = static_cast<EWB_ShotChoice>(Blackboard->GetValueAsEnum(WBFieldKeys::ShotChoice));
 		if (Previous == EWB_ShotChoice::None || Blocked != PreviousLines)
@@ -1051,10 +1207,21 @@ void UWB_TeamCoordinatorComponent::WriteBotKeys(AWB_SoccerAIController_Base* Bot
 	{
 		return UWB_FieldAIMeasureLibrary::MeasureGoalCoverage(this, EnemyGoal, AIProfile->ShieldGridColumns, AIProfile->ShieldGridRows, AIProfile->ShieldTraceLength, nullptr, Rays, Large, Medium);
 	}));
+	const bool bGridGeometry = Debug && Debug->WantsGeometry(EWB_AIDebugLayer::GoalGrid, Bot);
+	if (bGridGeometry)
+	{
+		Debug->RecordGeometry(Bot, EWB_AIDebugLayer::GoalGrid, Rays);
+		Rays.Reset();
+	}
 	Blackboard->SetValueAsFloat(WBFieldKeys::OwnGoalCoverage, Measure(WBAITags::MeasureOwnGoalCoverage(), 0.f, [&]()
 	{
 		return UWB_FieldAIMeasureLibrary::MeasureGoalCoverage(this, OwnGoal, AIProfile->ShieldGridColumns, AIProfile->ShieldGridRows, AIProfile->ShieldTraceLength, nullptr, Rays, Large, Medium);
 	}));
+	if (bGridGeometry)
+	{
+		Debug->RecordGeometry(Bot, EWB_AIDebugLayer::GoalGrid, Rays, true);
+	}
+	Rays.Reset();
 
 	const float WallRatio = Measure(WBAITags::MeasureWallAheadRatio(), 0.f, [&]()
 	{
@@ -1065,6 +1232,10 @@ void UWB_TeamCoordinatorComponent::WriteBotKeys(AWB_SoccerAIController_Base* Bot
 		return UWB_FieldAIMeasureLibrary::MeasureWallAheadRatio(this, MyLocation, EnemyGoal->GetAimLocation() - MyLocation, Settings.WallFanAngle, Settings.WallFanRange,
 			Settings.WallFanRayCount, Me, Rays);
 	});
+	if (Debug)
+	{
+		Debug->RecordGeometry(Bot, EWB_AIDebugLayer::WallFan, Rays);
+	}
 	const float PreviousRatio = Blackboard->GetValueAsFloat(WBFieldKeys::WallAheadRatio);
 	Blackboard->SetValueAsFloat(WBFieldKeys::WallAheadRatio, WallRatio);
 	if (WallRatio < Settings.WallAheadThreshold)
@@ -1091,13 +1262,25 @@ void UWB_TeamCoordinatorComponent::WriteBotKeys(AWB_SoccerAIController_Base* Bot
 		const float ChargedDamage = DashProfile ? DashProfile->DashFullDamage : 0.f;
 		float PathLength = 0.f;
 		float WallWay = 0.f;
+		TArray<FWB_AIRay> PathRays;
+		const bool bPathGeometry = Debug && Debug->WantsGeometry(EWB_AIDebugLayer::PathVsWall, Bot);
 		const bool bWorth = UWB_FieldAIMeasureLibrary::ComparePathWithWall(Me, State.ChaseTarget->GetActorLocation(), Settings.WallShortcutRatio, ChargedDamage,
-			[this](const AActor* Candidate) { return IsWallKnownUnbreakable(Candidate); }, Wall, PathLength, WallWay);
+			[this](const AActor* Candidate) { return IsWallKnownUnbreakable(Candidate); }, Wall, PathLength, WallWay, bPathGeometry ? &PathRays : nullptr);
+		if (bPathGeometry)
+		{
+			Debug->RecordGeometry(Bot, EWB_AIDebugLayer::PathVsWall, PathRays);
+		}
 		if (!bWorth)
 		{
 			Wall = nullptr;
 		}
 		return bWorth ? 1.f : 0.f;
 	});
+	// Carrier facing a blocked way: the wall to kick into (the one hit by most rays of the fan).
+	if (bIsCarrier && EnemyGoal && WallRatio >= Settings.WallAheadThreshold)
+	{
+		Wall = UWB_FieldAIMeasureLibrary::FindWallAhead(this, MyLocation, EnemyGoal->GetAimLocation() - MyLocation, Settings.WallFanAngle, Settings.WallFanRange,
+			Settings.WallFanRayCount, Me);
+	}
 	Blackboard->SetValueAsObject(WBFieldKeys::WallToBreak, Wall);
 }

@@ -31,6 +31,78 @@ enum class EWB_AIGateScope : uint8
 	Bot UMETA(DisplayName = "Bot")
 };
 
+/** Camera chosen in the AI Inspector (debug-tools devis, lot 3). */
+UENUM(BlueprintType)
+enum class EWB_AIDebugCamera : uint8
+{
+	/** Match camera: the ball and its carrier. */
+	Ball UMETA(DisplayName = "Ball"),
+	/** Shared camera on the character of Player 1. */
+	Player1 UMETA(DisplayName = "Player 1"),
+	/** Shared camera on the selected bot (follows the selection). */
+	SelectedBot UMETA(DisplayName = "Selected bot"),
+	/** Top view framed on the Field Layout; mouse wheel zooms, right drag pans, left click selects a bot. */
+	GodView UMETA(DisplayName = "God View")
+};
+
+/** World labels of the bots (name and active branch above the characters). */
+UENUM(BlueprintType)
+enum class EWB_AILabelMode : uint8
+{
+	/** No label. */
+	Off UMETA(DisplayName = "Off"),
+	/** Only the selected bot. */
+	Focus UMETA(DisplayName = "Selected bot"),
+	/** Every field bot. */
+	All UMETA(DisplayName = "All bots")
+};
+
+/** 3D layer of the debug tools (debug-tools devis, lot 5). Nothing is drawn nor kept while a layer is off. */
+UENUM(BlueprintType)
+enum class EWB_AIDebugLayer : uint8
+{
+	/** Bands and zones of the Field Layout (WB.FieldLayout.Debug). */
+	FieldLayout UMETA(DisplayName = "Bands and zones"),
+	/** Ray grids of both goals (goal coverage measures). */
+	GoalGrid UMETA(DisplayName = "Goal ray grid"),
+	/** Shot lines of the carrier (free / blocked). */
+	ShotLines UMETA(DisplayName = "Shot lines"),
+	/** Wall ahead fan of the carrier. */
+	WallFan UMETA(DisplayName = "Wall ahead fan"),
+	/** NavMesh path compared with the straight way through the wall (defense chase). */
+	PathVsWall UMETA(DisplayName = "Path vs wall"),
+	/** Pass line of the carrier to its available ally. */
+	PassLine UMETA(DisplayName = "Pass line"),
+	/** Marking target of the bot. */
+	MarkTarget UMETA(DisplayName = "Marking target"),
+	/** Walls the team remembers as unbreakable. */
+	UnbreakableWalls UMETA(DisplayName = "Unbreakable walls"),
+	/** Holders of the destruction tokens. */
+	Tokens UMETA(DisplayName = "Destruction tokens")
+};
+
+/** Situation provoked from the debug tools (debug-tools devis, lot 6), through the same path as the real event. */
+UENUM(BlueprintType)
+enum class EWB_AIDebugEvent : uint8
+{
+	/** The ball is set at the feet of the bot, at rest: it catches it by walking. */
+	GiveBall UMETA(DisplayName = "Give the ball"),
+	/** The ball is freed and dropped at a point (click in the God View, or the point given). */
+	FreeBallAt UMETA(DisplayName = "Free ball at a point"),
+	/** The carrier of the team passes to the bot (real pass command). */
+	PassToBot UMETA(DisplayName = "Pass signal to the bot"),
+	/** GO of the kickoff (NotifyKickoffGo). */
+	Go UMETA(DisplayName = "GO"),
+	/** The bot is hit by an object thrown by the nearest enemy (real thrown hit). */
+	Stun UMETA(DisplayName = "Stunned"),
+	/** Energy of the bot emptied. */
+	EnergyEmpty UMETA(DisplayName = "Energy empty"),
+	/** Energy of the bot refilled. */
+	EnergyFull UMETA(DisplayName = "Energy full"),
+	/** The wall in front of the bot is remembered as unbreakable by its team. */
+	WallUnbreakable UMETA(DisplayName = "Wall declared unbreakable")
+};
+
 /** State of a branch in the decision snapshot of a bot. */
 UENUM(BlueprintType)
 enum class EWB_AIBranchStatus : uint8
@@ -284,6 +356,41 @@ struct WRECKINGBALL_API FWB_AIGateOverride
 	int32 ForcedResult = 0;
 };
 
+/** One switch kept in a debug preset (UWB_AIDebugPreset): a bot is named, never referenced (bots are spawned again at each Play). */
+USTRUCT(BlueprintType)
+struct WRECKINGBALL_API FWB_AIDebugPresetGate
+{
+	GENERATED_BODY()
+
+	/** Branch, measure, draw or coordinator decision (AI.Branch.*, AI.Measure.*, AI.Draw.*, AI.Coord.*). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "AIDebug", meta = (Categories = "AI"))
+	FGameplayTag Tag;
+
+	/** Position of the switch. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "AIDebug")
+	EWB_AIGateMode Mode = EWB_AIGateMode::Off;
+
+	/** Reach of the switch. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "AIDebug")
+	EWB_AIGateScope Scope = EWB_AIGateScope::All;
+
+	/** Team of a Team scope. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "AIDebug")
+	int32 TeamIndex = -1;
+
+	/** Bot of a Bot scope: its display name without spaces (e.g. RedLeft). Applied when that bot starts. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "AIDebug")
+	FString BotName;
+
+	/** Forced measure: the imposed value. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "AIDebug")
+	float ForcedValue = 0.f;
+
+	/** Forced draw or coordinator decision: the imposed result (see the comment of the tag). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "AIDebug")
+	int32 ForcedResult = 0;
+};
+
 /** Identity and state of a field bot, as shown by the debug tools (devis IA champ, lot 10). */
 USTRUCT(BlueprintType)
 struct WRECKINGBALL_API FWB_AIBotCard
@@ -353,6 +460,14 @@ struct WRECKINGBALL_API FWB_AIBotCard
 	/** True while the bot is paused by the debug. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
 	bool bPaused = false;
+
+	/** True while the bot is muted (Mute, or Solo on another bot): paused, it takes no decision. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	bool bMuted = false;
+
+	/** True when the bot is the Solo bot (every other bot is muted). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	bool bSolo = false;
 };
 
 /** Team data shown by the debug tools: destruction tokens and the walls known as unbreakable. */

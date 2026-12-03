@@ -1,5 +1,8 @@
 #include "Gym/WB_GymDirectorComponent.h"
 
+#include "AI/Debug/WB_AIDebugPreset.h"
+#include "AI/Debug/WB_AIDebugSubsystem.h"
+
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "GameFramework/GameModeBase.h"
@@ -66,6 +69,19 @@ bool UWB_GymDirectorComponent::LoadGymDefinition(UWB_GymDefinition* GymDefinitio
 	const bool bApplied = ApplySlots();
 	UE_LOG(LogWBGym, Log, TEXT("Gym %s loaded: %d places, destruction %s, timer %s."), *GymDefinition->GetName(), Slots.Num(),
 		GymDefinition->bDestructionEnabled ? TEXT("on") : TEXT("off"), GymDefinition->bTimerEnabled ? TEXT("on") : TEXT("off"));
+	// Debug preset of the field AI (debug-tools devis, lot 6): the bots named by the preset get their entries when they start.
+	if (GymDefinition->bApplyAIDebugPreset)
+	{
+		UWB_AIDebugSubsystem* Debug = UWB_AIDebugSubsystem::GetAIDebug(this);
+		if (!GymDefinition->AIDebugPreset)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("Gym %s: bApplyAIDebugPreset is on but AIDebugPreset is empty: no preset applied."), *GymDefinition->GetName());
+		}
+		else if (Debug)
+		{
+			Debug->ApplyPreset(GymDefinition->AIDebugPreset);
+		}
+	}
 	OnGymLoaded.Broadcast(GymDefinition);
 	return bApplied;
 }

@@ -18,12 +18,14 @@
 #include "BehaviorTree/Blackboard/BlackboardKeyType_Vector.h"
 #include "Ball/WB_BallPossessionSubsystem.h"
 #include "GameFramework/Character.h"
+#include "Components/CapsuleComponent.h"
 #include "Match/Roster/WB_TeamRosterComponent.h"
 #include "TimerManager.h"
 #include "Match/FieldLayout/WB_FieldLayout.h"
 #include "Match/WB_TeamGoalComponent.h"
 #include "Match/WB_TeamZoneComponent.h"
 #include "Player/Command/WB_PlayerCommandComponent.h"
+#include "Player/Feint/WB_PlayerFeintComponent.h"
 #include "Player/Kick/WB_KickProfile.h"
 #include "Player/WB_PlayerProfileLibrary.h"
 #include "Player/State/WB_PlayerStateComponent.h"
@@ -53,6 +55,74 @@ namespace
 	{
 		const UWB_PlayerStateComponent* State = Bot.GetPlayerStateComponent();
 		return State && State->IsInState(Tag);
+	}
+
+	void LogBranch(const UBehaviorTreeComponent& OwnerComp, AWB_SoccerAIController_Base& Bot, const FString& Text)
+	{
+		if (UWB_AIDebugSubsystem* Debug = WBFieldBT::GetDebug(OwnerComp))
+		{
+			Debug->AddLogEntry(&Bot, EWB_AILogKind::Branch, Text);
+		}
+	}
+
+	/**
+	 * Blocked path (lot 9): the move of the task reported a physics object in the way (FieldMoveTo). The bot takes it, then the root branch "Object in hands"
+	 * throws it away from the destination (ThrowContext ClearPath). Returns true while it handles the object (the task does nothing else meanwhile).
+	 * OutResult: Failed once the object is held (the tree evaluates again), InProgress otherwise.
+	 */
+	bool HandlePathBlocker(UBehaviorTreeComponent& OwnerComp, AWB_SoccerAIController_Base& Bot, FWB_FieldTaskMemory& Memory, float DeltaSeconds, EBTNodeResult::Type& OutResult)
+	{
+		OutResult = EBTNodeResult::InProgress;
+		AActor* Blocker = Bot.GetPathBlocker();
+		const APawn* Me = Bot.GetPawn();
+		const UWB_SoccerAIProfile* Profile = Bot.GetActiveProfile();
+		UBlackboardComponent* Blackboard = OwnerComp.GetBlackboardComponent();
+		if (!Blocker || !Me || !Profile || !Blackboard)
+		{
+			Memory.bClearingPath = false;
+			return false;
+		}
+		UWB_PlayerStateComponent* State = Bot.GetPlayerStateComponent();
+		if (Memory.bClearingPath && State->IsHoldingAnything() && !Bot.GetCommands()->IsHoldingBall())
+		{
+			// Held: thrown away from the destination by BT_Lancer (ClearPath).
+			Blackboard->SetValueAsVector(WBFieldKeys::TargetLocation, Bot.GetLastFieldMoveTarget());
+			Blackboard->SetValueAsObject(WBFieldKeys::HeldObject, UWB_FieldAIMeasureLibrary::GetHeldObject(Me));
+			Blackboard->SetValueAsEnum(WBFieldKeys::ThrowContext, static_cast<uint8>(EWB_ThrowContext::ClearPath));
+			Bot.ConsumePathBlocker();
+			Memory.bClearingPath = false;
+			OutResult = EBTNodeResult::Failed;
+			return true;
+		}
+		const FWB_FieldPlayerAISettings& Settings = Profile->FieldPlayer;
+		if (State->IsHoldingAnything() || FVector::Dist2D(Blocker->GetActorLocation(), Me->GetActorLocation()) > Settings.PathBlockProbeDistance * 2.f)
+		{
+			// Holds the ball (or something else), or the object is gone: the way is free again, or the bot pushes through.
+			Bot.ConsumePathBlocker();
+			Memory.bClearingPath = false;
+			return false;
+		}
+		if (!Memory.bClearingPath)
+		{
+			Memory.bClearingPath = true;
+			Memory.Value2 = Memory.Elapsed;
+			LogBranch(OwnerComp, Bot, FString::Printf(TEXT("Path blocked by %s: clears it"), *Blocker->GetName()));
+		}
+		// Go to the near side of the object, face it, grab (a new try every half second, technical cadence).
+		FVector Origin;
+		FVector Extent;
+		Blocker->GetActorBounds(true, Origin, Extent);
+		const FVector Closest = FBox(Origin - Extent, Origin + Extent).GetClosestPointTo(Me->GetActorLocation());
+		if (Bot.FieldMoveTo(Closest, false, Profile->GrabRange * 0.5f))
+		{
+			Bot.FieldTurnToward(Origin - Me->GetActorLocation(), DeltaSeconds);
+			if (Memory.Elapsed >= Memory.Value2)
+			{
+				Bot.GetCommands()->Grab();
+				Memory.Value2 = Memory.Elapsed + 0.5f;
+			}
+		}
+		return true;
 	}
 }
 
@@ -129,7 +199,11 @@ void UBTTask_WBBase::TickTask(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemo
 		FinishLatentTask(OwnerComp, EBTNodeResult::Failed);
 		return;
 	}
-	const EBTNodeResult::Type Result = TickFieldTask(OwnerComp, *Bot, Memory, DeltaSeconds);
+	EBTNodeResult::Type Result = EBTNodeResult::InProgress;
+	if (!HandlePathBlocker(OwnerComp, *Bot, Memory, DeltaSeconds, Result))
+	{
+		Result = TickFieldTask(OwnerComp, *Bot, Memory, DeltaSeconds);
+	}
 	if (Result != EBTNodeResult::InProgress)
 	{
 		FinishLatentTask(OwnerComp, Result);
@@ -155,6 +229,11 @@ void UBTTask_WBBase::EndFieldTask(UBehaviorTreeComponent& OwnerComp, AWB_SoccerA
 	if (Bot)
 	{
 		Bot->FieldStop();
+		if (Memory.bClearingPath)
+		{
+			Bot->ConsumePathBlocker();
+			Memory.bClearingPath = false;
+		}
 		if (Memory.bHasToken)
 		{
 			if (UWB_TeamCoordinatorComponent* Coordinator = CoordinatorOf(*Bot))
@@ -372,60 +451,231 @@ void UBTTask_WBDashAt::InitializeFromAsset(UBehaviorTree& Asset)
 	ResolveKey(TargetKey, Asset);
 }
 
+FString UBTTask_WBDashAt::GetStaticDescription() const
+{
+	return FString::Printf(TEXT("%s -> Dash on %s (%s)%s%s"), *TaskLabel, *TargetKey.SelectedKeyName.ToString(), *UEnum::GetDisplayValueAsText(Pick).ToString(),
+		bWallDash ? TEXT(", wall") : TEXT(""), MinEnergySetting.IsNone() ? TEXT("") : *FString::Printf(TEXT(", energy >= %s"), *MinEnergySetting.ToString()));
+}
+
+AActor* UBTTask_WBDashAt::GetTarget(const UBehaviorTreeComponent& OwnerComp) const
+{
+	const UBlackboardComponent* Blackboard = OwnerComp.GetBlackboardComponent();
+	return Blackboard ? Cast<AActor>(Blackboard->GetValue<UBlackboardKeyType_Object>(TargetKey.GetSelectedKeyID())) : nullptr;
+}
+
 EBTNodeResult::Type UBTTask_WBDashAt::StartFieldTask(UBehaviorTreeComponent& OwnerComp, AWB_SoccerAIController_Base& Bot, FWB_FieldTaskMemory& Memory)
 {
-	FVector Target;
 	const FWB_FieldPlayerAISettings* Settings = WBFieldBT::GetSettings(OwnerComp);
-	UWB_PlayerStateComponent* State = Bot.GetPlayerStateComponent();
-	if (!Settings || !GetKeyLocation(OwnerComp, TargetKey, Target) || !State->CanEnterState(WBTags::Player_State_Dashing))
+	UBlackboardComponent* Blackboard = OwnerComp.GetBlackboardComponent();
+	APawn* Me = Bot.GetPawn();
+	UWB_TeamCoordinatorComponent* Coordinator = CoordinatorOf(Bot);
+	if (!Settings || !Blackboard || !Me || !Coordinator)
 	{
 		return EBTNodeResult::Failed;
 	}
-	if (bWallDash)
+	if (!MinEnergySetting.IsNone())
 	{
-		UWB_TeamCoordinatorComponent* Coordinator = CoordinatorOf(Bot);
-		if (!Coordinator || !Coordinator->RequestDestructionToken(Bot.GetPawn()))
+		float MinEnergy = 0.f;
+		if (WBFieldBT::ReadSetting(OwnerComp, MinEnergySetting, MinEnergy) && Bot.GetCommands()->GetEnergyPercent() < MinEnergy)
 		{
 			return EBTNodeResult::Failed;
 		}
-		Memory.bHasToken = true;
 	}
-	FireDash(OwnerComp, Bot, *Settings, Target);
-	// The Dash state starts in the frame of the command and lasts a fraction of a second: confirm it at once.
-	if (StateIs(Bot, WBTags::Player_State_Dashing))
+	if (Pick != EWB_AIDashPick::Key)
 	{
-		Memory.Phase = 1;
-		SetCommitted(OwnerComp, true);
+		// Pick of the task, written to the key (DashTarget): the Dash target of the whiteboard.
+		TArray<APawn*> Members;
+		TArray<APawn*> Opponents;
+		Coordinator->GatherFieldPlayers(Members, Opponents);
+		float Distance = 0.f;
+		APawn* Picked = nullptr;
+		if (Pick == EWB_AIDashPick::ScoutHarass)
+		{
+			Picked = UWB_FieldAIMeasureLibrary::FindNearestPawn(Me->GetActorLocation(), Opponents, Distance);
+			if (!Picked || Distance > Settings->ScoutHarassRange)
+			{
+				const UWB_TeamRosterComponent* Roster = UWB_TeamRosterComponent::GetTeamRoster(Me);
+				Picked = Roster ? Roster->GetGoalkeeperOfTeam(1 - Bot.GetTeamIndex()) : nullptr;
+			}
+		}
+		else if (const AActor* Carrier = Cast<AActor>(Blackboard->GetValueAsObject(WBFieldKeys::Carrier)))
+		{
+			Picked = UWB_FieldAIMeasureLibrary::FindNearestPawn(Carrier->GetActorLocation(), Opponents, Distance);
+			if (Distance > Settings->SupportHelpEnemyDistance)
+			{
+				Picked = nullptr;
+			}
+		}
+		if (!Picked)
+		{
+			return EBTNodeResult::Failed;
+		}
+		Blackboard->SetValueAsObject(TargetKey.SelectedKeyName, Picked);
+	}
+	AActor* Target = GetTarget(OwnerComp);
+	if (!Target)
+	{
+		return bSucceedWhenNoTarget ? EBTNodeResult::Succeeded : EBTNodeResult::Failed;
+	}
+	if (bWallDash && Coordinator->IsWallKnownUnbreakable(Target))
+	{
+		return EBTNodeResult::Failed;
+	}
+	if (!bApproach && !Fire(OwnerComp, Bot, Memory, Target->GetActorLocation()))
+	{
+		return EBTNodeResult::Failed;
 	}
 	return EBTNodeResult::InProgress;
 }
 
+bool UBTTask_WBDashAt::Fire(UBehaviorTreeComponent& OwnerComp, AWB_SoccerAIController_Base& Bot, FWB_FieldTaskMemory& Memory, const FVector& AimPoint)
+{
+	const FWB_FieldPlayerAISettings* Settings = WBFieldBT::GetSettings(OwnerComp);
+	if (!Settings || !Bot.GetPlayerStateComponent()->CanEnterState(WBTags::Player_State_Dashing) || Bot.GetCommands()->IsExhausted())
+	{
+		return false;
+	}
+	if (bWallDash && !Memory.bHasToken)
+	{
+		UWB_TeamCoordinatorComponent* Coordinator = CoordinatorOf(Bot);
+		if (!Coordinator || !Coordinator->RequestDestructionToken(Bot.GetPawn()))
+		{
+			return false;
+		}
+		Memory.bHasToken = true;
+	}
+	FireDash(OwnerComp, Bot, *Settings, AimPoint);
+	// The Dash target of the whiteboard: read by WB Finish Committed Action (missed Dash).
+	if (UBlackboardComponent* Blackboard = OwnerComp.GetBlackboardComponent())
+	{
+		Blackboard->SetValueAsObject(WBFieldKeys::DashTarget, GetTarget(OwnerComp));
+	}
+	// The Dash state starts in the frame of the command and lasts a fraction of a second: confirm it at once.
+	if (StateIs(Bot, WBTags::Player_State_Dashing))
+	{
+		Memory.Phase = 2;
+		SetCommitted(OwnerComp, true);
+	}
+	else
+	{
+		Memory.Phase = 1;
+		Memory.Value = Memory.Elapsed;
+	}
+	return true;
+}
+
 EBTNodeResult::Type UBTTask_WBDashAt::TickFieldTask(UBehaviorTreeComponent& OwnerComp, AWB_SoccerAIController_Base& Bot, FWB_FieldTaskMemory& Memory, float DeltaSeconds)
 {
-	// Phase 0: waits for the Dash to start; phase 1: waits for it to end.
+	const FWB_FieldPlayerAISettings* Settings = WBFieldBT::GetSettings(OwnerComp);
+	const APawn* Me = Bot.GetPawn();
+	AActor* Target = GetTarget(OwnerComp);
 	const bool bDashing = StateIs(Bot, WBTags::Player_State_Dashing);
-	if (Memory.Phase == 0)
+	switch (Memory.Phase)
 	{
+	case 1:
+		// Fired, waiting for the Dash to start. Committed only once it runs (WB Finish Committed clears the key).
 		if (bDashing)
 		{
-			// Committed only once the Dash runs: the Committed action branch then waits for its end (WB Finish Committed clears the key).
-			Memory.Phase = 1;
+			Memory.Phase = 2;
 			SetCommitted(OwnerComp, true);
 			return EBTNodeResult::InProgress;
 		}
 		// The Dash never started (refused): technical time out of half a second.
-		return Memory.Elapsed > 0.5f ? EBTNodeResult::Failed : EBTNodeResult::InProgress;
+		return Memory.Elapsed - Memory.Value > 0.5f ? EBTNodeResult::Failed : EBTNodeResult::InProgress;
+	case 2:
+		return bDashing ? EBTNodeResult::InProgress : EBTNodeResult::Succeeded;
+	default:
+		break;
 	}
-	return bDashing ? EBTNodeResult::InProgress : EBTNodeResult::Succeeded;
+	if (!Settings || !Me || !Target)
+	{
+		return EBTNodeResult::Failed;
+	}
+	APawn* TargetPawn = Cast<APawn>(Target);
+	const UWB_PlayerFeintComponent* Feint = TargetPawn ? TargetPawn->FindComponentByClass<UWB_PlayerFeintComponent>() : nullptr;
+	const bool bFeinting = Feint && Feint->IsFeinting();
+
+	if (Memory.Phase == 3)
+	{
+		// Feint read: waits for its end, then reacts after FeintReactionDelay.
+		Bot.FieldStop();
+		Bot.FieldTurnToward(Target->GetActorLocation() - Me->GetActorLocation(), DeltaSeconds);
+		if (bFeinting)
+		{
+			Memory.Value = Memory.Elapsed + Settings->FeintReactionDelay;
+		}
+		else if (Memory.Elapsed >= Memory.Value)
+		{
+			Memory.Phase = 0;
+			Memory.Value2 = 0.f;
+		}
+		return EBTNodeResult::InProgress;
+	}
+
+	// Phase 0: approach into Dash reach.
+	if (TargetPawn)
+	{
+		if (bFeinting && Memory.Value2 == 0.f)
+		{
+			// The target feints: fooled (Dashes anyway, the feint makes it miss) or read (waits). One draw per feint seen.
+			UWB_AIDebugSubsystem* Debug = WBFieldBT::GetDebug(OwnerComp);
+			const bool bRead = Debug && Debug->DrawWeighted(&Bot, WBAITags::DrawFeintRead(), { TEXT("Fooled"), TEXT("Read") },
+				{ Settings->FeintFooledWeight, Settings->FeintReadWeight }) == 1;
+			Memory.Value2 = 1.f;
+			if (bRead)
+			{
+				Memory.Phase = 3;
+				Memory.Value = Memory.Elapsed + Settings->FeintReactionDelay;
+				return EBTNodeResult::InProgress;
+			}
+		}
+		FVector AimPoint;
+		if (Bot.EvaluateDash(TargetPawn, AimPoint) && Fire(OwnerComp, Bot, Memory, AimPoint))
+		{
+			return EBTNodeResult::InProgress;
+		}
+		if (Bot.DashBlockReason == FName(TEXT("Too close")))
+		{
+			// Inside the minimum run-up of the Dash: steps back to the run-up distance (Dash settings of the player and of the profile).
+			const UWB_SoccerAIProfile* Profile = Bot.GetActiveProfile();
+			const ACharacter* MyCharacter = Bot.GetCharacter();
+			const float RunUp = Bot.GetCommands()->GetDashMinRunUp() + (Profile ? Profile->DashRunUpMargin * 2.f : 0.f)
+				+ (MyCharacter ? MyCharacter->GetCapsuleComponent()->GetScaledCapsuleRadius() * 2.f : 0.f);
+			FVector Away = (Me->GetActorLocation() - Target->GetActorLocation()).GetSafeNormal2D();
+			if (Away.IsNearlyZero())
+			{
+				Away = -Me->GetActorForwardVector();
+			}
+			Bot.FieldMoveTo(Target->GetActorLocation() + Away * RunUp, false, 0.f);
+			return EBTNodeResult::InProgress;
+		}
+		const bool bSprint = FVector::Dist2D(Me->GetActorLocation(), Target->GetActorLocation()) > Settings->ChaseSprintDistance && !Bot.GetCommands()->IsExhausted();
+		Bot.FieldMoveTo(Target->GetActorLocation(), bSprint, 0.f);
+		return EBTNodeResult::InProgress;
+	}
+	// A wall: Dash once within WallDashRange of its near side.
+	FVector Origin;
+	FVector Extent;
+	Target->GetActorBounds(true, Origin, Extent);
+	const FVector Closest = FBox(Origin - Extent, Origin + Extent).GetClosestPointTo(Me->GetActorLocation());
+	if (FVector::Dist2D(Closest, Me->GetActorLocation()) <= Settings->WallDashRange)
+	{
+		if (!Fire(OwnerComp, Bot, Memory, Origin) && bWallDash && !Memory.bHasToken)
+		{
+			return EBTNodeResult::Failed;
+		}
+		return EBTNodeResult::InProgress;
+	}
+	Bot.FieldMoveTo(Closest, false, Settings->WallDashRange * 0.8f);
+	return EBTNodeResult::InProgress;
 }
 
 void UBTTask_WBDashAt::EndFieldTask(UBehaviorTreeComponent& OwnerComp, AWB_SoccerAIController_Base* Bot, FWB_FieldTaskMemory& Memory)
 {
-	if (Bot && bWallDash && Memory.Phase == 1)
+	if (Bot && bWallDash && Memory.Phase >= 1 && Memory.Phase <= 2)
 	{
 		// The wall still stands after the Dash: one more for the unbreakable memory of the team. The task may end before the Dash (Committed action).
-		const UBlackboardComponent* Blackboard = OwnerComp.GetBlackboardComponent();
-		AActor* Wall = Blackboard ? Cast<AActor>(Blackboard->GetValue<UBlackboardKeyType_Object>(TargetKey.GetSelectedKeyID())) : nullptr;
+		AActor* Wall = GetTarget(OwnerComp);
 		if (Wall && IsValid(Wall))
 		{
 			ReportWallDashWhenOver(*Bot, CoordinatorOf(*Bot), Wall);
@@ -708,6 +958,11 @@ bool UBTTask_WBThrow::PickTarget(const UBehaviorTreeComponent& OwnerComp, AWB_So
 	}
 	case EWB_AIThrowTarget::DefenseHarass:
 	{
+		// The Sentinel without energy throws on the shield thief; the exhausted chaser on its target.
+		if (AActor* Thief = Cast<AActor>(Blackboard->GetValueAsObject(WBFieldKeys::ShieldThief)); IsValid(Thief, Settings->ThrowMaxRange))
+		{
+			return TakeActor(Thief, TEXT("the shield thief"));
+		}
 		AActor* Chased = Cast<AActor>(Blackboard->GetValueAsObject(WBFieldKeys::ChaseTarget));
 		return IsValid(Chased, Settings->ThrowMaxRange) && TakeActor(Chased, TEXT("its chase target"));
 	}
@@ -839,7 +1094,17 @@ EBTNodeResult::Type UBTTask_WBPass::StartFieldTask(UBehaviorTreeComponent& Owner
 {
 	const UBlackboardComponent* Blackboard = OwnerComp.GetBlackboardComponent();
 	APawn* Receiver = Blackboard ? Cast<APawn>(Blackboard->GetValue<UBlackboardKeyType_Object>(ReceiverKey.GetSelectedKeyID())) : nullptr;
-	return Receiver && Bot.GetCommands()->RequestPass(Receiver) ? EBTNodeResult::Succeeded : EBTNodeResult::Failed;
+	if (!Receiver)
+	{
+		return EBTNodeResult::Failed;
+	}
+	if (!Bot.GetCommands()->RequestPass(Receiver))
+	{
+		LogBranch(OwnerComp, Bot, FString::Printf(TEXT("Pass to %s refused by the pass command"), *Receiver->GetName()));
+		return EBTNodeResult::Failed;
+	}
+	LogBranch(OwnerComp, Bot, FString::Printf(TEXT("Pass to %s"), *Receiver->GetName()));
+	return EBTNodeResult::Succeeded;
 }
 
 // ---- Feint ----
@@ -936,12 +1201,38 @@ EBTNodeResult::Type UBTTask_WBFinishCommitted::StartFieldTask(UBehaviorTreeCompo
 
 EBTNodeResult::Type UBTTask_WBFinishCommitted::TickFieldTask(UBehaviorTreeComponent& OwnerComp, AWB_SoccerAIController_Base& Bot, FWB_FieldTaskMemory& Memory, float DeltaSeconds)
 {
-	if (StateIs(Bot, WBTags::Player_State_Free) && !Bot.IsChargingKick())
+	UBlackboardComponent* Blackboard = OwnerComp.GetBlackboardComponent();
+	auto Done = [&]()
 	{
 		SetCommitted(OwnerComp, false);
+		if (Blackboard)
+		{
+			Blackboard->ClearValue(WBFieldKeys::DashTarget);
+		}
 		return EBTNodeResult::Succeeded;
+	};
+	if (Memory.Phase == 1)
+	{
+		// Missed Dash (lot 9): stands still MissedDashReactionDelay before it evaluates its situation again.
+		Bot.FieldStop();
+		return Memory.Elapsed >= Memory.Value ? Done() : EBTNodeResult::InProgress;
 	}
-	return EBTNodeResult::InProgress;
+	if (!StateIs(Bot, WBTags::Player_State_Free) || Bot.IsChargingKick())
+	{
+		return EBTNodeResult::InProgress;
+	}
+	// A Dash on a player that did not knock it (neither Down nor Stunned): missed.
+	const APawn* DashTarget = Blackboard ? Cast<APawn>(Blackboard->GetValueAsObject(WBFieldKeys::DashTarget)) : nullptr;
+	const UWB_PlayerStateComponent* TargetState = DashTarget ? DashTarget->FindComponentByClass<UWB_PlayerStateComponent>() : nullptr;
+	const FWB_FieldPlayerAISettings* Settings = WBFieldBT::GetSettings(OwnerComp);
+	if (TargetState && Settings && Settings->MissedDashReactionDelay > 0.f && !TargetState->IsInState(WBTags::Player_State_Down) && !TargetState->IsInState(WBTags::Player_State_Stunned))
+	{
+		LogBranch(OwnerComp, Bot, FString::Printf(TEXT("Dash missed on %s: reacts in %.2f s"), *DashTarget->GetName(), Settings->MissedDashReactionDelay));
+		Memory.Phase = 1;
+		Memory.Value = Memory.Elapsed + Settings->MissedDashReactionDelay;
+		return EBTNodeResult::InProgress;
+	}
+	return Done();
 }
 
 // ---- Situations (lot 4) ----
@@ -1246,7 +1537,29 @@ void UBTTask_WBFieldSpot::InitializeFromAsset(UBehaviorTree& Asset)
 	bNoMaxDuration = bNoMaxDuration || bHold;
 }
 
-bool UBTTask_WBFieldSpot::ComputeSpot(const UBehaviorTreeComponent& OwnerComp, const AWB_SoccerAIController_Base& Bot, FVector& OutSpot) const
+FString UBTTask_WBFieldSpot::GetStaticDescription() const
+{
+	return FString::Printf(TEXT("%s -> %s, %s%s%s"), *TaskLabel, *UEnum::GetDisplayValueAsText(Spot).ToString(), *UEnum::GetDisplayValueAsText(Speed).ToString(),
+		bHold ? TEXT(" (hold)") : TEXT(""), bFeintWhenPressed ? TEXT(", feints") : TEXT(""));
+}
+
+namespace
+{
+	/** Enemy carrier of the ball now (an opponent, the goalkeeper included). None when the ball is free or held by the team. */
+	APawn* FindEnemyCarrier(const AWB_SoccerAIController_Base& Bot)
+	{
+		APawn* Carrier = Bot.FindBallCarrier();
+		return (Carrier && Bot.IsOpponent(Carrier)) ? Carrier : nullptr;
+	}
+
+	/** Point of Location projected to its band (GetBandCenterPoint level with it). */
+	FVector InBand(const AWB_FieldLayout& Layout, EWB_FieldBand Band, const FVector& Location)
+	{
+		return Band == EWB_FieldBand::None ? Location : Layout.GetBandCenterPoint(Band, Location);
+	}
+}
+
+bool UBTTask_WBFieldSpot::ComputeSpot(const UBehaviorTreeComponent& OwnerComp, const AWB_SoccerAIController_Base& Bot, FVector& OutSpot, FWB_FieldTaskMemory* Memory) const
 {
 	const AWB_FieldLayout* Layout = AWB_FieldLayout::GetFieldLayout(&Bot);
 	const UBlackboardComponent* Blackboard = OwnerComp.GetBlackboardComponent();
@@ -1259,8 +1572,17 @@ bool UBTTask_WBFieldSpot::ComputeSpot(const UBehaviorTreeComponent& OwnerComp, c
 	const int32 Team = Bot.GetTeamIndex();
 	const FVector MyLocation = Me->GetActorLocation();
 	const EWB_FieldBand Band = static_cast<EWB_FieldBand>(Blackboard->GetValueAsEnum(WBFieldKeys::MyBand));
+	const UWB_TeamGoalComponent* EnemyGoal = Bot.GetGoalToAttack();
+	const UWB_TeamGoalComponent* OwnGoal = Bot.GetGoalToDefend();
+	// Field direction toward the enemy goal, along the field axis (+1 or -1).
+	const double MyAlong = Layout->ToField(MyLocation).X;
+	const double EnemyGoalAlong = EnemyGoal ? Layout->ToField(EnemyGoal->GetAimLocation()).X : MyAlong;
+	const double Forward = EnemyGoalAlong >= MyAlong ? 1.0 : -1.0;
+	auto AtAlong = [&](double Along) { return Layout->FromField(FVector2D(Along, 0.0), MyLocation.Z); };
 
-	if (Spot == EWB_AIFieldSpot::TriangleCenter)
+	switch (Spot)
+	{
+	case EWB_AIFieldSpot::TriangleCenter:
 	{
 		// Center of the enemy field players (the receivers of their goalkeeper).
 		const UWB_TeamCoordinatorComponent* Enemies = UWB_TeamCoordinatorComponent::GetTeamCoordinator(&Bot, 1 - Team);
@@ -1282,6 +1604,174 @@ bool UBTTask_WBFieldSpot::ComputeSpot(const UBehaviorTreeComponent& OwnerComp, c
 		OutSpot.Z = MyLocation.Z;
 		return true;
 	}
+	case EWB_AIFieldSpot::Advance:
+	{
+		// CarrierAdvanceStep ahead in its band, never past the enemy goal.
+		const double Along = Forward > 0.0 ? FMath::Min(MyAlong + Settings->CarrierAdvanceStep, EnemyGoalAlong) : FMath::Max(MyAlong - Settings->CarrierAdvanceStep, EnemyGoalAlong);
+		OutSpot = InBand(*Layout, Band, AtAlong(Along));
+		return true;
+	}
+	case EWB_AIFieldSpot::GoalApproach:
+	case EWB_AIFieldSpot::CarrierWait:
+	case EWB_AIFieldSpot::GoalLook:
+	{
+		if (!EnemyGoal)
+		{
+			return false;
+		}
+		const FVector Goal = EnemyGoal->GetAimLocation();
+		const FVector Away = (MyLocation - Goal).GetSafeNormal2D();
+		const float Distance = Spot == EWB_AIFieldSpot::GoalApproach ? Settings->FinishApproachDistance * 0.9f
+			: (Spot == EWB_AIFieldSpot::CarrierWait ? Settings->FinishApproachDistance + Settings->CarrierWaitBackDistance : Settings->ScoutGoalCheckDistance * 0.8f);
+		OutSpot = Goal + Away * Distance;
+		OutSpot.Z = MyLocation.Z;
+		return true;
+	}
+	case EWB_AIFieldSpot::SupportForward:
+	{
+		const AActor* Carrier = Cast<AActor>(Blackboard->GetValueAsObject(WBFieldKeys::Carrier));
+		if (!Carrier || Band == EWB_FieldBand::None)
+		{
+			return false;
+		}
+		const double CarrierAlong = Layout->ToField(Carrier->GetActorLocation()).X;
+		const double Along = CarrierAlong + Forward * (Settings->SupportForwardMinDistance + Settings->SupportForwardMaxDistance) * 0.5;
+		EWB_FieldBand SpotBand = Band;
+		const EWB_FieldBand CarrierBand = Layout->GetBandAt(Carrier->GetActorLocation());
+		const bool bOpposite = (Band == EWB_FieldBand::Upper && CarrierBand == EWB_FieldBand::Lower) || (Band == EWB_FieldBand::Lower && CarrierBand == EWB_FieldBand::Upper);
+		if (bOpposite)
+		{
+			// Opposite band: enters the Center band to offer the pass when an enemy can intercept in its own band and no enemy holds the Center band.
+			bool bEnemyInMyBand = false;
+			bool bEnemyInCenter = false;
+			if (const UWB_TeamCoordinatorComponent* Coordinator = UWB_TeamCoordinatorComponent::GetTeamCoordinator(&Bot, Team))
+			{
+				TArray<APawn*> Members;
+				TArray<APawn*> Opponents;
+				Coordinator->GatherFieldPlayers(Members, Opponents);
+				for (const APawn* Opponent : Opponents)
+				{
+					const EWB_FieldBand OpponentBand = Layout->GetBandAt(Opponent->GetActorLocation());
+					bEnemyInMyBand |= OpponentBand == Band;
+					bEnemyInCenter |= OpponentBand == EWB_FieldBand::Center;
+				}
+			}
+			if (bEnemyInMyBand && !bEnemyInCenter)
+			{
+				SpotBand = EWB_FieldBand::Center;
+			}
+		}
+		OutSpot = InBand(*Layout, SpotBand, AtAlong(Along));
+		return true;
+	}
+	case EWB_AIFieldSpot::AwayFromEnemy:
+	{
+		const AActor* Enemy = Cast<AActor>(Blackboard->GetValueAsObject(WBFieldKeys::NearestEnemy));
+		if (!Enemy)
+		{
+			return false;
+		}
+		FVector Away = (MyLocation - Enemy->GetActorLocation()).GetSafeNormal2D();
+		if (Away.IsNearlyZero())
+		{
+			Away = -Me->GetActorForwardVector();
+		}
+		// A little past the kept distance, so that the bot does not stop on the threshold.
+		OutSpot = Enemy->GetActorLocation() + Away * Settings->KeepDistanceFromEnemy * 1.25f;
+		OutSpot.Z = MyLocation.Z;
+		return true;
+	}
+	case EWB_AIFieldSpot::PassSpot:
+	{
+		if (Band == EWB_FieldBand::None || !EnemyGoal)
+		{
+			return false;
+		}
+		// Slow measure: computed again once per SlowTimerInterval (cached in the task memory).
+		if (Memory && Memory->Value2 > 0.f && Memory->Elapsed < Memory->Value2)
+		{
+			OutSpot = Memory->Point;
+			return true;
+		}
+		const AActor* Carrier = Cast<AActor>(Blackboard->GetValueAsObject(WBFieldKeys::Carrier));
+		const int32 Count = FMath::Max(1, Settings->PassSpotCandidateCount);
+		FVector Best = InBand(*Layout, Band, AtAlong(EnemyGoalAlong - Forward * Settings->PassSpotGoalDistanceMin));
+		int32 BestScore = TNumericLimits<int32>::Min();
+		for (int32 Index = 0; Index < Count; ++Index)
+		{
+			const float Alpha = Count > 1 ? static_cast<float>(Index) / (Count - 1) : 0.5f;
+			const double Distance = FMath::Lerp(Settings->PassSpotGoalDistanceMin, Settings->PassSpotGoalDistanceMax, Alpha);
+			const FVector Candidate = InBand(*Layout, Band, AtAlong(EnemyGoalAlong - Forward * Distance));
+			// Clear pass line from the carrier first, then the fewest blocked shot lines (blind spot of the goalkeeper).
+			int32 Score = 0;
+			if (Carrier)
+			{
+				TArray<AActor*> Ignore{ const_cast<APawn*>(Me), const_cast<AActor*>(Carrier) };
+				Score += UWB_FieldAIMeasureLibrary::IsPassLineClear(Me, Carrier->GetActorLocation(), Candidate, Settings->PassLineBlockMinSizeRank, Ignore) ? 100 : 0;
+			}
+			TArray<FWB_AIRay> Lines;
+			Score -= UWB_FieldAIMeasureLibrary::CountBlockedShotLines(Me, Candidate, EnemyGoal, Settings->ShotLineCount, Settings->PassLineBlockMinSizeRank, Me, Lines);
+			if (Score > BestScore)
+			{
+				BestScore = Score;
+				Best = Candidate;
+			}
+		}
+		OutSpot = Best;
+		if (Memory)
+		{
+			Memory->Point = Best;
+			Memory->Value2 = Memory->Elapsed + Settings->SlowTimerInterval;
+		}
+		return true;
+	}
+	case EWB_AIFieldSpot::BetweenCarrierAndGoal:
+	{
+		const APawn* Carrier = FindEnemyCarrier(Bot);
+		const AActor* Ball = Bot.GetBall();
+		if (!OwnGoal || (!Carrier && !Ball))
+		{
+			return false;
+		}
+		const FVector From = Carrier ? Carrier->GetActorLocation() : Ball->GetActorLocation();
+		OutSpot = InBand(*Layout, Band, FMath::Lerp(From, OwnGoal->GetAimLocation(), Settings->NoTargetGoalShare));
+		return true;
+	}
+	case EWB_AIFieldSpot::CutPass:
+	{
+		const APawn* Carrier = FindEnemyCarrier(Bot);
+		const AActor* Target = Cast<AActor>(Blackboard->GetValueAsObject(WBFieldKeys::ChaseTarget));
+		if (!Carrier || !Target)
+		{
+			return false;
+		}
+		OutSpot = FMath::Lerp(Carrier->GetActorLocation(), Target->GetActorLocation(), Settings->CutPassTargetShare);
+		OutSpot.Z = MyLocation.Z;
+		return true;
+	}
+	case EWB_AIFieldSpot::ShieldWatch:
+	{
+		if (!OwnGoal)
+		{
+			return false;
+		}
+		const AActor* Ball = Bot.GetBall();
+		FVector Direction = OwnGoal->GetFieldDirection();
+		if (Ball)
+		{
+			const FVector ToBall = (Ball->GetActorLocation() - OwnGoal->GetAimLocation()).GetSafeNormal2D();
+			if (FVector::DotProduct(ToBall, Direction) > 0.f)
+			{
+				Direction = ToBall;
+			}
+		}
+		OutSpot = OwnGoal->GetAimLocation() + Direction * Settings->SentinelWatchDistance;
+		OutSpot.Z = MyLocation.Z;
+		return true;
+	}
+	default:
+		break;
+	}
 
 	if (Band == EWB_FieldBand::None)
 	{
@@ -1295,7 +1785,6 @@ bool UBTTask_WBFieldSpot::ComputeSpot(const UBehaviorTreeComponent& OwnerComp, c
 
 	// Allied zone, in field coordinates: the own goal at its back, its far border toward the rest of the field.
 	const UWB_TeamZoneComponent* Zone = Layout->GetTeamZone(Team);
-	const UWB_TeamGoalComponent* OwnGoal = Bot.GetGoalToDefend();
 	if (!Zone || !OwnGoal)
 	{
 		return false;
@@ -1340,19 +1829,44 @@ bool UBTTask_WBFieldSpot::ComputeSpot(const UBehaviorTreeComponent& OwnerComp, c
 EBTNodeResult::Type UBTTask_WBFieldSpot::StartFieldTask(UBehaviorTreeComponent& OwnerComp, AWB_SoccerAIController_Base& Bot, FWB_FieldTaskMemory& Memory)
 {
 	FVector Target;
-	return ComputeSpot(OwnerComp, Bot, Target) ? EBTNodeResult::InProgress : EBTNodeResult::Failed;
+	return ComputeSpot(OwnerComp, Bot, Target, &Memory) ? EBTNodeResult::InProgress : EBTNodeResult::Failed;
 }
 
 EBTNodeResult::Type UBTTask_WBFieldSpot::TickFieldTask(UBehaviorTreeComponent& OwnerComp, AWB_SoccerAIController_Base& Bot, FWB_FieldTaskMemory& Memory, float DeltaSeconds)
 {
 	FVector Target;
-	if (!ComputeSpot(OwnerComp, Bot, Target))
+	if (!ComputeSpot(OwnerComp, Bot, Target, &Memory))
 	{
 		return EBTNodeResult::Failed;
 	}
-	if (UBlackboardComponent* Blackboard = OwnerComp.GetBlackboardComponent())
+	UBlackboardComponent* Blackboard = OwnerComp.GetBlackboardComponent();
+	const APawn* Me = Bot.GetPawn();
+	if (Blackboard)
 	{
 		Blackboard->SetValueAsVector(WBFieldKeys::TargetLocation, Target);
+	}
+	if (bFeintWhenPressed && Blackboard && Me)
+	{
+		// Carrier pressed from the front: feints sideways once the enemy in front is within FeintTriggerDistance (same command as the humans).
+		const AActor* Enemy = Cast<AActor>(Blackboard->GetValueAsObject(WBFieldKeys::NearestEnemy));
+		const FWB_FieldPlayerAISettings* Settings = WBFieldBT::GetSettings(OwnerComp);
+		if (Enemy && Settings)
+		{
+			const FVector ToEnemy = Enemy->GetActorLocation() - Me->GetActorLocation();
+			const FVector Ahead = (Target - Me->GetActorLocation()).GetSafeNormal2D();
+			if (ToEnemy.Size2D() <= Settings->FeintTriggerDistance && FVector::DotProduct(ToEnemy.GetSafeNormal2D(), Ahead) > 0.f)
+			{
+				UWB_AIDebugSubsystem* Debug = WBFieldBT::GetDebug(OwnerComp);
+				const float Side = (Debug && Debug->RandomRange(&Bot, -1.f, 1.f) < 0.f) ? -1.f : 1.f;
+				if (Bot.GetCommands()->Feint((-ToEnemy).GetSafeNormal2D().RotateAngleAxis(90.f * Side, FVector::UpVector)))
+				{
+					LogBranch(OwnerComp, Bot, FString::Printf(TEXT("Feint: %s at %.0f cm in front"), *Enemy->GetName(), ToEnemy.Size2D()));
+					// The Committed action branch waits for the end of the feint.
+					SetCommitted(OwnerComp, true);
+					return EBTNodeResult::InProgress;
+				}
+			}
+		}
 	}
 	if (!Bot.FieldMoveTo(Target, ResolveSprint(OwnerComp, Bot, Speed, SprintDistanceSetting, Target)))
 	{
@@ -1362,6 +1876,344 @@ EBTNodeResult::Type UBTTask_WBFieldSpot::TickFieldTask(UBehaviorTreeComponent& O
 	{
 		return EBTNodeResult::Succeeded;
 	}
+	if (Spot == EWB_AIFieldSpot::CarrierWait && Me)
+	{
+		// Waiting carrier: faces its allies coming into the enemy territory.
+		const AActor* Ally = Blackboard ? Cast<AActor>(Blackboard->GetValueAsObject(WBFieldKeys::PassTarget)) : nullptr;
+		const UWB_TeamGoalComponent* OwnGoal = Bot.GetGoalToDefend();
+		const FVector Look = Ally ? Ally->GetActorLocation() : (OwnGoal ? OwnGoal->GetAimLocation() : Me->GetActorLocation() + Me->GetActorForwardVector());
+		Bot.FieldTurnToward(Look - Me->GetActorLocation(), DeltaSeconds);
+		return EBTNodeResult::InProgress;
+	}
 	FaceBall(OwnerComp, Bot, DeltaSeconds);
 	return EBTNodeResult::InProgress;
+}
+
+// ---- Fetch Object (lots 7 and 8) ----
+
+UBTTask_WBFetchObject::UBTTask_WBFetchObject()
+{
+	NodeName = TEXT("WB Fetch Object");
+	ObjectKey.AddObjectFilter(this, GET_MEMBER_NAME_CHECKED(UBTTask_WBFetchObject, ObjectKey), AActor::StaticClass());
+}
+
+void UBTTask_WBFetchObject::InitializeFromAsset(UBehaviorTree& Asset)
+{
+	Super::InitializeFromAsset(Asset);
+	ResolveKey(ObjectKey, Asset);
+}
+
+FString UBTTask_WBFetchObject::GetStaticDescription() const
+{
+	return FString::Printf(TEXT("%s -> %s, size %d to %d, then %s%s"), *TaskLabel, *UEnum::GetDisplayValueAsText(Source).ToString(), MinRank, MaxRank,
+		*UEnum::GetDisplayValueAsText(ThrowContext).ToString(), bShieldCarry ? TEXT(" (shield carry)") : TEXT(""));
+}
+
+AActor* UBTTask_WBFetchObject::FindObject(const UBehaviorTreeComponent& OwnerComp, const AWB_SoccerAIController_Base& Bot) const
+{
+	const APawn* Me = Bot.GetPawn();
+	if (!Me)
+	{
+		return nullptr;
+	}
+	if (Source == EWB_AIFetchSource::Key)
+	{
+		const UBlackboardComponent* Blackboard = OwnerComp.GetBlackboardComponent();
+		return Blackboard ? Cast<AActor>(Blackboard->GetValue<UBlackboardKeyType_Object>(ObjectKey.GetSelectedKeyID())) : nullptr;
+	}
+	float Radius = 0.f;
+	if (!RadiusSetting.IsNone())
+	{
+		WBFieldBT::ReadSetting(OwnerComp, RadiusSetting, Radius);
+	}
+	FVector Center = Me->GetActorLocation();
+	if (Source == EWB_AIFetchSource::NearEnemyGoal)
+	{
+		const UWB_TeamGoalComponent* EnemyGoal = Bot.GetGoalToAttack();
+		if (!EnemyGoal)
+		{
+			return nullptr;
+		}
+		Center = EnemyGoal->GetAimLocation();
+	}
+	return Bot.FindSeenObject(MinRank, MaxRank, Center, Radius);
+}
+
+EBTNodeResult::Type UBTTask_WBFetchObject::StartFieldTask(UBehaviorTreeComponent& OwnerComp, AWB_SoccerAIController_Base& Bot, FWB_FieldTaskMemory& Memory)
+{
+	const UWB_TeamCoordinatorComponent* Coordinator = CoordinatorOf(Bot);
+	if (Bot.GetPlayerStateComponent()->IsHoldingAnything() || !Coordinator)
+	{
+		return EBTNodeResult::Failed;
+	}
+	// A search with no result a moment ago: not again before SearchRetryDelay.
+	if (Source != EWB_AIFetchSource::Key && Coordinator->IsSearchBlocked(Bot.GetPawn()))
+	{
+		return EBTNodeResult::Failed;
+	}
+	Memory.Actor = FindObject(OwnerComp, Bot);
+	return EBTNodeResult::InProgress;
+}
+
+EBTNodeResult::Type UBTTask_WBFetchObject::TickFieldTask(UBehaviorTreeComponent& OwnerComp, AWB_SoccerAIController_Base& Bot, FWB_FieldTaskMemory& Memory, float DeltaSeconds)
+{
+	UBlackboardComponent* Blackboard = OwnerComp.GetBlackboardComponent();
+	APawn* Me = Bot.GetPawn();
+	const UWB_SoccerAIProfile* Profile = Bot.GetActiveProfile();
+	UWB_TeamCoordinatorComponent* Coordinator = CoordinatorOf(Bot);
+	if (!Blackboard || !Me || !Profile || !Coordinator)
+	{
+		return EBTNodeResult::Failed;
+	}
+	if (Bot.GetPlayerStateComponent()->IsHoldingAnything())
+	{
+		if (Bot.GetCommands()->IsHoldingBall())
+		{
+			return EBTNodeResult::Failed;
+		}
+		AActor* Held = UWB_FieldAIMeasureLibrary::GetHeldObject(Me);
+		Blackboard->SetValueAsEnum(WBFieldKeys::ThrowContext, static_cast<uint8>(ThrowContext));
+		if (Source == EWB_AIFetchSource::NearEnemyGoal)
+		{
+			// Clearing the enemy goal: the clear path throw goes away from the goal (out of the ray grid).
+			if (const UWB_TeamGoalComponent* EnemyGoal = Bot.GetGoalToAttack())
+			{
+				Blackboard->SetValueAsVector(WBFieldKeys::TargetLocation, EnemyGoal->GetAimLocation());
+			}
+		}
+		if (bShieldCarry)
+		{
+			Coordinator->SetCarryingShield(Me, true);
+		}
+		else
+		{
+			Blackboard->SetValueAsObject(WBFieldKeys::HeldObject, Held);
+		}
+		LogBranch(OwnerComp, Bot, FString::Printf(TEXT("%s: holds %s"), *(TaskLabel.IsEmpty() ? GetNodeName() : TaskLabel), Held ? *Held->GetName() : TEXT("an object")));
+		return EBTNodeResult::Succeeded;
+	}
+
+	AActor* Object = Memory.Actor.Get();
+	if (!Object || (Source != EWB_AIFetchSource::Key && Memory.Elapsed - Memory.Value > 1.f))
+	{
+		// Looked for again now and then (technical cadence of a second): the memory of seen objects changes as the bot looks around.
+		Object = FindObject(OwnerComp, Bot);
+		Memory.Actor = Object;
+		Memory.Value = Memory.Elapsed;
+	}
+	if (!Object)
+	{
+		float SearchDuration = 0.f;
+		if (SearchDurationSetting.IsNone() || !WBFieldBT::ReadSetting(OwnerComp, SearchDurationSetting, SearchDuration) || Memory.Elapsed > SearchDuration)
+		{
+			Coordinator->NotifySearchFailed(Me);
+			if (bShieldCarry)
+			{
+				Coordinator->NotifySentinelSearchFailed(Me);
+			}
+			LogBranch(OwnerComp, Bot, FString::Printf(TEXT("%s: no object found"), *(TaskLabel.IsEmpty() ? GetNodeName() : TaskLabel)));
+			return EBTNodeResult::Failed;
+		}
+		// Looks around (the sight fills the memory of seen objects): turns on the spot.
+		Bot.FieldStop();
+		Bot.FieldTurnToward(Me->GetActorForwardVector().RotateAngleAxis(60.f, FVector::UpVector), DeltaSeconds);
+		return EBTNodeResult::InProgress;
+	}
+
+	// Go to the near side of the object, face it, grab (a new try every half second, technical cadence).
+	FVector Origin;
+	FVector Extent;
+	Object->GetActorBounds(true, Origin, Extent);
+	const FVector Closest = FBox(Origin - Extent, Origin + Extent).GetClosestPointTo(Me->GetActorLocation());
+	const bool bSprint = !Bot.GetCommands()->IsExhausted() && FVector::Dist2D(Closest, Me->GetActorLocation()) > Profile->FieldPlayer.ChaseSprintDistance;
+	if (Bot.FieldMoveTo(Closest, bSprint, Profile->GrabRange * 0.5f))
+	{
+		Bot.FieldTurnToward(Origin - Me->GetActorLocation(), DeltaSeconds);
+		if (Memory.Phase == 0 || Memory.Elapsed - Memory.Value2 > 0.5f)
+		{
+			// Shield: marked as carried before the grab, so that the coordinator never sees the object "in hands" (BT_Lancer) in between.
+			if (bShieldCarry)
+			{
+				Coordinator->SetCarryingShield(Me, true);
+			}
+			else
+			{
+				// Written before the grab: the coordinator may see the object "in hands" before this task does (BT_Lancer must read the right context).
+				Blackboard->SetValueAsEnum(WBFieldKeys::ThrowContext, static_cast<uint8>(ThrowContext));
+			}
+			Bot.GetCommands()->Grab();
+			Memory.Phase = 1;
+			Memory.Value2 = Memory.Elapsed;
+		}
+	}
+	return EBTNodeResult::InProgress;
+}
+
+void UBTTask_WBFetchObject::EndFieldTask(UBehaviorTreeComponent& OwnerComp, AWB_SoccerAIController_Base* Bot, FWB_FieldTaskMemory& Memory)
+{
+	// Not taken after all: no transport, no reason to throw.
+	if (Bot && !Bot->GetPlayerStateComponent()->IsHoldingAnything())
+	{
+		if (bShieldCarry)
+		{
+			if (UWB_TeamCoordinatorComponent* Coordinator = CoordinatorOf(*Bot))
+			{
+				Coordinator->SetCarryingShield(Bot->GetPawn(), false);
+			}
+		}
+		else if (UBlackboardComponent* Blackboard = OwnerComp.GetBlackboardComponent())
+		{
+			Blackboard->SetValueAsEnum(WBFieldKeys::ThrowContext, static_cast<uint8>(EWB_ThrowContext::None));
+		}
+	}
+	Super::EndFieldTask(OwnerComp, Bot, Memory);
+}
+
+// ---- Place Shield (lot 8) ----
+
+UBTTask_WBPlaceShield::UBTTask_WBPlaceShield()
+{
+	NodeName = TEXT("WB Place Shield");
+}
+
+EBTNodeResult::Type UBTTask_WBPlaceShield::StartFieldTask(UBehaviorTreeComponent& OwnerComp, AWB_SoccerAIController_Base& Bot, FWB_FieldTaskMemory& Memory)
+{
+	const APawn* Me = Bot.GetPawn();
+	AActor* Held = UWB_FieldAIMeasureLibrary::GetHeldObject(Me);
+	if (!Held || !Bot.GetGoalToDefend())
+	{
+		return EBTNodeResult::Failed;
+	}
+	Memory.Actor = Held;
+	return EBTNodeResult::InProgress;
+}
+
+EBTNodeResult::Type UBTTask_WBPlaceShield::TickFieldTask(UBehaviorTreeComponent& OwnerComp, AWB_SoccerAIController_Base& Bot, FWB_FieldTaskMemory& Memory, float DeltaSeconds)
+{
+	UBlackboardComponent* Blackboard = OwnerComp.GetBlackboardComponent();
+	APawn* Me = Bot.GetPawn();
+	const UWB_SoccerAIProfile* Profile = Bot.GetActiveProfile();
+	AActor* Object = Memory.Actor.Get();
+	UWB_TeamCoordinatorComponent* Coordinator = CoordinatorOf(Bot);
+	if (!Blackboard || !Me || !Profile || !Coordinator)
+	{
+		return EBTNodeResult::Failed;
+	}
+	if (Memory.Phase == 1)
+	{
+		// Dropped: waits for the object to settle (ShieldSettleTime of the goalkeeper), facing it.
+		Bot.FieldStop();
+		if (Object)
+		{
+			Bot.FieldTurnToward(Object->GetActorLocation() - Me->GetActorLocation(), DeltaSeconds);
+		}
+		return Memory.Elapsed >= Memory.Value ? EBTNodeResult::Succeeded : EBTNodeResult::InProgress;
+	}
+	if (!Object || UWB_FieldAIMeasureLibrary::GetHeldObject(Me) != Object)
+	{
+		// Lost on the way (hit, dropped).
+		return EBTNodeResult::Failed;
+	}
+	const FWB_FieldPlayerAISettings& Settings = Profile->FieldPlayer;
+	if (Blackboard->GetValueAsFloat(WBFieldKeys::CarrierToOwnGoalDist) < Settings.SentinelInterruptDistance)
+	{
+		// Enemy carrier close to the goal: gets rid of the object. It becomes "in hands" for BT_Lancer (in view: charged throw, else drop).
+		Coordinator->SetCarryingShield(Me, false);
+		Blackboard->SetValueAsEnum(WBFieldKeys::ThrowContext, static_cast<uint8>(EWB_ThrowContext::Sentinel));
+		Blackboard->SetValueAsObject(WBFieldKeys::HeldObject, Object);
+		LogBranch(OwnerComp, Bot, TEXT("Shield transport interrupted: enemy carrier close to the goal"));
+		return EBTNodeResult::Failed;
+	}
+	if (Memory.Elapsed > Profile->ShieldTaskTimeout)
+	{
+		Bot.GetCommands()->Drop();
+		LogBranch(OwnerComp, Bot, TEXT("Shield transport too long (ShieldTaskTimeout): drops the object"));
+		return EBTNodeResult::Failed;
+	}
+	const FVector Target = Bot.GetShieldTargetFor(Object, Bot.GetSizeRankOf(Object));
+	FVector Landing;
+	if (Bot.PredictObjectLanding(Object, Landing) && FVector::Dist2D(Landing, Target) <= Profile->ShieldDropTolerance)
+	{
+		Bot.FieldStop();
+		Bot.GetCommands()->Drop();
+		Memory.Phase = 1;
+		Memory.Value = Memory.Elapsed + Profile->ShieldSettleTime;
+		LogBranch(OwnerComp, Bot, FString::Printf(TEXT("Shield: %s dropped in front of the goal"), *Object->GetName()));
+		return EBTNodeResult::InProgress;
+	}
+	// The object is carried in front: walk so that the object (not the bot) reaches the target.
+	FVector HeldOrigin;
+	FVector HeldExtent;
+	Object->GetActorBounds(true, HeldOrigin, HeldExtent);
+	const FVector Offset = (HeldOrigin - Me->GetActorLocation()) * FVector(1.f, 1.f, 0.f);
+	if (Bot.FieldMoveTo(Target - Offset, false, Profile->ShieldDropTolerance * 0.5f))
+	{
+		// There, but the landing is not predicted: drop anyway.
+		Bot.GetCommands()->Drop();
+		Memory.Phase = 1;
+		Memory.Value = Memory.Elapsed + Profile->ShieldSettleTime;
+	}
+	return EBTNodeResult::InProgress;
+}
+
+void UBTTask_WBPlaceShield::EndFieldTask(UBehaviorTreeComponent& OwnerComp, AWB_SoccerAIController_Base* Bot, FWB_FieldTaskMemory& Memory)
+{
+	if (Bot)
+	{
+		if (UWB_TeamCoordinatorComponent* Coordinator = CoordinatorOf(*Bot))
+		{
+			Coordinator->SetCarryingShield(Bot->GetPawn(), false);
+		}
+	}
+	Super::EndFieldTask(OwnerComp, Bot, Memory);
+}
+
+// ---- Shoot (lot 6) ----
+
+UBTTask_WBShoot::UBTTask_WBShoot()
+{
+	NodeName = TEXT("WB Shoot");
+	TargetKey.SelectedKeyName = WBFieldKeys::ThrowPoint;
+	ChargeMode = EWB_AIKickCharge::Setting;
+	ChargeSetting = TEXT("ShotCharge");
+	AimErrorSetting = TEXT("ShotAimError");
+}
+
+EBTNodeResult::Type UBTTask_WBShoot::StartFieldTask(UBehaviorTreeComponent& OwnerComp, AWB_SoccerAIController_Base& Bot, FWB_FieldTaskMemory& Memory)
+{
+	UBlackboardComponent* Blackboard = OwnerComp.GetBlackboardComponent();
+	const FWB_FieldPlayerAISettings* Settings = WBFieldBT::GetSettings(OwnerComp);
+	const UWB_TeamGoalComponent* Goal = Bot.GetGoalToAttack();
+	const APawn* Me = Bot.GetPawn();
+	if (!Blackboard || !Settings || !Goal || !Me || !Bot.GetCommands()->IsHoldingBall())
+	{
+		return EBTNodeResult::Failed;
+	}
+	FVector Ball;
+	const FVector From = GetBallLocation(OwnerComp, Bot, Ball) ? Ball : Me->GetActorLocation();
+	TArray<FWB_AIRay> Lines;
+	UWB_FieldAIMeasureLibrary::CountBlockedShotLines(Me, From, Goal, Settings->ShotLineCount, Settings->PassLineBlockMinSizeRank, Me, Lines);
+	TArray<FVector> Free;
+	for (const FWB_AIRay& Line : Lines)
+	{
+		if (!Line.bBlocked)
+		{
+			Free.Add(Line.End);
+		}
+	}
+	FVector Aim = Goal->GetAimLocation();
+	if (!Free.IsEmpty())
+	{
+		// One of the free lines, drawn from the stream of the bot (same seed, same shots).
+		UWB_AIDebugSubsystem* Debug = WBFieldBT::GetDebug(OwnerComp);
+		const int32 Index = Debug ? FMath::Clamp(FMath::FloorToInt(Debug->RandomRange(&Bot, 0.f, static_cast<float>(Free.Num()))), 0, Free.Num() - 1) : Free.Num() / 2;
+		Aim = Free[Index];
+	}
+	else if (!Lines.IsEmpty())
+	{
+		Aim = Lines[Lines.Num() / 2].End;
+	}
+	Blackboard->SetValueAsVector(WBFieldKeys::ThrowPoint, Aim);
+	LogBranch(OwnerComp, Bot, FString::Printf(TEXT("Shot: %d free line(s) of %d"), Free.Num(), Lines.Num()));
+	return Super::StartFieldTask(OwnerComp, Bot, Memory);
 }

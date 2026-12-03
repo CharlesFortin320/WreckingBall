@@ -65,6 +65,20 @@ public:
 	static float MeasureWallAheadRatio(const UObject* WorldContextObject, FVector Origin, FVector Direction, float FullAngle, float Range, int32 RayCount,
 		const AActor* IgnoreActor, TArray<FWB_AIRay>& OutRays);
 
+	/**
+	 * Wall ahead (carrier kick into the wall): the breakable wall (IsBreakableWall) met first by the rays of the wall fan, the one hit by most rays.
+	 * None when no ray meets a breakable wall.
+	 */
+	static AActor* FindWallAhead(const UObject* WorldContextObject, const FVector& Origin, const FVector& Direction, float FullAngle, float Range, int32 RayCount,
+		const AActor* IgnoreActor);
+
+	/**
+	 * P3: first object of size rank MinRank to MaxRank on the straight line From - To (pawns ignored). OutDistanceToEnd: its distance (2D) to To.
+	 * None when the line has no such object.
+	 */
+	static AActor* FindPassLineObject(const UObject* WorldContextObject, const FVector& From, const FVector& To, int32 MinRank, int32 MaxRank,
+		const TArray<AActor*>& IgnoreActors, float& OutDistanceToEnd);
+
 	/** True when Actor can be broken by the bots: a Geometry Collection (destructible wall) or a locked door. */
 	UFUNCTION(BlueprintPure, Category = "FieldAI|Measures")
 	static bool IsBreakableWall(const AActor* Actor);
@@ -112,10 +126,11 @@ public:
 	 * Path or wall (defense chase): compares the NavMesh path to Target with the straight way through the first wall seen on the line.
 	 * The wall counts only when it is breakable, already damaged, not remembered as unbreakable (IsUnbreakable), and its health is at most MaxWallHealth
 	 * (a charged Dash breaks it). Returns true when the straight way is at least ShortcutRatio shorter. OutWall: the wall of the straight way.
+	 * OutRays (debug layer, optional): the NavMesh path segments (not blocked) and the straight way through the wall (blocked).
 	 */
 	static bool ComparePathWithWall(const APawn* Pawn, const FVector& Target, float ShortcutRatio, float MaxWallHealth, TFunctionRef<bool(const AActor*)> IsUnbreakable,
-		AActor*& OutWall, float& OutPathLength, float& OutWallWayLength);
+		AActor*& OutWall, float& OutPathLength, float& OutWallWayLength, TArray<FWB_AIRay>* OutRays = nullptr);
 
-	/** Length (cm, 2D) of the NavMesh path of Pawn to Target. False when there is no complete path. */
-	static bool GetNavPathLength(const APawn* Pawn, const FVector& Target, float& OutLength);
+	/** Length (cm, 2D) of the NavMesh path of Pawn to Target. False when there is no complete path. OutPoints (optional): the points of the path. */
+	static bool GetNavPathLength(const APawn* Pawn, const FVector& Target, float& OutLength, TArray<FVector>* OutPoints = nullptr);
 };

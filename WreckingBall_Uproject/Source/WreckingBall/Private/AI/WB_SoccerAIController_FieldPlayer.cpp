@@ -14,7 +14,11 @@
 #include "Match/Format/WB_MatchFormatData.h"
 #include "Match/Roster/WB_TeamRosterComponent.h"
 #include "Components/PrimitiveComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "AI/FieldPlayer/WB_FieldAIMeasureLibrary.h"
+#include "EngineUtils.h"
 #include "Player/Command/WB_PlayerCommandComponent.h"
+#include "Player/State/WB_PlayerStateComponent.h"
 
 void AWB_SoccerAIController_Base::TryStartFieldTree()
 {
@@ -158,6 +162,25 @@ bool AWB_SoccerAIController_Base::FieldMoveTo(const FVector& Target, bool bSprin
 	}
 	Commands->SetSprinting(bSprint);
 	MoveTowardLocation(Me, Target);
+
+	// Blocked path (lot 9): almost no progress during PathBlockedTime -> look for a physics object in the way.
+	const FWB_FieldPlayerAISettings& Settings = Profile->FieldPlayer;
+	const double Now = GetWorld()->GetTimeSeconds();
+	FieldMoveTarget = Target;
+	if (FieldProgressTime < 0.0)
+	{
+		FieldProgressLocation = Me->GetActorLocation();
+		FieldProgressTime = Now;
+	}
+	else if (Now - FieldProgressTime >= Settings.PathBlockedTime)
+	{
+		if (!PathBlocker.IsValid() && FVector::Dist2D(Me->GetActorLocation(), FieldProgressLocation) < Settings.PathBlockedMinProgress)
+		{
+			CheckFieldPathBlocked(Me, Target);
+		}
+		FieldProgressLocation = Me->GetActorLocation();
+		FieldProgressTime = Now;
+	}
 	return false;
 }
 
@@ -168,6 +191,96 @@ void AWB_SoccerAIController_Base::FieldStop()
 		Commands->StopMoving();
 		Commands->SetSprinting(false);
 	}
+	FieldProgressTime = -1.0;
+}
+
+void AWB_SoccerAIController_Base::CheckFieldPathBlocked(const ACharacter* Me, const FVector& Target)
+{
+	const UWB_SoccerAIProfile* Profile = GetActiveProfile();
+	if (!Me || !Profile || PlayerStateComp->IsHoldingAnything())
+	{
+		return;
+	}
+	// Capsule-wide sweep toward the next point of the path (or the target), PathBlockProbeDistance long.
+	const FVector Start = Me->GetActorLocation();
+	const FVector Next = PathPoints.IsValidIndex(PathIndex) ? PathPoints[PathIndex] : Target;
+	const FVector Direction = (Next - Start).GetSafeNormal2D();
+	if (Direction.IsNearlyZero())
+	{
+		return;
+	}
+	const float Radius = Me->GetCapsuleComponent()->GetScaledCapsuleRadius();
+	FCollisionObjectQueryParams Objects;
+	Objects.AddObjectTypesToQuery(ECC_PhysicsBody);
+	Objects.AddObjectTypesToQuery(ECC_WorldDynamic);
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(WBFieldPathBlocked), false, Me);
+	TArray<FHitResult> Hits;
+	GetWorld()->SweepMultiByObjectType(Hits, Start, Start + Direction * Profile->FieldPlayer.PathBlockProbeDistance, FQuat::Identity, Objects,
+		FCollisionShape::MakeSphere(Radius), Params);
+
+	// Priority of the design: Large, XLarge, then Medium (Small and smaller are pushed through).
+	AActor* Best = nullptr;
+	int32 BestPriority = INDEX_NONE;
+	for (const FHitResult& Hit : Hits)
+	{
+		AActor* Actor = Hit.GetActor();
+		const UPrimitiveComponent* Body = Hit.GetComponent();
+		if (!Actor || Cast<APawn>(Actor) || !Body || !Body->IsSimulatingPhysics())
+		{
+			continue;
+		}
+		const int32 Rank = GetCachedSizeRank(Actor);
+		const int32 Priority = Rank == 3 ? 3 : (Rank == 4 ? 2 : (Rank == 2 ? 1 : INDEX_NONE));
+		if (Priority > BestPriority)
+		{
+			Best = Actor;
+			BestPriority = Priority;
+		}
+	}
+	if (Best)
+	{
+		PathBlocker = Best;
+	}
+}
+
+AActor* AWB_SoccerAIController_Base::FindSeenObject(int32 MinRank, int32 MaxRank, const FVector& Center, float Radius) const
+{
+	const APawn* Me = GetPawn();
+	if (!Me)
+	{
+		return nullptr;
+	}
+	// Objects held by a player are not candidates.
+	TSet<const AActor*> Held;
+	for (TActorIterator<APawn> It(GetWorld()); It; ++It)
+	{
+		if (const AActor* Object = UWB_FieldAIMeasureLibrary::GetHeldObject(*It))
+		{
+			Held.Add(Object);
+		}
+	}
+	AActor* Best = nullptr;
+	double BestDistSq = TNumericLimits<double>::Max();
+	for (const FWB_SeenObject& Seen : SeenObjects)
+	{
+		AActor* Actor = Seen.Actor.Get();
+		if (!Actor || Seen.SizeRank < MinRank || Seen.SizeRank > MaxRank || Held.Contains(Actor))
+		{
+			continue;
+		}
+		const FVector Location = Actor->GetActorLocation();
+		if (Radius > 0.f && FVector::Dist2D(Location, Center) > Radius)
+		{
+			continue;
+		}
+		const double DistSq = FVector::DistSquared2D(Location, Me->GetActorLocation());
+		if (DistSq < BestDistSq)
+		{
+			BestDistSq = DistSq;
+			Best = Actor;
+		}
+	}
+	return Best;
 }
 
 float AWB_SoccerAIController_Base::FieldTurnToward(const FVector& Direction, float DeltaSeconds)

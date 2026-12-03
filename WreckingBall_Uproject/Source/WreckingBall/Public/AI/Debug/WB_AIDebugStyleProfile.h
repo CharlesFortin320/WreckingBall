@@ -184,4 +184,92 @@ public:
 	/** Width of the bot card (right column). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spacing")
 	float CardColumnWidth = 330.f;
+
+	// ---- God View (lot 3) ----
+
+	/** God View starts orthographic (true) or in perspective. The toolbar switches it. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "God View")
+	bool bGodViewOrthographic = true;
+
+	/** Height of the God View above the highest point of the field, in cm (orthographic; the perspective backs off to fit the field). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "God View", meta = (ClampMin = "100", Units = "Centimeters"))
+	float GodViewHeight = 3000.f;
+
+	/** Margin around the field when the God View frames it, as a share of its size (0.1 = 10 %). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "God View", meta = (ClampMin = "0"))
+	float GodViewFramingMargin = 0.08f;
+
+	/** Width / height of the God View, to fit the field (16:9 like the game camera). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "God View", meta = (ClampMin = "0.5"))
+	float GodViewAspectRatio = 1.7778f;
+
+	/** Field of view of the God View in perspective, in degrees. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "God View", meta = (ClampMin = "10", ClampMax = "120", Units = "Degrees"))
+	float GodViewPerspectiveFOV = 50.f;
+
+	/** Zoom of one mouse wheel notch (1.15: 15 % closer or farther). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "God View", meta = (ClampMin = "1.01"))
+	float GodViewZoomStep = 1.15f;
+
+	/** Closest zoom, as a share of the automatic framing (0.2: five times closer). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "God View", meta = (ClampMin = "0.05"))
+	float GodViewZoomMin = 0.2f;
+
+	/** Farthest zoom, as a share of the automatic framing. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "God View", meta = (ClampMin = "1"))
+	float GodViewZoomMax = 2.5f;
+
+	/** Left click in the God View: the bot nearest to the mouse ray within this distance (cm) is selected. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "God View", meta = (ClampMin = "10", Units = "Centimeters"))
+	float GodViewPickRadius = 150.f;
+
+	// ---- World labels (lot 3) ----
+
+	/** Height of the bot labels above the character, in cm. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World labels", meta = (Units = "Centimeters"))
+	float LabelHeight = 190.f;
+
+	/** Size of the bot labels (1 = the debug text size). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World labels", meta = (ClampMin = "0.3"))
+	float LabelFontScale = 1.1f;
+
+	// ---- 3D layers (lot 5) ----
+
+	/** Free ray or line (shot line, pass line, grid ray not blocked). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "3D layers")
+	FLinearColor LayerClear = FLinearColor(FColor(0x7E, 0xE2, 0xA8));
+
+	/** Blocked ray or line (by an object, an enemy or a wall). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "3D layers")
+	FLinearColor LayerBlocked = FLinearColor(FColor(0xF8, 0x71, 0x71));
+
+	/** NavMesh path of the Path vs wall layer. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "3D layers")
+	FLinearColor LayerPath = FLinearColor(FColor(0x7F, 0xB2, 0xFF));
+
+	/** Straight way through the wall of the Path vs wall layer. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "3D layers")
+	FLinearColor LayerWallWay = FLinearColor(FColor(0xF5, 0xC5, 0x24));
+
+	/** Line to the marking target. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "3D layers")
+	FLinearColor LayerTarget = FLinearColor(FColor(0xA7, 0x8B, 0xFA));
+
+	/** Box of a wall remembered as unbreakable. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "3D layers")
+	FLinearColor LayerUnbreakable = FLinearColor(FColor(0xF8, 0x71, 0x71));
+
+	/** Mark of a destruction token holder. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "3D layers")
+	FLinearColor LayerToken = FLinearColor(FColor(0xF5, 0xC5, 0x24));
+
+	/** Thickness of the lines of the 3D layers. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "3D layers", meta = (ClampMin = "0"))
+	float LayerThickness = 2.f;
+
+	// ---- Tests (lot 6) ----
+
+	/** Free ball at a point: height above the point where the ball is dropped, in cm. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tests", meta = (ClampMin = "0", Units = "Centimeters"))
+	float FreeBallDropHeight = 60.f;
 };

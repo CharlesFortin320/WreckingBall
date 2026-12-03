@@ -142,6 +142,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "AI Inspector", meta = (ClampMin = "0.1", Units = "Seconds"))
 	float AIInspectorRefreshInterval = 0.5f;
 
+	/** Folder of the debug presets of the field AI (DA_AIDebugPreset_*, Save current as preset). Empty: saving a preset is refused with a warning. */
+	UPROPERTY(Config, EditAnywhere, Category = "AI Inspector", meta = (ContentDir))
+	FDirectoryPath AIDebugPresetFolder;
+
 	virtual FName GetCategoryName() const override { return TEXT("Editor"); }
 };
 

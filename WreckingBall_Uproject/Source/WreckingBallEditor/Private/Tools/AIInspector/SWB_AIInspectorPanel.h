@@ -11,15 +11,16 @@
 #include "Widgets/SCompoundWidget.h"
 
 class AController;
+class UWB_AIDebugSubsystem;
 class STextBlock;
 class SVerticalBox;
 struct FSlateBrush;
 
 /**
- * WB Tools > Debug > AI Inspector (devis outils de debug de l'IA, lots 1 and 2): toolbar, bot list (mixing table), priority ladder with its hover,
- * decision log and bot card, laid out like the mockup with the colors of DA_AIDebugStyle_Default. Reads the PIE world through the runtime API of the
- * field AI, refreshed by its delegates and a slow refresh for the values that change all the time. Switches, Solo / Mute, Pause, cameras and layers
- * are shown inactive until their lots (3 to 5).
+ * WB Tools > Debug > AI Inspector (devis outils de debug de l'IA, lots 1 to 6): toolbar (pause, step, overrides counter, cameras, labels,
+ * 3D layers, pages), bot list (mixing table with Solo / Mute), priority ladder with its hover and switches, decision log, bot card, page of every switch
+ * and coordinator lock, and the Tests page (provoked situations, seed, presets). Laid out like the mockup with the colors of DA_AIDebugStyle_Default.
+ * Reads and drives the PIE world only through the runtime API of the field AI (UWB_AIDebugSubsystem), refreshed by its delegates and a slow refresh.
  */
 class SWB_AIInspectorPanel : public SCompoundWidget
 {
@@ -43,12 +44,19 @@ private:
 	TSharedRef<SWidget> MakeLadderRow(int32 Number, const FWB_AIBranchState& Branch, const FWB_AIDecisionSnapshot& Snapshot, bool bExpand);
 	TSharedRef<SWidget> MakeHover(int32 Number, const FWB_AIBranchState& Branch, const FWB_AIDecisionSnapshot& Snapshot);
 	TSharedRef<SWidget> MakeStateShape(EWB_AIBranchStatus Status, float Size);
-	TSharedRef<SWidget> MakeSwitch(EWB_AIGateMode Mode);
+	TSharedRef<SWidget> MakeSwitch(EWB_AIGateMode Mode, const FGameplayTag& GateTag);
+	TSharedRef<SWidget> MakeScopeSelector();
+	void BuildLadderPage(UWB_AIDebugSubsystem* Debug);
+	void BuildSwitchesPage(UWB_AIDebugSubsystem* Debug);
+	void BuildTestsPage(UWB_AIDebugSubsystem* Debug);
 	TSharedRef<SWidget> MakeLog();
 	TSharedRef<SWidget> MakeCardBlock(const FString& Title, const TArray<TPair<FString, FString>>& Rows);
 	TSharedRef<SWidget> MakeSectionTitle(const FString& Title);
 	TSharedRef<SWidget> MakeCardFrame(TSharedRef<SWidget> Content);
-	TSharedRef<SWidget> MakeButton(const FString& Label, bool bEnabled, FOnClicked OnClicked, bool bChosen = false);
+	TSharedRef<SWidget> MakeButton(const FString& Label, bool bEnabled, FOnClicked OnClicked, bool bChosen = false, TOptional<FLinearColor> TextColor = TOptional<FLinearColor>());
+
+	/** Width for a wrap box in Column: its width at the last frame minus Reserved (what sits beside the wrap box). */
+	float WrapWidth(const TSharedPtr<SVerticalBox>& Column, float Reserved) const;
 
 	// ---- Style ----
 	FSlateFontInfo Font(bool bMono, float PixelSize, FName Typeface = TEXT("Regular")) const;
@@ -61,6 +69,10 @@ private:
 	FReply OnSelectBot(TWeakObjectPtr<AController> Bot);
 	FReply OnSelectPage(EWB_AIInspectorPage NewPage);
 	FReply OnCopyLog();
+	/** Click that runs Action on the subsystem of the PIE world (when there is one), then refreshes the panel. */
+	FOnClicked Act(TFunction<void(UWB_AIDebugSubsystem&)> Action);
+	/** Sets the switch of Tag at the scope chosen in the panel, with the value typed for it. */
+	void ApplyGate(const FGameplayTag& GateTag, EWB_AIGateMode Mode);
 
 	TStrongObjectPtr<UWB_AIInspectorListener> Listener;
 	TStrongObjectPtr<UWB_AIDebugStyleProfile> Style;
@@ -71,10 +83,22 @@ private:
 	TSharedPtr<SVerticalBox> CenterBox;
 	TSharedPtr<SVerticalBox> RightBox;
 
+	/** Selected bot, read from the subsystem at each rebuild (the selection lives in the runtime: camera, labels, layers). */
 	TWeakObjectPtr<AController> SelectedBot;
 	EWB_AIInspectorPage Page = EWB_AIInspectorPage::Ladder;
+	EWB_AIGateScope GateScope = EWB_AIGateScope::Bot;
+	TMap<FGameplayTag, float> ForcedValues;
+	bool bShowOverrides = false;
+	bool bShowLayers = false;
+	FString PresetName;
+	int32 SeedValue = 0;
+	FString LastMessage;
 	TSet<EWB_AILogKind> HiddenLogKinds;
+	/** A click of the panel: rebuilt at the next check. */
 	bool bDirty = true;
+	/** An event of the AI (decision, log, pause...): rebuilt at most once per AIInspectorRefreshInterval, so a 4v4 does not rebuild the panel every tenth of a second. */
+	bool bEventDirty = false;
 	double NextSlowRefresh = 0.0;
+	double NextEventRebuild = 0.0;
 	bool bWasInPIE = false;
 };
