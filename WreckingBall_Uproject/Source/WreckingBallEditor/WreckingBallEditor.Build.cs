@@ -38,5 +38,10 @@ public class WreckingBallEditor : ModuleRules
 
 		// WB Tools > Level > Sort Level: moves painted foliage instances to the foliage actor of another level.
 		PrivateDependencyModuleNames.Add("Foliage");
+
+		// WB Tools AI Builder (devis IA champ): builds the Blackboard and the Behavior Tree graphs from a JSON description.
+		// AI Inspector (devis outils de debug de l'IA): reads the field AI structs of the game module (AIModule types in their headers).
+		PublicDependencyModuleNames.Add("AIModule");
+		PrivateDependencyModuleNames.AddRange(new string[] { "AIGraph", "BehaviorTreeEditor", "Json", "GraphEditor" });
 	}
 }

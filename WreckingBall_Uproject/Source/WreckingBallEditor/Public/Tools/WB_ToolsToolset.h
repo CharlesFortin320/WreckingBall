@@ -3,6 +3,8 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Tools/AIBuilder/WB_AIBuilderLibrary.h"
+#include "Tools/AIInspector/WB_AIInspectorLibrary.h"
 #include "Tools/Collections/WB_CollectionsLibrary.h"
 #include "Tools/DebugKeys/WB_DebugKeysLibrary.h"
 #include "Tools/FieldLayout/WB_FieldLayoutLibrary.h"
@@ -128,4 +130,39 @@ public:
 
 	UFUNCTION(meta = (AICallable), Category = "WB Tools|Debug Keys")
 	static bool SetDebugKeyDescription(const FString& Asset, FGuid NodeGuid, const FString& Description);
+
+	/**
+	 * Builds BB_FieldPlayer, BT_Lancer and BT_FieldPlayer (devis IA champ) from Config/WBTools/FieldPlayerAI.json and saves them.
+	 * The trees are rebuilt from scratch: change the description, never the assets. Run it outside PIE.
+	 */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|AI")
+	static FWB_AIBuildReport BuildFieldPlayerAI();
+
+	/** Field bots of the running PIE, with their card (band, task, mode, zone, target, energy, tokens, pause). Empty outside PIE. */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|AI")
+	static TArray<FWB_AIBotCard> GetAIBots();
+
+	/**
+	 * Decision snapshot of a field bot of the running PIE: the root branches with their state and reason, the active chain and its conditions.
+	 * @param BotName Display name without spaces (e.g. RedLeft, from GetAIBots) or the actor name of the bot or of its pawn.
+	 */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|AI")
+	static FWB_AIDecisionSnapshot GetAIBotSnapshot(const FString& BotName);
+
+	/**
+	 * Decision log of a field bot of the running PIE, as a Markdown table (oldest first).
+	 * @param BotName Display name without spaces (e.g. RedLeft) or the actor name of the bot or of its pawn.
+	 */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|AI")
+	static FString GetAIBotLog(const FString& BotName);
+
+	/**
+	 * Running PIE: gives a field bot the nearest free object through the real grab command, with the reason of the throw (BT_Lancer branch).
+	 * @param BotName Display name without spaces (e.g. RedLeft) or the actor name of the bot or of its pawn.
+	 * @param Context None (team situation: Attack or Defense default), ClearPath, Sentinel, DefenseHarass or ScoutHarass.
+	 * @param SizeRank Size of the object: 1 Small, 2 Medium, 3 Large, 4 XLarge; -1 any.
+	 * @return Name of the object given, empty when none (reason in the log of the bot).
+	 */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|AI")
+	static FString GiveObjectToAIBot(const FString& BotName, const FString& Context, int32 SizeRank = -1);
 };

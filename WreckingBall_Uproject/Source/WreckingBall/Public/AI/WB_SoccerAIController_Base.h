@@ -136,6 +136,59 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "SoccerAI")
 	void SetBrainPaused(bool bPaused);
 
+	// ---- Field player of the 4v4 (devis IA champ) ----
+
+	/**
+	 * True: on a field place of a format with a dedicated goalkeeper (4v4), the bot runs the Behavior Tree AIProfile->FieldPlayer.BehaviorTree
+	 * (BT_FieldPlayer) and its team coordinator decides for it, instead of the intent brain. The goalkeeper, a forced role (gyms) and the 3v3 keep the intent brain.
+	 * Off by default.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SoccerAI|FieldPlayer")
+	bool bUseFieldPlayerBehaviorTree = false;
+
+	/** True while the bot runs BT_FieldPlayer. */
+	UFUNCTION(BlueprintPure, Category = "SoccerAI|FieldPlayer")
+	bool IsUsingFieldPlayerTree() const { return bFieldTreeActive; }
+
+	/** Debug pause (WB.AI.Pause, AI Inspector): the bot stops at once and stands idle, keeps the ball and its object. Resumed, it evaluates again from the root. */
+	UFUNCTION(BlueprintCallable, Category = "SoccerAI|FieldPlayer")
+	void SetDebugPaused(bool bPaused);
+
+	/** True while the bot is paused by the debug. */
+	UFUNCTION(BlueprintPure, Category = "SoccerAI|FieldPlayer")
+	bool IsDebugPaused() const { return bDebugPaused; }
+
+	/** Starts BT_FieldPlayer again from its root (a debug switch changed). */
+	void RestartFieldTree();
+
+	/** Goalkeeper: true while it builds its shield (patrol, fetch or place an object). Read by the field AI (GoalkeeperBuilding). */
+	UFUNCTION(BlueprintPure, Category = "SoccerAI|Goalkeeper")
+	bool IsBuildingShield() const;
+
+	/** Command component of the possessed character (BT tasks). */
+	UWB_PlayerCommandComponent* GetCommands() const { return Commands; }
+
+	/** State component of the possessed character (BT tasks). */
+	UWB_PlayerStateComponent* GetPlayerStateComponent() const { return PlayerStateComp; }
+
+	/** BT tasks: follows the NavMesh toward Target (sprint or walk). True once within Acceptance (AIProfile->AcceptanceRadius when negative). */
+	bool FieldMoveTo(const FVector& Target, bool bSprint, float Acceptance = -1.f);
+
+	/** BT tasks: stops moving and sprinting. */
+	void FieldStop();
+
+	/** BT tasks: turns toward Direction at AimTurnSpeed. Returns the angle left, in degrees. */
+	float FieldTurnToward(const FVector& Direction, float DeltaSeconds);
+
+	/** BT tasks: presses the kick (shot or throw) facing Facing, and releases it after ChargeSeconds (handled by the bot Tick). */
+	void FieldStartCharge(const FVector& Facing, float ChargeSeconds);
+
+	/** True while a charge started by FieldStartCharge (or the old brain) waits for its release. */
+	bool IsChargingKick() const { return bCharging; }
+
+	/** Point of the path of a pass the bot reaches in time (same computation as the old ReceivePass). */
+	FVector ComputePassReceivePoint(const AActor* Ball) const;
+
 	/** Role given by the team coordinator (UWB_TeamCoordinatorComponent). None: legacy brain (no coordinator, or AIProfile->bUseTeamRoles off). */
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "SoccerAI|Team")
 	EWB_SoccerRole CurrentRole = EWB_SoccerRole::None;
@@ -326,6 +379,18 @@ private:
 	/** Opponent to press, from the coordinator. */
 	TWeakObjectPtr<APawn> PressTarget;
 
+	/** Field player: BT_FieldPlayer runs, the next check to start it, the debug pause. */
+	bool bFieldTreeActive = false;
+	double NextFieldTreeCheck = 0.0;
+	bool bDebugPaused = false;
+	bool bWarnedNoFieldTree = false;
+
+	/** Starts BT_FieldPlayer when the bot holds a field place of a format with a dedicated goalkeeper (4v4). Checked once per second until started. */
+	void TryStartFieldTree();
+
+	/** Stops BT_FieldPlayer (unpossess). */
+	void StopFieldTree();
+
 	/** Idle: stands still and faces the ball (when there is one). */
 	void TickIdle(ACharacter* Me, float DeltaSeconds);
 	void TickSeekBall(ACharacter* Me, float DeltaSeconds);
@@ -494,8 +559,11 @@ private:
 	 */
 	void TickClearBall(ACharacter* Me, float DeltaSeconds);
 
-	/** Relaunch: the clearest field teammate with a free pass line (see the Relaunch section of the profile). None when nobody is valid. bDraw: debug lines and scores. */
-	APawn* FindRelaunchTarget(const ACharacter* Me, bool bDraw) const;
+	/**
+	 * Relaunch: the clearest field teammate with a free pass line (see the Relaunch section of the profile). None when nobody is valid. bDraw: debug lines and scores.
+	 * bAnyTeammate: the most open teammate even when its line or its surroundings are not safe (bRelaunchToMostOpenAtTimeout).
+	 */
+	APawn* FindRelaunchTarget(const ACharacter* Me, bool bDraw, bool bAnyTeammate = false) const;
 
 	/** Relaunch: world time the Goalkeeper got the ball (-1 while it does not hold it). */
 	double KeeperHoldStartTime = -1.0;

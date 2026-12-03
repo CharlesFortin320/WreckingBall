@@ -1,0 +1,379 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameplayTagContainer.h"
+#include "Match/FieldLayout/WB_FieldLayoutTypes.h"
+#include "WB_AIDebugTypes.generated.h"
+
+class AController;
+
+/** Position of a debug switch (devis IA champ, rule 8): on a branch, a measure, a draw or a coordinator decision. */
+UENUM(BlueprintType)
+enum class EWB_AIGateMode : uint8
+{
+	/** Normal behavior. */
+	Auto UMETA(DisplayName = "Auto"),
+	/** Branch skipped, measure neutral, draw ignored (first choice), decision no longer computed (the last result stays). */
+	Off UMETA(DisplayName = "Off"),
+	/** Branch chosen (when it can run), value or result imposed. */
+	Forced UMETA(DisplayName = "Forced")
+};
+
+/** Reach of a debug switch. The most precise scope wins: Bot, then Team, then All. */
+UENUM(BlueprintType)
+enum class EWB_AIGateScope : uint8
+{
+	/** Every field bot. */
+	All UMETA(DisplayName = "All bots"),
+	/** The field bots of one team. */
+	Team UMETA(DisplayName = "Team"),
+	/** One bot. */
+	Bot UMETA(DisplayName = "Bot")
+};
+
+/** State of a branch in the decision snapshot of a bot. */
+UENUM(BlueprintType)
+enum class EWB_AIBranchStatus : uint8
+{
+	/** Not evaluated at the last decision (a branch before it won). */
+	NotEvaluated UMETA(DisplayName = "Not evaluated"),
+	/** The branch runs (or one of its children). */
+	Active UMETA(DisplayName = "Active"),
+	/** A condition of the branch is false. */
+	ConditionFalse UMETA(DisplayName = "Condition false"),
+	/** Switched Off by the debug. */
+	Cut UMETA(DisplayName = "Cut (debug)")
+};
+
+/** What triggered the last evaluation of a bot. */
+UENUM(BlueprintType)
+enum class EWB_AIEvalTrigger : uint8
+{
+	/** Nothing yet. */
+	None UMETA(DisplayName = "None"),
+	/** A game event (possession, pass, zone change, GO...). */
+	Event UMETA(DisplayName = "Event"),
+	/** The light timer of the coordinator (~0.5 s). */
+	LightTimer UMETA(DisplayName = "Light timer"),
+	/** The slow timer of the coordinator (~2 to 3 s). */
+	SlowTimer UMETA(DisplayName = "Slow timer"),
+	/** A debug action (switch, pause, step). */
+	Debug UMETA(DisplayName = "Debug")
+};
+
+/** Type of an entry of the decision log. */
+UENUM(BlueprintType)
+enum class EWB_AILogKind : uint8
+{
+	/** The active branch changed. */
+	Branch UMETA(DisplayName = "Branch"),
+	/** A coordinator decision: band, task, target, token. */
+	Role UMETA(DisplayName = "Role"),
+	/** A weighted draw. */
+	Draw UMETA(DisplayName = "Draw"),
+	/** A debug setting or action. */
+	Debug UMETA(DisplayName = "Debug")
+};
+
+/** One condition of a branch, as the decorator describes it (text in English). */
+USTRUCT(BlueprintType)
+struct WRECKINGBALL_API FWB_AIConditionReport
+{
+	GENERATED_BODY()
+
+	/** What is tested, e.g. "TeamHasBall == false". */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	FString Label;
+
+	/** Value read at the evaluation. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	FString ReadValue;
+
+	/** Value expected. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	FString ExpectedValue;
+
+	/** True when the condition holds. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	bool bPassed = false;
+};
+
+/** One branch of the Behavior Tree in the decision snapshot of a bot. */
+USTRUCT(BlueprintType)
+struct WRECKINGBALL_API FWB_AIBranchState
+{
+	GENERATED_BODY()
+
+	/** Tag of the branch (AI.Branch.*). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	FGameplayTag Tag;
+
+	/** Name of the branch in English. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	FString Label;
+
+	/** State at the last evaluation. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	EWB_AIBranchStatus Status = EWB_AIBranchStatus::NotEvaluated;
+
+	/** Reason in one line (English): the first condition that fails, the debug cut, or why the branch runs. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	FString Reason;
+
+	/** Every condition of the branch at the last evaluation. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	TArray<FWB_AIConditionReport> Conditions;
+
+	/** Depth in the tree: 0 = a branch of the root. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	int32 Depth = 0;
+
+	/** Position of the switch of the branch for this bot at the last evaluation. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	EWB_AIGateMode GateMode = EWB_AIGateMode::Auto;
+
+	/** World time of the last evaluation of the branch. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	double EvalTime = 0.0;
+};
+
+/** Decision of one bot, updated only when it changes or is evaluated again (devis IA champ, lot 1). */
+USTRUCT(BlueprintType)
+struct WRECKINGBALL_API FWB_AIDecisionSnapshot
+{
+	GENERATED_BODY()
+
+	/** Active chain in one line, e.g. "Defensive > Sentinel > Build". */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	FString ActiveChain;
+
+	/** Final task of the active chain (its node name). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	FString ActiveTask;
+
+	/** The branches of the root, in the order of the tree, with their state and reason. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	TArray<FWB_AIBranchState> RootBranches;
+
+	/** The active branch unfolded down to the final decision (depth 1 and more). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	TArray<FWB_AIBranchState> ActivePath;
+
+	/** What triggered the last evaluation. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	EWB_AIEvalTrigger Trigger = EWB_AIEvalTrigger::None;
+
+	/** World time of the last evaluation. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	double EvalTime = 0.0;
+};
+
+/** Last value of a measure for one bot (devis IA champ, lot 3). */
+USTRUCT(BlueprintType)
+struct WRECKINGBALL_API FWB_AIMeasureRecord
+{
+	GENERATED_BODY()
+
+	/** Tag of the measure (AI.Measure.*). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	FGameplayTag Tag;
+
+	/** Value (ratio, distance in cm or count). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	float Value = 0.f;
+
+	/** Position of the switch when it was measured (Off: neutral value, Forced: imposed value). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	EWB_AIGateMode GateMode = EWB_AIGateMode::Auto;
+
+	/** What triggered the measure. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	EWB_AIEvalTrigger Trigger = EWB_AIEvalTrigger::None;
+
+	/** World time of the measure. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	double Time = 0.0;
+};
+
+/** Last result of a weighted draw for one bot (devis IA champ, lot 3). */
+USTRUCT(BlueprintType)
+struct WRECKINGBALL_API FWB_AIDrawRecord
+{
+	GENERATED_BODY()
+
+	/** Tag of the draw (AI.Draw.*). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	FGameplayTag Tag;
+
+	/** Names of the choices, in English. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	TArray<FString> Options;
+
+	/** Weights of the choices, as used. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	TArray<float> Weights;
+
+	/** Random value drawn (0..1). -1 when the switch decided (Off or Forced). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	float Rolled = -1.f;
+
+	/** Index of the chosen option. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	int32 ResultIndex = 0;
+
+	/** Position of the switch when it was drawn. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	EWB_AIGateMode GateMode = EWB_AIGateMode::Auto;
+
+	/** World time of the draw. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	double Time = 0.0;
+};
+
+/** One entry of the decision log of a bot (text in English). */
+USTRUCT(BlueprintType)
+struct WRECKINGBALL_API FWB_AILogEntry
+{
+	GENERATED_BODY()
+
+	/** World time. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	double Time = 0.0;
+
+	/** Type of the entry. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	EWB_AILogKind Kind = EWB_AILogKind::Branch;
+
+	/** What happened and why, in one line. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	FString Text;
+};
+
+/** One switch set by the debug (devis IA champ, rule 8). */
+USTRUCT(BlueprintType)
+struct WRECKINGBALL_API FWB_AIGateOverride
+{
+	GENERATED_BODY()
+
+	/** Branch, measure, draw or coordinator decision (AI.Branch.*, AI.Measure.*, AI.Draw.*, AI.Coord.*). Off on a parent tag cuts its children. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "AIDebug")
+	FGameplayTag Tag;
+
+	/** Position of the switch (Auto removes the override). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "AIDebug")
+	EWB_AIGateMode Mode = EWB_AIGateMode::Auto;
+
+	/** Reach of the switch. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "AIDebug")
+	EWB_AIGateScope Scope = EWB_AIGateScope::All;
+
+	/** Team of a Team scope. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "AIDebug")
+	int32 TeamIndex = -1;
+
+	/** Bot of a Bot scope. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "AIDebug")
+	TObjectPtr<AController> Bot = nullptr;
+
+	/** Forced measure: the imposed value. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "AIDebug")
+	float ForcedValue = 0.f;
+
+	/** Forced draw or coordinator decision: the imposed result (option index, band 1 Upper / 2 Center / 3 Lower, task, token count). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "AIDebug")
+	int32 ForcedResult = 0;
+};
+
+/** Identity and state of a field bot, as shown by the debug tools (devis IA champ, lot 10). */
+USTRUCT(BlueprintType)
+struct WRECKINGBALL_API FWB_AIBotCard
+{
+	GENERATED_BODY()
+
+	/** The bot. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	TObjectPtr<AController> Bot = nullptr;
+
+	/** Its character. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	TObjectPtr<APawn> Pawn = nullptr;
+
+	/** Short name for the tools, e.g. "Red Upper". */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	FString DisplayName;
+
+	/** Team (0 red, 1 blue). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	int32 TeamIndex = -1;
+
+	/** Band given by the coordinator (the band it goes to). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	EWB_FieldBand Band = EWB_FieldBand::None;
+
+	/** Task in English: Scout, Support, Sentinel, Blocker, Carrier, or none. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	FString Task;
+
+	/** Mode in English: Offensive or Defensive. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	FString Mode;
+
+	/** Zone of the bot (neutral keeps the mode). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	EWB_FieldZone Zone = EWB_FieldZone::Neutral;
+
+	/** Marking target (the enemy of its band). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	TObjectPtr<APawn> Target = nullptr;
+
+	/** Distance to the target in cm (0 without target). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	float TargetDistance = 0.f;
+
+	/** Energy (0..1). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	float Energy = 0.f;
+
+	/** False while the energy recharges from empty (no sprint before 100 %). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	bool bSprintAllowed = true;
+
+	/** Why it holds an object (BT_Lancer), in English. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	FString ThrowContext;
+
+	/** Destruction tokens used by its team. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	int32 TeamTokensUsed = 0;
+
+	/** Destruction tokens of its team (DestructionTokensPerTeam, or the forced count). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	int32 TeamTokensMax = 0;
+
+	/** True while the bot is paused by the debug. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	bool bPaused = false;
+};
+
+/** Team data shown by the debug tools: destruction tokens and the walls known as unbreakable. */
+USTRUCT(BlueprintType)
+struct WRECKINGBALL_API FWB_AITeamInfo
+{
+	GENERATED_BODY()
+
+	/** Team (0 red, 1 blue). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	int32 TeamIndex = -1;
+
+	/** Bots holding a destruction token. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	TArray<TObjectPtr<APawn>> TokenHolders;
+
+	/** Number of tokens of the team. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	int32 TokensMax = 0;
+
+	/** Walls remembered as unbreakable by the team. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	TArray<TObjectPtr<AActor>> UnbreakableWalls;
+};

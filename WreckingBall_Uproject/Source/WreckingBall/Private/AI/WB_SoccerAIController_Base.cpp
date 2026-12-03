@@ -362,6 +362,19 @@ void AWB_SoccerAIController_Base::TickClearBall(ACharacter* Me, float DeltaSecon
 				return;
 			}
 		}
+		// Nobody clear after GoalkeeperHoldTimeMax (devis IA champ, lot 4): the most open teammate anyway, the field bots had that time to get free.
+		else if (Profile->bRelaunchToMostOpenAtTimeout)
+		{
+			if (APawn* Target = FindRelaunchTarget(Me, Profile->bDrawGoalkeeperDebug, true))
+			{
+				TurnToward(Me, (Target->GetActorLocation() - Me->GetActorLocation()).GetSafeNormal2D(), DeltaSeconds);
+				if (Commands->RequestPass(Target, 0.f))
+				{
+					KeeperHoldStartTime = -1.0;
+				}
+				return;
+			}
+		}
 	}
 
 	// Same aim as a shot (toward the opponent goal, ShootAimJitter), then a short charged kick: TickCharge releases it.
@@ -422,6 +435,7 @@ void AWB_SoccerAIController_Base::OnPossess(APawn* InPawn)
 
 void AWB_SoccerAIController_Base::OnUnPossess()
 {
+	StopFieldTree();
 	if (Commands)
 	{
 		Commands->StopMoving();
@@ -529,9 +543,14 @@ void AWB_SoccerAIController_Base::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 
 	ACharacter* Me = GetCharacter();
-	if (!Me || !Commands || !PlayerStateComp || bBrainPaused)
+	if (!Me || !Commands || !PlayerStateComp || bBrainPaused || bDebugPaused)
 	{
 		return;
+	}
+	// Field player of the 4v4 (devis IA champ): BT_FieldPlayer takes over once the roster gives the bot a field place.
+	if (bUseFieldPlayerBehaviorTree && !bFieldTreeActive && GetWorld()->GetTimeSeconds() >= NextFieldTreeCheck)
+	{
+		TryStartFieldTree();
 	}
 	if (!AIProfile)
 	{
@@ -577,6 +596,12 @@ void AWB_SoccerAIController_Base::Tick(float DeltaSeconds)
 	if (!PlayerStateComp->IsInState(WBTags::Player_State_Free) && !PlayerStateComp->IsInState(WBTags::Player_State_Defending))
 	{
 		Commands->StopMoving();
+		return;
+	}
+
+	// Field player: the Behavior Tree decides and its tasks move the bot; the intent brain below is not used.
+	if (bFieldTreeActive)
+	{
 		return;
 	}
 

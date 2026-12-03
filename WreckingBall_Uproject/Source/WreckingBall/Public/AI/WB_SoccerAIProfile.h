@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
 #include "AI/Team/WB_SoccerTeamTypes.h"
+#include "AI/FieldPlayer/WB_FieldPlayerAISettings.h"
 #include "WB_SoccerAIProfile.generated.h"
 
 /** Sight of a bot (AIPerception, sense Sight) for one team role. */
@@ -45,6 +46,12 @@ public:
 	/** Seconds between two searches of the nearest ball (balls respawn after a goal). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SoccerAI|World", meta = (ClampMin = "0.1"))
 	float BallSearchInterval = 1.f;
+
+	// ---- Field players of the 4v4 (devis IA champ) ----
+
+	/** Field player AI of the 4v4 (Behavior Tree BT_FieldPlayer, team coordinator): every value of the design. Used by the bots whose controller has bUseFieldPlayerBehaviorTree. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SoccerAI|FieldPlayer", meta = (ShowOnlyInnerProperties))
+	FWB_FieldPlayerAISettings FieldPlayer;
 
 	// ---- Navigation ----
 
@@ -357,6 +364,13 @@ public:
 	/** Relaunch: seconds the Goalkeeper keeps the ball at most. Nobody clear by then: it clears forward. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SoccerAI|Goalkeeper|Relaunch", meta = (ClampMin = "0", Units = "Seconds", EditCondition = "bGoalkeeperRelaunch"))
 	float GoalkeeperHoldTimeMax = 2.f;
+
+	/**
+	 * Relaunch with nobody clear after GoalkeeperHoldTimeMax (devis IA champ, lot 4): true, the Goalkeeper passes to the most open teammate anyway
+	 * (the field bots had that time to get free); false, it clears forward. Off by default. Design start value of the wait: 4.5 s (3 checks of 1.5 s).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SoccerAI|Goalkeeper|Relaunch", meta = (EditCondition = "bGoalkeeperRelaunch"))
+	bool bRelaunchToMostOpenAtTimeout = false;
 
 	/** Relaunch: a teammate is clear when its nearest opponent is at least this many cm away. Nearer: the teammate is refused. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SoccerAI|Goalkeeper|Relaunch", meta = (ClampMin = "0", Units = "Centimeters", EditCondition = "bGoalkeeperRelaunch"))

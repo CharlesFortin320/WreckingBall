@@ -16,6 +16,7 @@
 #include "Tools/LevelCreator/SWB_LevelCreatorPanel.h"
 #include "Tools/DebugKeys/SWB_DebugKeysPanel.h"
 #include "Tools/FieldLayout/SWB_FieldLayoutPanel.h"
+#include "Tools/AIInspector/SWB_AIInspectorPanel.h"
 #include "Tools/Gym/SWB_GymSelectorPanel.h"
 #include "Tools/Menu/WB_ToolsMenuData.h"
 #include "Tools/SortLevel/SWB_SortLevelPanel.h"
@@ -33,6 +34,7 @@ const FName FWB_ToolsMenu::CollectionsTabId(TEXT("WBTools_Collections"));
 const FName FWB_ToolsMenu::RetargetTabId(TEXT("WBTools_Retarget"));
 const FName FWB_ToolsMenu::LevelCreatorTabId(TEXT("WBTools_LevelCreator"));
 const FName FWB_ToolsMenu::FieldLayoutTabId(TEXT("WBTools_FieldLayout"));
+const FName FWB_ToolsMenu::AIInspectorTabId(TEXT("WBTools_AIInspector"));
 
 namespace WBToolsMenu
 {
@@ -130,6 +132,11 @@ namespace WBToolsMenu
 			LOCTEXT("DebugKeysTip", "Debug keys (keyboard shortcuts of the Blueprints) and debug commands (WB.* console commands), read from the project."),
 			FSlateIcon(),
 			FUIAction(FExecuteAction::CreateStatic(&FWB_ToolsMenu::OpenTab, FWB_ToolsMenu::DebugKeysTabId)));
+		Debug.AddMenuEntry(TEXT("AIInspector"),
+			LOCTEXT("AIInspector", "AI Inspector"),
+			LOCTEXT("AIInspectorTip", "Field bots of the Play In Editor: priority ladder, decision log, bot card (devis outils de debug de l'IA). Open it next to the viewport during PIE."),
+			FSlateIcon(),
+			FUIAction(FExecuteAction::CreateStatic(&FWB_ToolsMenu::OpenTab, FWB_ToolsMenu::AIInspectorTabId)));
 
 		// Extra entries, read at each opening of the menu: a new Editor Utility Widget needs no recompile.
 		const UWB_ToolsMenuData* Data = GetDefault<UWB_ToolsDeveloperSettings>()->MenuData.LoadSynchronous();
@@ -187,6 +194,10 @@ void FWB_ToolsMenu::Register()
 		.SetDisplayName(LOCTEXT("FieldLayoutTab", "Field Layout"))
 		.SetMenuType(ETabSpawnerMenuType::Hidden);
 
+	FGlobalTabmanager::Get()->RegisterNomadTabSpawner(AIInspectorTabId, FOnSpawnTab::CreateStatic(&SpawnPanelTab<SWB_AIInspectorPanel>))
+		.SetDisplayName(LOCTEXT("AIInspectorTab", "AI Inspector"))
+		.SetMenuType(ETabSpawnerMenuType::Hidden);
+
 	StartupHandle = UToolMenus::RegisterStartupCallback(FSimpleMulticastDelegate::FDelegate::CreateStatic(&ExtendMainMenu));
 }
 
@@ -205,6 +216,7 @@ void FWB_ToolsMenu::Unregister()
 		FGlobalTabmanager::Get()->UnregisterNomadTabSpawner(RetargetTabId);
 		FGlobalTabmanager::Get()->UnregisterNomadTabSpawner(LevelCreatorTabId);
 		FGlobalTabmanager::Get()->UnregisterNomadTabSpawner(FieldLayoutTabId);
+		FGlobalTabmanager::Get()->UnregisterNomadTabSpawner(AIInspectorTabId);
 	}
 }
 

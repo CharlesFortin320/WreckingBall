@@ -3,6 +3,7 @@
 // Also the sight of every bot (AIPerception Sight) and its object memory.
 
 #include "AI/WB_SoccerAIController_Base.h"
+#include "AI/FieldPlayer/WB_FieldAIMeasureLibrary.h"
 
 #include "AI/WB_SoccerAIProfile.h"
 #include "AI/WB_SoccerAITags.h"
@@ -157,7 +158,7 @@ EWB_SoccerAIIntent AWB_SoccerAIController_Base::ChooseGoalkeeperIntent()
 
 // ---- Relaunch (devis match 4v4, lot 6) ----
 
-APawn* AWB_SoccerAIController_Base::FindRelaunchTarget(const ACharacter* Me, bool bDraw) const
+APawn* AWB_SoccerAIController_Base::FindRelaunchTarget(const ACharacter* Me, bool bDraw, bool bAnyTeammate) const
 {
 	const UWB_SoccerAIProfile* Profile = GetActiveProfile();
 	UWorld* World = GetWorld();
@@ -229,7 +230,7 @@ APawn* AWB_SoccerAIController_Base::FindRelaunchTarget(const ACharacter* Me, boo
 			UWB_DebugTextSubsystem::DrawDebugText(this, FVector(0.f, 0.f, 120.f), FString::Printf(TEXT("%.0f"), Score), Candidate, Color, 0.f, true, 1.f);
 		}
 #endif
-		if (bValid && Score > BestScore)
+		if ((bValid || bAnyTeammate) && Score > BestScore)
 		{
 			BestScore = Score;
 			Best = Candidate;
@@ -1066,56 +1067,17 @@ float AWB_SoccerAIController_Base::MeasureShield(bool& OutCertified)
 		bShieldCertified = false;
 		return 0.f;
 	}
-	const FVector GoalLocation = OwnGoal->GetAimLocation();
-	const FVector FieldDirection = OwnGoal->GetFieldDirection();
-	const FVector Axis = OwnGoal->GetMouthAxis();
-	const float HalfWidth = OwnGoal->MouthHalfWidth;
-	const float Height = OwnGoal->MouthHeight;
-	const int32 Columns = FMath::Max(1, Profile->ShieldGridColumns);
-	const int32 Rows = FMath::Max(1, Profile->ShieldGridRows);
-
-	FCollisionObjectQueryParams ObjectParams;
-	ObjectParams.AddObjectTypesToQuery(ECC_WorldDynamic);
-	ObjectParams.AddObjectTypesToQuery(ECC_PhysicsBody);
-	FCollisionQueryParams Params(SCENE_QUERY_STAT(WBKeeperShieldGrid), false, GetPawn());
-
-	TSet<const AActor*> LargeBlockers;
-	TSet<const AActor*> MediumBlockers;
-	int32 Blocked = 0;
-	for (int32 Column = 0; Column < Columns; ++Column)
+	// Shared brick of the field AI (devis IA champ, lot 3): the same ray grid, with the size rank cache of the bot.
+	TArray<FWB_AIRay> Rays;
+	int32 LargeBlockers = 0;
+	int32 MediumBlockers = 0;
+	ShieldCoverage = UWB_FieldAIMeasureLibrary::MeasureGoalCoverageWithRanks(GetWorld(), OwnGoal, Profile->ShieldGridColumns, Profile->ShieldGridRows,
+		Profile->ShieldTraceLength, GetPawn(), [this](AActor* Actor) { return GetCachedSizeRank(Actor); }, &Rays, LargeBlockers, MediumBlockers);
+	for (const FWB_AIRay& Ray : Rays)
 	{
-		// Columns across the width, rows at the middle of equal bands of the height (never on the floor itself).
-		const float U = Columns > 1 ? FMath::Lerp(-1.f, 1.f, static_cast<float>(Column) / (Columns - 1)) : 0.f;
-		for (int32 Row = 0; Row < Rows; ++Row)
-		{
-			const float V = (Row + 0.5f) / Rows;
-			const FVector Start = GoalLocation + Axis * (U * HalfWidth) + FVector::UpVector * (V * Height);
-			const FVector End = Start + FieldDirection * Profile->ShieldTraceLength;
-			TArray<FHitResult> Hits;
-			GetWorld()->LineTraceMultiByObjectType(Hits, Start, End, ObjectParams, Params);
-			bool bRayBlocked = false;
-			for (const FHitResult& Hit : Hits)
-			{
-				AActor* HitActor = Hit.GetActor();
-				if (!HitActor || Cast<APawn>(HitActor))
-				{
-					continue;
-				}
-				// Only shield objects count: Medium or bigger.
-				const int32 Rank = GetCachedSizeRank(HitActor);
-				if (Rank >= 2)
-				{
-					bRayBlocked = true;
-					(Rank >= 3 ? LargeBlockers : MediumBlockers).Add(HitActor);
-					break;
-				}
-			}
-			Blocked += bRayBlocked ? 1 : 0;
-			ShieldRays.Add({ Start, End, bRayBlocked });
-		}
+		ShieldRays.Add({ Ray.Start, Ray.End, Ray.bBlocked });
 	}
-	ShieldCoverage = static_cast<float>(Blocked) / (Columns * Rows);
-	OutCertified = ShieldCoverage >= Profile->ShieldCoverageThreshold && (LargeBlockers.Num() > 0 || MediumBlockers.Num() >= 2);
+	OutCertified = ShieldCoverage >= Profile->ShieldCoverageThreshold && (LargeBlockers > 0 || MediumBlockers >= 2);
 	bShieldCertified = OutCertified;
 	return ShieldCoverage;
 }

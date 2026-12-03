@@ -2,7 +2,9 @@
 
 #include "Tools/WB_ToolsToolset.h"
 
+#include "AI/Debug/WB_AIDebugSubsystem.h"
 #include "Editor.h"
+#include "Tools/AIInspector/WB_AIInspectorLibrary.h"
 #include "Gym/WB_GymDefinition.h"
 #include "HAL/FileManager.h"
 #include "Misc/Paths.h"
@@ -112,6 +114,40 @@ FWB_FieldLayoutReport UWB_ToolsToolset::GenerateDefaultFieldLayout(bool bOverwri
 FWB_FieldLayoutReport UWB_ToolsToolset::ValidateFieldLayout()
 {
 	return UWB_FieldLayoutLibrary::GetFieldLayoutState();
+}
+
+FWB_AIBuildReport UWB_ToolsToolset::BuildFieldPlayerAI()
+{
+	return UWB_AIBuilderLibrary::BuildFieldPlayerAI();
+}
+
+TArray<FWB_AIBotCard> UWB_ToolsToolset::GetAIBots()
+{
+	return UWB_AIInspectorLibrary::GetAIBots();
+}
+
+FWB_AIDecisionSnapshot UWB_ToolsToolset::GetAIBotSnapshot(const FString& BotName)
+{
+	return UWB_AIInspectorLibrary::GetAIBotSnapshot(BotName);
+}
+
+FString UWB_ToolsToolset::GetAIBotLog(const FString& BotName)
+{
+	return UWB_AIInspectorLibrary::GetAIBotLog(BotName);
+}
+
+FString UWB_ToolsToolset::GiveObjectToAIBot(const FString& BotName, const FString& Context, int32 SizeRank)
+{
+	UWB_AIDebugSubsystem* Debug = UWB_AIInspectorLibrary::GetPIEDebug();
+	AController* Bot = Debug ? Debug->FindBotByName(BotName) : nullptr;
+	if (!Bot)
+	{
+		return FString();
+	}
+	const int64 Value = Context.IsEmpty() ? 0 : StaticEnum<EWB_ThrowContext>()->GetValueByNameString(Context);
+	const EWB_ThrowContext ThrowContext = Value == INDEX_NONE ? EWB_ThrowContext::None : static_cast<EWB_ThrowContext>(Value);
+	const AActor* Object = Debug->GiveObjectToBot(Bot, ThrowContext, SizeRank);
+	return Object ? Object->GetName() : FString();
 }
 
 FWB_FieldLayoutReport UWB_ToolsToolset::SetFieldLayoutDebug(bool bEnabled)

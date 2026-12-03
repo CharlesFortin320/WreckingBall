@@ -15,6 +15,19 @@ class AWB_FieldLayout;
 class AWB_GymSettings;
 class UWB_SortLevelRules;
 class UWB_ToolsMenuData;
+class UWB_AIDebugStyleProfile;
+
+/** Page of the WB Tools AI Inspector (devis outils de debug de l'IA). */
+UENUM()
+enum class EWB_AIInspectorPage : uint8
+{
+	/** Priority ladder of the selected bot and its decision log. */
+	Ladder UMETA(DisplayName = "Ladder"),
+	/** Every switch and coordinator lock (lot 4). */
+	Switches UMETA(DisplayName = "Switches"),
+	/** Provoke situations, seed, presets (lot 6). */
+	Tests UMETA(DisplayName = "Tests")
+};
 
 /**
  * Project Settings > Editor > WB Tools (devis wb-tools): the assets the WB Tools editor menu works with.
@@ -113,6 +126,22 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Collections", meta = (ClampMin = "0", ClampMax = "1"))
 	float CollectionShadeStep = 0.0f;
 
+	/** Description of the field player AI (devis IA champ): Blackboard keys and Behavior Trees, built by BuildFieldPlayerAI. Path relative to the project folder (Config/WBTools/FieldPlayerAI.json). */
+	UPROPERTY(Config, EditAnywhere, Category = "AI Builder")
+	FFilePath FieldPlayerAIDescription;
+
+	/** Folder of the assets built from the description (BB_FieldPlayer, BT_FieldPlayer, BT_Lancer). Empty: the build is refused with a warning. */
+	UPROPERTY(Config, EditAnywhere, Category = "AI Builder", meta = (ContentDir))
+	FDirectoryPath FieldPlayerAIFolder;
+
+	/** Colors, fonts and sizes of the AI Inspector (DA_AIDebugStyle_Default), shared with the future in-game overlay. Empty: the panel says so and uses plain Slate. */
+	UPROPERTY(Config, EditAnywhere, Category = "AI Inspector")
+	TSoftObjectPtr<UWB_AIDebugStyleProfile> AIDebugStyle;
+
+	/** Seconds between two refreshes of the values of the AI Inspector that change all the time (distances, energy). The decisions refresh on their events. */
+	UPROPERTY(Config, EditAnywhere, Category = "AI Inspector", meta = (ClampMin = "0.1", Units = "Seconds"))
+	float AIInspectorRefreshInterval = 0.5f;
+
 	virtual FName GetCategoryName() const override { return TEXT("Editor"); }
 };
 
@@ -132,6 +161,10 @@ public:
 	/** Master tags (Collection.Design, Collection.Environment...) whose collections are built in your local collections. Unchecked ones are removed. Set from WB Tools > Content > Collections. */
 	UPROPERTY(Config, EditAnywhere, Category = "Collections", meta = (Categories = "Collection"))
 	FGameplayTagContainer EnabledMasterTags;
+
+	/** Page shown when the AI Inspector opens (WB Tools > Debug > AI Inspector). */
+	UPROPERTY(Config, EditAnywhere, Category = "AI Inspector")
+	EWB_AIInspectorPage DefaultAIInspectorPage = EWB_AIInspectorPage::Ladder;
 
 	virtual FName GetContainerName() const override { return TEXT("Editor"); }
 	virtual FName GetCategoryName() const override { return TEXT("General"); }

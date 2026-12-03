@@ -94,6 +94,7 @@ void UWB_TeamCoordinatorComponent::BeginPlay()
 
 void UWB_TeamCoordinatorComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	StopFieldPlayers();
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(EvaluateTimer);
@@ -119,6 +120,7 @@ void UWB_TeamCoordinatorComponent::HandleBallPossessionChanged(AActor* Ball, AAc
 {
 	CachedBall = Ball;
 	EvaluateRoles(true);
+	OnFieldPossessionChanged(NewPossessor);
 }
 
 void UWB_TeamCoordinatorComponent::HandleCharacterSwitched(APlayerController* PlayerController, APawn* OldCharacter, APawn* NewCharacter)

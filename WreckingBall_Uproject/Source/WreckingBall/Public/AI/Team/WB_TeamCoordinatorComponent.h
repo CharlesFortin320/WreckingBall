@@ -3,11 +3,65 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "AI/Team/WB_SoccerTeamTypes.h"
+#include "AI/Debug/WB_AIDebugTypes.h"
+#include "AI/FieldPlayer/WB_FieldPlayerTypes.h"
+#include "Match/FieldLayout/WB_FieldLayoutTypes.h"
 #include "WB_TeamCoordinatorComponent.generated.h"
 
+class ACharacter;
 class APlayerController;
+class AWB_SoccerAIController_Base;
 class UWB_SoccerAIProfile;
 class UWB_TeamGoalComponent;
+
+/** What the coordinator decided for one field player of its team (devis IA champ, lot 2). Humans get a band too (they impose it), but no task. */
+USTRUCT(BlueprintType)
+struct WRECKINGBALL_API FWB_FieldMemberState
+{
+	GENERATED_BODY()
+
+	/** The field player. */
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "TeamCoordinator|FieldPlayer")
+	TObjectPtr<APawn> Member = nullptr;
+
+	/** True for a bot running BT_FieldPlayer, false for a human (or a bot of the old brain). */
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "TeamCoordinator|FieldPlayer")
+	bool bIsBot = false;
+
+	/** Band given by the coordinator: the band the bot goes to (its role). A human: the band it stands in. */
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "TeamCoordinator|FieldPlayer")
+	EWB_FieldBand AssignedBand = EWB_FieldBand::None;
+
+	/** Band the member stands in now (GetBandAt with its previous band, for the threshold margin). */
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "TeamCoordinator|FieldPlayer")
+	EWB_FieldBand CurrentBand = EWB_FieldBand::None;
+
+	/** Zone of the member for its team; the neutral space keeps the previous Allied / Enemy zone (the mode is kept). */
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "TeamCoordinator|FieldPlayer")
+	EWB_FieldZone Zone = EWB_FieldZone::Neutral;
+
+	/** Offensive task (team holds the ball). */
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "TeamCoordinator|FieldPlayer")
+	EWB_OffensiveTask OffensiveTask = EWB_OffensiveTask::None;
+
+	/** Defensive task (allied zone). */
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "TeamCoordinator|FieldPlayer")
+	EWB_DefensiveTask DefensiveTask = EWB_DefensiveTask::None;
+
+	/** Marking target: the enemy of its band. None when its band has no enemy. */
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "TeamCoordinator|FieldPlayer")
+	TObjectPtr<APawn> ChaseTarget = nullptr;
+
+	/** Result of the SentinelWillBuild draw, made when the bot became Sentinel. */
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "TeamCoordinator|FieldPlayer")
+	bool bSentinelWillBuild = false;
+
+	/** World time of the last offensive task change (OffensiveTaskMinHoldTime). */
+	double OffensiveTaskSince = 0.0;
+
+	/** World time of the last band change of a bot. */
+	double BandSince = 0.0;
+};
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FWB_OnTeamRolesChanged, int32, TeamIndex);
 
@@ -69,6 +123,71 @@ public:
 	UFUNCTION(BlueprintPure, Category = "TeamCoordinator", meta = (WorldContext = "WorldContextObject"))
 	static UWB_TeamCoordinatorComponent* GetTeamCoordinator(const UObject* WorldContextObject, int32 InTeamIndex);
 
+	// ---- Field players of the 4v4 (devis IA champ, lot 2) ----
+
+	/** GO of the kickoff (after 3, 2, 1): starts the kickoff branch of the field bots of both teams. Called by BP_SoccerGamemode (BeginMatch). */
+	UFUNCTION(BlueprintCallable, Category = "TeamCoordinator|FieldPlayer", meta = (WorldContext = "WorldContextObject"))
+	static void NotifyKickoffGo(const UObject* WorldContextObject);
+
+	/** The kickoff taker ended its Dash (done or no opening in time): its KickoffChoice becomes Sprint, it now goes for the ball. */
+	void NotifyKickoffDashDone(APawn* Taker);
+
+	/** A bot started BT_FieldPlayer: the coordinator now decides for it and writes its Blackboard keys. */
+	void RegisterFieldBot(AWB_SoccerAIController_Base* Bot);
+
+	/** A bot stopped BT_FieldPlayer (unpossess). */
+	void UnregisterFieldBot(AWB_SoccerAIController_Base* Bot);
+
+	/** Evaluates bands, modes, zones and tasks of the field players and writes the Blackboard of each field bot. Trigger: what caused it (debug). */
+	UFUNCTION(BlueprintCallable, Category = "TeamCoordinator|FieldPlayer")
+	void UpdateFieldPlayers(EWB_AIEvalTrigger Trigger);
+
+	/** What the coordinator decided for Member at the last evaluation. False when Member is not a field player of the team. */
+	UFUNCTION(BlueprintPure, Category = "TeamCoordinator|FieldPlayer")
+	bool GetFieldMemberState(const APawn* Member, FWB_FieldMemberState& OutState) const;
+
+	/** Every field player of the team and its decision, at the last evaluation. */
+	UFUNCTION(BlueprintPure, Category = "TeamCoordinator|FieldPlayer")
+	TArray<FWB_FieldMemberState> GetFieldMemberStates() const { return FieldStates; }
+
+	/** Asks a destruction token (Dash or kick into a wall) for Member. True when it holds one now (already or newly). */
+	UFUNCTION(BlueprintCallable, Category = "TeamCoordinator|FieldPlayer")
+	bool RequestDestructionToken(APawn* Member);
+
+	/** Gives back the destruction token of Member (end of the destruction task). Safe when it has none. */
+	UFUNCTION(BlueprintCallable, Category = "TeamCoordinator|FieldPlayer")
+	void ReleaseDestructionToken(APawn* Member);
+
+	/** Number of destruction tokens of the team (DestructionTokensPerTeam, or the count forced by AI.Coord.Tokens). */
+	UFUNCTION(BlueprintPure, Category = "TeamCoordinator|FieldPlayer")
+	int32 GetDestructionTokensMax() const;
+
+	/** Members holding a destruction token. */
+	UFUNCTION(BlueprintPure, Category = "TeamCoordinator|FieldPlayer")
+	TArray<APawn*> GetTokenHolders() const;
+
+	/** A member Dashed into Wall without breaking it: past WallMaxDashesBeforeUnbreakable, the wall is remembered as unbreakable by the team. */
+	UFUNCTION(BlueprintCallable, Category = "TeamCoordinator|FieldPlayer")
+	void ReportWallDash(APawn* Member, AActor* Wall);
+
+	/** True when the team remembers Wall as unbreakable. */
+	UFUNCTION(BlueprintPure, Category = "TeamCoordinator|FieldPlayer")
+	bool IsWallKnownUnbreakable(const AActor* Wall) const;
+
+	/** Walls the team remembers as unbreakable. */
+	UFUNCTION(BlueprintPure, Category = "TeamCoordinator|FieldPlayer")
+	TArray<AActor*> GetUnbreakableWalls() const;
+
+	/** True while the kickoff branch is active (after the GO, until a team takes the ball). */
+	UFUNCTION(BlueprintPure, Category = "TeamCoordinator|FieldPlayer")
+	bool IsKickoffActive() const { return bKickoffActive; }
+
+	/** Field players of the team (no goalkeeper), and the field players of the other team. */
+	void GatherFieldPlayers(TArray<APawn*>& OutMembers, TArray<APawn*>& OutOpponents) const;
+
+	/** The match ball (AIProfile->BallClass), searched again every BallSearchInterval while it is invalid. */
+	AActor* GetBall();
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -102,9 +221,6 @@ private:
 	/** Players of InTeamIndex: the roster characters, else every pawn of that team with a UWB_PlayerStateComponent. */
 	void GatherTeam(int32 InTeamIndex, TArray<APawn*>& OutPawns) const;
 
-	/** The match ball (AIProfile->BallClass), searched again every BallSearchInterval while it is invalid. */
-	AActor* GetBall();
-
 	/** Previous assignment of Member, or null. */
 	const FWB_TeamRoleAssignment* FindPrevious(const APawn* Member) const;
 
@@ -119,4 +235,85 @@ private:
 	static bool IsIncapacitated(const APawn* Member);
 
 	void DrawDebug() const;
+
+	// ---- Field players (WB_TeamCoordinatorComponent_FieldPlayer.cpp) ----
+
+	UPROPERTY(Transient)
+	TArray<FWB_FieldMemberState> FieldStates;
+
+	TArray<TWeakObjectPtr<AWB_SoccerAIController_Base>> FieldBots;
+	TArray<TWeakObjectPtr<APawn>> TokenHolders;
+	TMap<TWeakObjectPtr<AActor>, int32> WallDashCounts;
+	TArray<TWeakObjectPtr<AActor>> UnbreakableWalls;
+	TSet<TWeakObjectPtr<UObject>> BoundCommandComponents;
+
+	FTimerHandle LightTimer;
+	FTimerHandle SlowTimer;
+	double NextBandDuplicateCheck = 0.0;
+	bool bFieldStarted = false;
+
+	/** Kickoff: active from the GO until a team takes the ball. */
+	bool bKickoffActive = false;
+	double KickoffStartTime = 0.0;
+	TWeakObjectPtr<APawn> KickoffTaker;
+	EWB_KickoffChoice KickoffChoice = EWB_KickoffChoice::None;
+
+	/** Pass in flight toward a field bot of the team. */
+	TWeakObjectPtr<APawn> PassReceiver;
+	double PassTime = 0.0;
+
+	/** The offensive tasks are given again at the next update (possession taken, pass). */
+	bool bOffenseReassignPending = true;
+
+	/** Zone of every character as seen by this team, from OnCharacterZoneChanged only (the neutral space keeps the previous zone). */
+	TMap<TWeakObjectPtr<APawn>, EWB_FieldZone> KnownZones;
+
+	/** Last band of every character (GetBandAt needs the previous band for its threshold margin). */
+	TMap<TWeakObjectPtr<APawn>, EWB_FieldBand> KnownBands;
+
+	/** Field layout whose zone event is bound. */
+	TWeakObjectPtr<AActor> BoundFieldLayout;
+
+	/** Zone of Character for this team: the last one received, else measured once (start). */
+	EWB_FieldZone GetKnownZone(APawn* Character);
+
+	/** Band of Character now, with its previous band. */
+	EWB_FieldBand UpdateKnownBand(APawn* Character);
+
+	/** Starts the field timers and binds the field events (first field bot). */
+	void StartFieldPlayers();
+	void StopFieldPlayers();
+
+	void HandleLightTimer();
+	void HandleSlowTimer();
+
+	UFUNCTION()
+	void HandleCharacterZoneChanged(ACharacter* Character, EWB_FieldZone NewZone, EWB_FieldZone PreviousZone, int32 ZoneTeamIndex);
+
+	UFUNCTION()
+	void HandlePassCommand(APawn* Receiver, FVector BallVelocity);
+
+	/** Called from HandleBallPossessionChanged: ends the kickoff and the pass, gives the offensive tasks again. */
+	void OnFieldPossessionChanged(AActor* NewPossessor);
+
+	/** Kickoff GO for this team: taker and KickoffChoice draw. */
+	void StartKickoff();
+
+	FWB_FieldMemberState* FindFieldState(const APawn* Member);
+
+	/** Bands: humans impose theirs, bots keep theirs; conflicts and free bands go to the bot with the shortest NavMesh path. */
+	void AssignBands(const TArray<APawn*>& Members, bool bCheckDuplicates);
+
+	/** Offensive tasks (at the possession and at each pass, with the hold time) and defensive tasks (allied zone). */
+	void AssignTasks(const TArray<APawn*>& Members, APawn* Carrier, bool bTeamHasBall, bool bReassignOffense);
+
+	/** Marking target of each member: the enemy of its band, nearest first. */
+	void AssignTargets(const TArray<APawn*>& Opponents);
+
+	/** Writes the Blackboard keys of one field bot (the light measures, and the slow ones when bSlow). */
+	void WriteBotKeys(AWB_SoccerAIController_Base* Bot, const FWB_FieldMemberState& State, const TArray<APawn*>& Members, const TArray<APawn*>& Opponents,
+		AActor* Ball, APawn* Carrier, EWB_AIEvalTrigger Trigger, bool bSlow);
+
+	/** Writes a coordinator decision in the log of the debug tools (bot of Member). */
+	void LogDecision(APawn* Member, const FString& Text) const;
 };

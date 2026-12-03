@@ -47,6 +47,13 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Destructible|Impact")
 	static FVector OrientNormalTowardSource(FVector Normal, FVector ImpactPoint, const AActor* Source);
 
+	/**
+	 * Health of a destructible (devis IA champ, path or wall): BP_Destructible_Base reads CurrentHealth, and Profile MaxHealth times HealthMultiplier;
+	 * a locked door reads its lock health. False when Actor is not a destructible with a readable health.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Destructible|Health")
+	static bool GetDestructibleHealth(const AActor* Actor, float& OutCurrentHealth, float& OutMaxHealth);
+
 	/** True while the destructibles of this world take damage (UWB_DestructionSwitchSubsystem, on by default). Off in the gyms: BP_Destructible_Base refuses every impact. */
 	UFUNCTION(BlueprintPure, Category = "Destructible|Switch", meta = (WorldContext = "WorldContextObject"))
 	static bool IsDestructionEnabled(const UObject* WorldContextObject);
