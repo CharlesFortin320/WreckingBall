@@ -11,6 +11,7 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/PrimitiveComponent.h"
 #include "Debug/WB_DebugTextSubsystem.h"
+#include "Debug/WB_DebugTextTags.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -65,6 +66,11 @@ namespace
 		default:                        return TEXT("-");
 		}
 	}
+}
+
+FString AWB_SoccerAIController_Base::GetKeeperTaskName() const
+{
+	return KeeperTaskName(KeeperTask);
 }
 
 // ---- Intent ----
@@ -227,7 +233,7 @@ APawn* AWB_SoccerAIController_Base::FindRelaunchTarget(const ACharacter* Me, boo
 		{
 			const FColor Color = bValid ? FColor::Green : FColor::Red;
 			DrawDebugLine(World, LineStart, LineEnd, Color, false, 0.f, 0, 2.f);
-			UWB_DebugTextSubsystem::DrawDebugText(this, FVector(0.f, 0.f, 120.f), FString::Printf(TEXT("%.0f"), Score), Candidate, Color, 0.f, true, 1.f);
+			UWB_DebugTextSubsystem::DrawChannelText(this, WBTags::Debug_Overhead_Goalkeeper, Candidate, FVector(0.f, 0.f, 120.f), FString::Printf(TEXT("%.0f"), Score), Color);
 		}
 #endif
 		if ((bValid || bAnyTeammate) && Score > BestScore)
@@ -1234,7 +1240,7 @@ void AWB_SoccerAIController_Base::DrawGoalkeeperDebug(const ACharacter* Me) cons
 	const FString Text = FString::Printf(TEXT("GK %s | %s | shield %d%%%s"), bKeeperThreat ? TEXT("THREAT") : TEXT("calm"),
 		bKeeperThreat ? *UEnum::GetDisplayValueAsText(CurrentIntent).ToString() : KeeperTaskName(KeeperTask),
 		FMath::RoundToInt(ShieldCoverage * 100.f), bShieldCertified ? TEXT(" OK") : TEXT(""));
-	UWB_DebugTextSubsystem::DrawDebugText(World, Me->GetActorLocation() + FVector(0.f, 0.f, 190.f), Text, nullptr, bKeeperThreat ? FColor::Red : FColor::Cyan, 0.f, true);
+	UWB_DebugTextSubsystem::DrawChannelText(World, WBTags::Debug_Overhead_Goalkeeper, Me, FVector(0.f, 0.f, 190.f), Text, bKeeperThreat ? FColor::Red : FColor::Cyan);
 
 	if (const UWB_TeamZoneComponent* Zone = UWB_TeamZoneComponent::FindZoneForTeam(this, GetTeamIndex()))
 	{

@@ -2,11 +2,13 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
+#include "GameplayTagContainer.h"
 #include "AI/Debug/WB_AIDebugTypes.h"
 #include "WB_AIDebugPreset.generated.h"
 
 /**
- * Debug configuration of the field AI (debug-tools devis, lot 6): switches and coordinator locks, Solo / Mute, seed of the draws, 3D layers and labels.
+ * Debug configuration of the field AI (debug-tools devis, lot 6): switches and coordinator locks, Solo / Mute, seed of the draws, 3D layers, labels
+ * and hidden overhead text channels.
  * Saved from the AI Inspector (Tests page, Save current as preset) or the MCP tool SaveAIDebugPreset; applied from the same places, or when a gym
  * starts (UWB_GymDefinition::bApplyAIDebugPreset). Bots are kept by name: a Bot scope entry is applied when that bot starts.
  */
@@ -47,4 +49,8 @@ public:
 	/** World labels of the bots. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Display")
 	EWB_AILabelMode LabelMode = EWB_AILabelMode::Off;
+
+	/** Channels of the texts above the characters that are hidden (Debug.Overhead.*). Empty: every channel shown. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Display", meta = (Categories = "Debug.Overhead"))
+	FGameplayTagContainer HiddenOverheadChannels;
 };

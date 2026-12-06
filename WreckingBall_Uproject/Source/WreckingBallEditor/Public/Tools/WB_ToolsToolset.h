@@ -168,7 +168,7 @@ public:
 
 	/**
 	 * Running PIE: camera of the AI Inspector.
-	 * @param Camera Ball, Player1, SelectedBot (follows the selected bot) or GodView (top view framed on the Field Layout; wheel zoom, right drag pan, left click selects).
+	 * @param Camera Ball, Player1 to Player4 (a human of the match; refused when absent), SelectedBot (follows the selected bot) or GodView (top view framed on the Field Layout; wheel zoom, right drag pan, left click selects).
 	 * @param Orthographic God View only: 1 orthographic, 0 perspective, -1 keeps it.
 	 * @param bResetFraming God View only: back to the automatic framing.
 	 * @return What was done, or why not.
@@ -177,7 +177,7 @@ public:
 	static FString SetAIInspectorCamera(const FString& Camera, int32 Orthographic = -1, bool bResetFraming = false);
 
 	/**
-	 * Running PIE: selects a field bot (camera Selected bot, labels in focus, Bot scope of the switches, layers of the selected bot).
+	 * Running PIE: selects a bot, field bot or goalkeeper (camera Selected bot, labels in focus, Bot scope of the switches, layers of the selected bot).
 	 * @param BotName Display name without spaces (e.g. RedLeft) or the actor name of the bot or of its pawn.
 	 */
 	UFUNCTION(meta = (AICallable), Category = "WB Tools|AI")
@@ -200,33 +200,33 @@ public:
 	static FString ResetAIGates();
 
 	/**
-	 * Running PIE: pauses or resumes field bots (paused: they stand, keep the ball and their object).
+	 * Running PIE: pauses or resumes bots, goalkeepers included (paused: they stand, keep the ball and their object).
 	 * @param Bots A bot name, team0, team1 or all.
 	 */
 	UFUNCTION(meta = (AICallable), Category = "WB Tools|AI")
 	static FString SetAIBotPaused(const FString& Bots, bool bPaused);
 
 	/**
-	 * Running PIE: lets paused field bots take exactly one decision, then pauses them again.
+	 * Running PIE: lets paused bots take exactly one decision, then pauses them again.
 	 * @param Bots A bot name, team0, team1 or all.
 	 */
 	UFUNCTION(meta = (AICallable), Category = "WB Tools|AI")
 	static FString StepAIBot(const FString& Bots);
 
 	/**
-	 * Running PIE: Solo on a field bot (every other one is muted: paused, no decision). Empty BotName: Solo off.
+	 * Running PIE: Solo on a bot (every other one is muted: paused, no decision). Empty BotName: Solo off.
 	 */
 	UFUNCTION(meta = (AICallable), Category = "WB Tools|AI")
 	static FString SetAISolo(const FString& BotName);
 
-	/** Running PIE: mutes or unmutes a field bot (muted: paused, no decision). Empty BotName: the selected bot. */
+	/** Running PIE: mutes or unmutes a bot (muted: paused, no decision). Empty BotName: the selected bot. */
 	UFUNCTION(meta = (AICallable), Category = "WB Tools|AI")
 	static FString SetAIBotMuted(const FString& BotName, bool bMuted);
 
 	/**
 	 * Running PIE: turns a 3D layer of the AI debug on or off.
-	 * @param Layer FieldLayout, GoalGrid, ShotLines, WallFan, PathVsWall, PassLine, MarkTarget, UnbreakableWalls or Tokens.
-	 * @param ForAllBots 1 every field bot, 0 the selected bot, -1 keeps it.
+	 * @param Layer FieldLayout, GoalGrid, ShotLines, WallFan, PathVsWall, PassLine, MarkTarget, UnbreakableWalls, Tokens, Destination (path being followed) or Perception (sight cone and what it sees).
+	 * @param ForAllBots 1 every bot, 0 the selected bot, -1 keeps it.
 	 */
 	UFUNCTION(meta = (AICallable), Category = "WB Tools|AI")
 	static FString SetAIDebugLayer(const FString& Layer, bool bOn, int32 ForAllBots = -1);
@@ -234,6 +234,14 @@ public:
 	/** Running PIE: world labels of the bots (name and active branch). Mode: Off, Focus (selected bot) or All. */
 	UFUNCTION(meta = (AICallable), Category = "WB Tools|AI")
 	static FString SetAILabels(const FString& Mode);
+
+	/**
+	 * Hides or shows a channel of the debug texts above the characters (kept in Editor Preferences, applied to the running PIE and to every next Play).
+	 * @param Channel AILabel, Role, Band, Brain, Goalkeeper, State (or Debug.Overhead.<name>), or all.
+	 * @param bHidden True hides the channel, false shows it.
+	 */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|AI")
+	static FString SetOverheadChannel(const FString& Channel, bool bHidden);
 
 	/**
 	 * Running PIE: provokes a situation through the same path as the real event.

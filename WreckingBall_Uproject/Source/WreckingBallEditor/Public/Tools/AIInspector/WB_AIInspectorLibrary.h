@@ -47,21 +47,21 @@ public:
 	/** Debug subsystem of the PIE world, with the AI Debug Style given to it (God View, labels and layers need it). None outside PIE. */
 	static UWB_AIDebugSubsystem* GetPIEDebug();
 
-	/** Gives the AI Debug Style to the PIE world at each Play start, so a preset applied by a gym can draw before the panel opens. */
+	/** Gives the AI Debug Style and the hidden overhead channels (Editor Preferences) to the PIE world at each Play start, so a preset applied by a gym can draw before the panel opens. */
 	static void RegisterPIEHook();
 
 	/** Removes the hook of RegisterPIEHook. */
 	static void UnregisterPIEHook();
 
-	/** Field bots of the PIE world, team then place order, with their card. Empty outside PIE. */
+	/** Bots of the PIE world (field bots, then the goalkeeper bots), with their card. Empty outside PIE. */
 	UFUNCTION(BlueprintCallable, Category = "WB Tools|AI Inspector")
 	static TArray<FWB_AIBotCard> GetAIBots();
 
-	/** Goalkeepers of the PIE world (read-only in the bot list). */
+	/** Goalkeepers of the PIE world (a human goalkeeper is shown read-only in the bot list; a goalkeeper bot is a bot of GetAIBots). */
 	UFUNCTION(BlueprintCallable, Category = "WB Tools|AI Inspector")
 	static TArray<FWB_AIInspectorGoalkeeper> GetGoalkeepers();
 
-	/** Field bot of the PIE world named BotName (display name without spaces, e.g. RedLeft, or its actor name). None when not found. */
+	/** Bot of the PIE world (field bot or goalkeeper) named BotName (display name without spaces, e.g. RedLeft, or its actor name). None when not found. */
 	static AController* FindBot(const FString& BotName);
 
 	/** Decision snapshot of a bot of the PIE world (priority ladder, active chain, conditions). Empty when not found. */
@@ -77,10 +77,10 @@ public:
 
 	// ---- Act (debug-tools devis, lots 3 to 6): the panel and the MCP tools share these. Each returns what it did, or why not. ----
 
-	/** Camera: Ball, Player1, SelectedBot or GodView. Orthographic: 1 / 0 for the God View, -1 keeps it. bResetFraming: God View back to the automatic framing. */
+	/** Camera: Ball, Player1 to Player4 (a human of the match), SelectedBot or GodView. Orthographic: 1 / 0 for the God View, -1 keeps it. bResetFraming: God View back to the automatic framing. */
 	static FString SetCamera(const FString& Camera, int32 Orthographic = -1, bool bResetFraming = false);
 
-	/** Selects a field bot (camera Selected bot, labels in focus, Bot scope). */
+	/** Selects a bot (camera Selected bot, labels in focus, Bot scope). */
 	static FString SelectBot(const FString& BotName);
 
 	/**
@@ -92,10 +92,10 @@ public:
 	/** Reset all to Auto: switches, locks, Solo, Mute, pauses. */
 	static FString ResetAll();
 
-	/** Pauses or resumes field bots. Bots: a bot name, team0, team1 or all. */
+	/** Pauses or resumes bots (goalkeepers included). Bots: a bot name, team0, team1 or all. */
 	static FString SetPaused(const FString& Bots, bool bPaused);
 
-	/** Lets paused field bots take one decision. Bots: a bot name, team0, team1 or all. */
+	/** Lets paused bots take one decision. Bots: a bot name, team0, team1 or all. */
 	static FString Step(const FString& Bots);
 
 	/** Solo on a bot (every other one muted). Empty BotName: Solo off. */
@@ -109,6 +109,12 @@ public:
 
 	/** World labels: Off, Focus (selected bot) or All. */
 	static FString SetLabels(const FString& Mode);
+
+	/** Hides or shows a channel of the debug texts above the characters (Debug.Overhead.AILabel, Role, Band, Brain, Goalkeeper, State, or all). Kept in Editor Preferences. */
+	static FString SetOverheadChannel(const FString& Channel, bool bHidden);
+
+	/** Pushes the hidden overhead channels of Editor Preferences to the PIE world (Play start). */
+	static void ApplyHiddenOverheadChannels();
 
 	/** Provokes a situation (EWB_AIDebugEvent name, e.g. GiveBall) for a bot (empty: the selected one). Point: FreeBallAt only. */
 	static FString TriggerEvent(const FString& Event, const FString& BotName, FVector Point);

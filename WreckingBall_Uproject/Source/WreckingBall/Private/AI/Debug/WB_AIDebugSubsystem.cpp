@@ -33,6 +33,10 @@
 #include "Camera/WB_CameraTags.h"
 #include "Components/CapsuleComponent.h"
 #include "Debug/WB_DebugTextSubsystem.h"
+#include "Debug/WB_DebugTextTags.h"
+#include "Kismet/GameplayStatics.h"
+#include "Perception/AIPerceptionComponent.h"
+#include "Perception/AISense_Sight.h"
 #include "DrawDebugHelpers.h"
 #include "Feedback/WB_FeedbackLibrary.h"
 #include "GameFramework/Character.h"
@@ -146,8 +150,17 @@ int32 UWB_AIDebugSubsystem::GetLogSize(const AController* Bot) const
 {
 	const AWB_SoccerAIController_Base* SoccerBot = Cast<AWB_SoccerAIController_Base>(Bot);
 	const UWB_SoccerAIProfile* Profile = SoccerBot ? SoccerBot->GetActiveProfile() : nullptr;
-	// Without a profile: a technical buffer of 64 entries.
-	return Profile ? FMath::Max(1, Profile->FieldPlayer.DecisionLogSize) : 64;
+	if (!Profile)
+	{
+		// No silent fallback: without a profile the decision log stays empty and says why once.
+		if (!bWarnedNoLogProfile)
+		{
+			bWarnedNoLogProfile = true;
+			UE_LOG(LogTemp, Warning, TEXT("AI debug: %s has no Soccer AI Profile (DecisionLogSize): its decision log is not kept."), *GetNameSafe(Bot));
+		}
+		return 0;
+	}
+	return FMath::Max(1, Profile->FieldPlayer.DecisionLogSize);
 }
 
 // ---- Switches ----
@@ -476,6 +489,169 @@ TArray<AController*> UWB_AIDebugSubsystem::GetFieldBots(int32 TeamIndex) const
 	return Result;
 }
 
+TArray<AController*> UWB_AIDebugSubsystem::GetDebugBots(int32 TeamIndex) const
+{
+	TArray<AController*> Result = GetFieldBots(TeamIndex);
+	TArray<AController*> Keepers;
+	for (const TPair<TWeakObjectPtr<AController>, FBotData>& Pair : Bots)
+	{
+		AController* Bot = Pair.Key.Get();
+		if (Pair.Value.bGoalkeeper && IsGoalkeeperBot(Bot) && (TeamIndex < 0 || TeamOfBot(Bot) == TeamIndex))
+		{
+			Keepers.Add(Bot);
+		}
+	}
+	Keepers.Sort([](const AController& A, const AController& B) { return TeamOfBot(&A) < TeamOfBot(&B); });
+	Result.Append(Keepers);
+	return Result;
+}
+
+bool UWB_AIDebugSubsystem::IsGoalkeeperBot(const AController* Bot) const
+{
+	const AWB_SoccerAIController_Base* SoccerBot = Cast<AWB_SoccerAIController_Base>(Bot);
+	return SoccerBot && SoccerBot->GetPawn() && SoccerBot->IsGoalkeeping() && !SoccerBot->IsUsingFieldPlayerTree();
+}
+
+namespace
+{
+	/** Root branches of the goalkeeper brain, in the order of ChooseGoalkeeperIntent (its intent ladder in the AI Inspector). */
+	const TCHAR* const GoalkeeperBranchLabels[] = {
+		TEXT("Ball in hands: relaunch or clear"),
+		TEXT("Threat: receive a pass"),
+		TEXT("Threat P1: back to the post"),
+		TEXT("Threat: claim the free ball"),
+		TEXT("Threat P2 / P3: guard the goal"),
+		TEXT("No threat: receive a pass"),
+		TEXT("No threat: shield and support") };
+	constexpr int32 GoalkeeperBranchCount = UE_ARRAY_COUNT(GoalkeeperBranchLabels);
+
+	/** Root branch of a goalkeeper intent (mirror of ChooseGoalkeeperIntent). */
+	int32 GoalkeeperRootOf(EWB_SoccerAIIntent Intent, bool bThreat)
+	{
+		if (Intent == EWB_SoccerAIIntent::ClearBall)
+		{
+			return 0;
+		}
+		if (bThreat)
+		{
+			switch (Intent)
+			{
+			case EWB_SoccerAIIntent::ReceivePass:  return 1;
+			case EWB_SoccerAIIntent::KeeperReturn: return 2;
+			case EWB_SoccerAIIntent::SeekBall:     return 3;
+			default:                               return 4;
+			}
+		}
+		return Intent == EWB_SoccerAIIntent::ReceivePass ? 5 : 6;
+	}
+}
+
+void UWB_AIDebugSubsystem::ReportGoalkeeper(AWB_SoccerAIController_Base* Bot)
+{
+#if !UE_BUILD_SHIPPING
+	if (!Bot)
+	{
+		return;
+	}
+	FBotData* Data = FindData(Bot);
+	if (!Data || !Data->bGoalkeeper)
+	{
+		FindOrAddData(Bot).bGoalkeeper = true;
+		ApplyPendingPresetTo(Bot);
+		if (SoloBot.IsValid() && SoloBot.Get() != Bot)
+		{
+			SetBotMuted(Bot, true);
+		}
+		OnBotsChanged.Broadcast();
+		Data = FindData(Bot);
+		if (!Data)
+		{
+			return;
+		}
+	}
+	const int32 Root = GoalkeeperRootOf(Bot->CurrentIntent, Bot->IsGoalThreatened());
+	const FString IntentName = UEnum::GetDisplayValueAsText(Bot->CurrentIntent).ToString();
+	const FString Task = Bot->GetKeeperTaskName();
+	if (Root != Data->GoalkeeperRoot || IntentName != Data->Snapshot.ActiveTask || Task != Data->GoalkeeperTask)
+	{
+		Data->GoalkeeperRoot = Root;
+		Data->GoalkeeperTask = Task;
+		BuildGoalkeeperSnapshot(Bot, *Data, Root);
+		const FString TaskText = Root == GoalkeeperBranchCount - 1 ? FString::Printf(TEXT(" (task %s)"), *Task) : FString();
+		AddLogEntry(Bot, EWB_AILogKind::Branch, FString::Printf(TEXT("%s > %s%s"), *Data->Snapshot.ActiveChain, *IntentName, *TaskText));
+		OnDecisionChanged.Broadcast(Bot);
+	}
+	// Step: one decision taken, the goalkeeper is paused again.
+	if (FBotData* After = FindData(Bot))
+	{
+		PauseAfterStep(Bot, *After);
+	}
+#endif
+}
+
+void UWB_AIDebugSubsystem::BuildGoalkeeperSnapshot(AWB_SoccerAIController_Base* Bot, FBotData& Data, int32 Root) const
+{
+	const UWorld* World = GetWorld();
+	const double Now = World ? World->GetTimeSeconds() : 0.0;
+	const bool bThreat = Bot->IsGoalThreatened();
+	FWB_AIDecisionSnapshot& Snapshot = Data.Snapshot;
+	Snapshot.RootBranches.Reset();
+	Snapshot.ActivePath.Reset();
+	// Why a branch before the active one did not run, and why the active one runs.
+	const TCHAR* const FalseReasons[] = { TEXT("no ball in hands"), TEXT("no pass coming"), TEXT("at its post"), TEXT("no free ball in its zone"),
+		TEXT("a branch before it won"), TEXT("no pass coming"), TEXT("a branch before it won") };
+	const TCHAR* const ActiveReasons[] = { TEXT("holds the ball"), TEXT("a pass is coming"), TEXT("out of its post"), TEXT("free ball in its zone"),
+		TEXT("threat, at its post"), TEXT("a pass is coming"), TEXT("no threat") };
+	for (int32 Index = 0; Index < GoalkeeperBranchCount; ++Index)
+	{
+		FWB_AIBranchState& Branch = Snapshot.RootBranches.AddDefaulted_GetRef();
+		Branch.Label = GoalkeeperBranchLabels[Index];
+		Branch.EvalTime = Now;
+		const bool bThreatBranch = Index >= 1 && Index <= 4;
+		FWB_AIConditionReport& Condition = Branch.Conditions.AddDefaulted_GetRef();
+		Condition.Label = Index == 0 ? TEXT("Holds the ball") : TEXT("Goal threatened");
+		Condition.ExpectedValue = (Index == 0 || bThreatBranch) ? TEXT("yes") : TEXT("no");
+		Condition.ReadValue = Index == 0 ? (Root == 0 ? TEXT("yes") : TEXT("no")) : (bThreat ? TEXT("yes") : TEXT("no"));
+		Condition.bPassed = Condition.ReadValue == Condition.ExpectedValue;
+		if (Index < Root)
+		{
+			Branch.Status = EWB_AIBranchStatus::ConditionFalse;
+			Branch.Reason = (bThreatBranch && !bThreat) ? TEXT("no threat") : FalseReasons[Index];
+		}
+		else if (Index == Root)
+		{
+			Branch.Status = EWB_AIBranchStatus::Active;
+			Branch.Reason = Index == GoalkeeperBranchCount - 1
+				? FString::Printf(TEXT("no threat, shield %d %%%s"), FMath::RoundToInt(Bot->GetShieldCoverage() * 100.f), Bot->IsShieldCertified() ? TEXT(" (certified)") : TEXT(""))
+				: FString(ActiveReasons[Index]);
+		}
+		else
+		{
+			Branch.Status = EWB_AIBranchStatus::NotEvaluated;
+		}
+	}
+	if (Root == GoalkeeperBranchCount - 1)
+	{
+		FWB_AIBranchState& Step = Snapshot.ActivePath.AddDefaulted_GetRef();
+		Step.Label = FString::Printf(TEXT("Task %s"), *Data.GoalkeeperTask);
+		Step.Status = EWB_AIBranchStatus::Active;
+		Step.Depth = 1;
+		Step.EvalTime = Now;
+	}
+	Snapshot.ActiveChain = FString::Printf(TEXT("Goalkeeper > %s"), GoalkeeperBranchLabels[Root]);
+	Snapshot.ActiveTask = UEnum::GetDisplayValueAsText(Bot->CurrentIntent).ToString();
+	Snapshot.Trigger = EWB_AIEvalTrigger::Event;
+	Snapshot.EvalTime = Now;
+}
+
+APawn* UWB_AIDebugSubsystem::GetHumanPlayerPawn(int32 PlayerNumber) const
+{
+	APlayerController* PlayerController = PlayerNumber >= 1 ? UGameplayStatics::GetPlayerController(this, PlayerNumber - 1) : nullptr;
+	APawn* Pawn = PlayerController ? PlayerController->GetPawn() : nullptr;
+	// A player of the match: a character of a team (not a spectator or a free camera).
+	return Pawn && UWB_TeamLibrary::GetTeamOf(Pawn) >= 0 ? Pawn : nullptr;
+}
+
 FString UWB_AIDebugSubsystem::GetBotDisplayName(const AController* Bot) const
 {
 	const APawn* Pawn = Bot ? Bot->GetPawn() : nullptr;
@@ -504,7 +680,7 @@ FString UWB_AIDebugSubsystem::GetBotDisplayName(const AController* Bot) const
 AController* UWB_AIDebugSubsystem::FindBotByName(const FString& Name) const
 {
 	const FString Wanted = Name.Replace(TEXT(" "), TEXT(""));
-	for (AController* Bot : GetFieldBots(-1))
+	for (AController* Bot : GetDebugBots(-1))
 	{
 		if (GetBotDisplayName(Bot).Replace(TEXT(" "), TEXT("")).Equals(Wanted, ESearchCase::IgnoreCase)
 			|| Bot->GetName().Equals(Wanted, ESearchCase::IgnoreCase)
@@ -641,16 +817,22 @@ void UWB_AIDebugSubsystem::ReportActiveTask(AController* Bot, const UBTNode* Tas
 	}
 
 	// Step: one decision taken, the bot is paused again.
-	if (Data->bStepPending)
+	PauseAfterStep(Bot, *Data);
+}
+
+void UWB_AIDebugSubsystem::PauseAfterStep(AController* Bot, FBotData& Data)
+{
+	if (!Data.bStepPending)
 	{
-		Data->bStepPending = false;
-		if (AWB_SoccerAIController_Base* SoccerBot = Cast<AWB_SoccerAIController_Base>(Bot))
-		{
-			SoccerBot->SetDebugPaused(true);
-		}
-		Data->bPaused = true;
-		OnBotPauseChanged.Broadcast(Bot, true);
+		return;
 	}
+	Data.bStepPending = false;
+	if (AWB_SoccerAIController_Base* SoccerBot = Cast<AWB_SoccerAIController_Base>(Bot))
+	{
+		SoccerBot->SetDebugPaused(true);
+	}
+	Data.bPaused = true;
+	OnBotPauseChanged.Broadcast(Bot, true);
 }
 
 void UWB_AIDebugSubsystem::SetEvalTrigger(const AController* Bot, EWB_AIEvalTrigger Trigger)
@@ -705,6 +887,19 @@ FWB_AIBotCard UWB_AIDebugSubsystem::GetBotCard(AController* Bot) const
 	{
 		Card.Energy = Commands->GetEnergyPercent();
 		Card.bSprintAllowed = !Commands->IsExhausted();
+	}
+	if (SoccerBot && IsGoalkeeperBot(Bot))
+	{
+		// Goalkeeper bot: its intent brain, no band nor coordinator task.
+		Card.bGoalkeeper = true;
+		Card.GoalkeeperIntent = UEnum::GetDisplayValueAsText(SoccerBot->CurrentIntent).ToString();
+		Card.KeeperTask = SoccerBot->GetKeeperTaskName();
+		Card.bThreat = SoccerBot->IsGoalThreatened();
+		Card.ShieldCoverage = SoccerBot->GetShieldCoverage();
+		Card.bShieldCertified = SoccerBot->IsShieldCertified();
+		Card.Task = TEXT("Goalkeeper");
+		Card.Mode = Card.bThreat ? TEXT("Threat") : TEXT("No threat");
+		return Card;
 	}
 	const UBlackboardComponent* Blackboard = Bot ? Bot->FindComponentByClass<UBlackboardComponent>() : nullptr;
 	const bool bCarrier = Blackboard && Blackboard->GetValueAsBool(WBFieldKeys::IsCarrier);
@@ -835,7 +1030,7 @@ void UWB_AIDebugSubsystem::SetBotPaused(AController* Bot, bool bPaused)
 
 void UWB_AIDebugSubsystem::SetAllBotsPaused(bool bPaused, int32 TeamIndex)
 {
-	for (AController* Bot : GetFieldBots(TeamIndex))
+	for (AController* Bot : GetDebugBots(TeamIndex))
 	{
 		SetBotPaused(Bot, bPaused);
 	}
@@ -1132,15 +1327,30 @@ bool UWB_AIDebugSubsystem::SetDebugCamera(EWB_AIDebugCamera Camera)
 			UE_LOG(LogTemp, Warning, TEXT("AI debug: the camera manager of Player 1 has no UWB_CameraModeComponent: camera unchanged."));
 			return false;
 		}
-		LeaveGodView();
-		if (Camera == EWB_AIDebugCamera::SelectedBot)
+		if (Camera == EWB_AIDebugCamera::Player2 || Camera == EWB_AIDebugCamera::Player3 || Camera == EWB_AIDebugCamera::Player4)
 		{
+			// Players 2 to 4: the shared camera follows their character, like a bot.
+			const int32 PlayerNumber = Camera == EWB_AIDebugCamera::Player2 ? 2 : (Camera == EWB_AIDebugCamera::Player3 ? 3 : 4);
+			APawn* Human = GetHumanPlayerPawn(PlayerNumber);
+			if (!Human)
+			{
+				UE_LOG(LogTemp, Warning, TEXT("AI debug: Player %d does not play: camera unchanged."), PlayerNumber);
+				return false;
+			}
+			LeaveGodView();
+			Modes->SetFollowPawn(Human);
+			Modes->SetCameraMode(WBTags::Camera_Mode_Bot);
+		}
+		else if (Camera == EWB_AIDebugCamera::SelectedBot)
+		{
+			LeaveGodView();
 			AController* Bot = SelectedBot.Get();
 			Modes->SetFollowPawn(Bot ? Bot->GetPawn() : nullptr);
 			Modes->SetCameraMode(WBTags::Camera_Mode_Bot);
 		}
 		else
 		{
+			LeaveGodView();
 			Modes->SetCameraMode(Camera == EWB_AIDebugCamera::Player1 ? WBTags::Camera_Mode_Player1 : WBTags::Camera_Mode_Ball);
 		}
 	}
@@ -1252,10 +1462,10 @@ void UWB_AIDebugSubsystem::TickGodViewInput()
 		OnDisplayChanged.Broadcast();
 		return;
 	}
-	// Selection: the field bot nearest to the mouse ray.
+	// Selection: the bot nearest to the mouse ray (field bots and goalkeepers).
 	AController* Best = nullptr;
 	float BestDistance = Style->GodViewPickRadius;
-	for (AController* Bot : GetFieldBots(-1))
+	for (AController* Bot : GetDebugBots(-1))
 	{
 		if (const APawn* Pawn = Bot->GetPawn())
 		{
@@ -1291,7 +1501,7 @@ void UWB_AIDebugSubsystem::DrawLabels() const
 	TArray<AController*> Shown;
 	if (LabelMode == EWB_AILabelMode::All)
 	{
-		Shown = GetFieldBots(-1);
+		Shown = GetDebugBots(-1);
 	}
 	else if (AController* Selected = SelectedBot.Get())
 	{
@@ -1317,7 +1527,7 @@ void UWB_AIDebugSubsystem::DrawLabels() const
 		FWB_TeamDefinition Definition;
 		UWB_TeamLibrary::GetTeamDefinition(TeamOfBot(Bot), Definition);
 		const FLinearColor Color = Bot == SelectedBot.Get() ? Style->Active : Definition.LabelColor;
-		UWB_DebugTextSubsystem::DrawDebugText(this, FVector(0.f, 0.f, Style->LabelHeight), Text, Pawn, Color, 0.f, true, Style->LabelFontScale);
+		UWB_DebugTextSubsystem::DrawChannelText(this, WBTags::Debug_Overhead_AILabel, Pawn, FVector(0.f, 0.f, Style->LabelHeight), Text, Color, 0.f, Style->LabelFontScale);
 	}
 }
 
@@ -1348,13 +1558,13 @@ bool UWB_AIDebugSubsystem::IsBotMuted(const AController* Bot) const
 void UWB_AIDebugSubsystem::SetSolo(AController* Bot)
 {
 	SoloBot = Bot;
-	for (AController* Other : GetFieldBots(-1))
+	for (AController* Other : GetDebugBots(-1))
 	{
 		SetBotMuted(Other, Bot && Other != Bot);
 	}
 	if (Bot)
 	{
-		AddLogEntry(Bot, EWB_AILogKind::Debug, TEXT("Solo: every other field bot is muted"));
+		AddLogEntry(Bot, EWB_AILogKind::Debug, TEXT("Solo: every other bot is muted"));
 	}
 	OnDisplayChanged.Broadcast();
 }
@@ -1380,7 +1590,7 @@ TArray<FString> UWB_AIDebugSubsystem::GetActiveDebugSettings() const
 		}
 		Lines.Add(FString::Printf(TEXT("%s: %s%s (%s)"), *Override.Tag.ToString(), ModeText(Override.Mode), *Value, *ScopeText));
 	}
-	for (AController* Bot : GetFieldBots(-1))
+	for (AController* Bot : GetDebugBots(-1))
 	{
 		const FBotData* Data = FindData(Bot);
 		if (Data && Data->bMuted && !SoloBot.IsValid())
@@ -1487,6 +1697,28 @@ void UWB_AIDebugSubsystem::RecordGeometry(const AController* Bot, EWB_AIDebugLay
 	Stored.Append(Rays);
 }
 
+const FWB_AIDebugLayerStyle* UWB_AIDebugSubsystem::FindLayerStyle(EWB_AIDebugLayer Layer) const
+{
+	const FWB_AIDebugLayerStyle* Found = Style ? Style->LayerStyles.Find(Layer) : nullptr;
+	if (!Found && !WarnedLayerStyles.Contains(Layer))
+	{
+		// No silent fallback: the layer stays empty and says why once.
+		WarnedLayerStyles.Add(Layer);
+		UE_LOG(LogTemp, Warning, TEXT("AI debug: layer %s has no look in the AI Debug Style (LayerStyles of DA_AIDebugStyle_Default): not drawn."),
+			*UEnum::GetDisplayValueAsText(Layer).ToString());
+	}
+	return Found;
+}
+
+namespace
+{
+	/** Feet of a character (bottom of its collision). */
+	FVector FeetOf(const AActor* Actor)
+	{
+		return Actor->GetActorLocation() - FVector(0.f, 0.f, Actor->GetSimpleCollisionHalfHeight());
+	}
+}
+
 void UWB_AIDebugSubsystem::DrawLayers() const
 {
 	if ((LayerMask & ~LayerBit(EWB_AIDebugLayer::FieldLayout)) == 0 || !CheckStyle(TEXT("The 3D layers")))
@@ -1494,11 +1726,14 @@ void UWB_AIDebugSubsystem::DrawLayers() const
 		return;
 	}
 	UWorld* World = GetWorld();
-	const float Thickness = Style->LayerThickness;
+	auto Line = [World](const FVector& Start, const FVector& End, const FLinearColor& Color, float Thickness)
+	{
+		DrawDebugLine(World, Start, End, Color.ToFColor(true), false, -1.f, 0, Thickness);
+	};
 	TArray<AController*> Shown;
 	if (bLayersForAllBots)
 	{
-		Shown = GetFieldBots(-1);
+		Shown = GetDebugBots(-1);
 	}
 	else if (AController* Selected = SelectedBot.Get())
 	{
@@ -1509,33 +1744,110 @@ void UWB_AIDebugSubsystem::DrawLayers() const
 	{
 		const FBotData* Data = FindData(Bot);
 		const APawn* Pawn = Bot ? Bot->GetPawn() : nullptr;
+		const AWB_SoccerAIController_Base* SoccerBot = Cast<AWB_SoccerAIController_Base>(Bot);
 		if (!Data || !Pawn)
 		{
 			continue;
 		}
 		const int32 Team = TeamOfBot(Bot);
 		Teams.Add(Team);
-		// Geometry handed by the measures (only while their layer is on).
+
+		// Geometry handed by the measures (only while their layer is on), each layer at its own height and in its own colors.
 		for (const TPair<EWB_AIDebugLayer, TArray<FWB_AIRay>>& Pair : Data->Geometry)
 		{
-			if (!IsLayerOn(Pair.Key))
+			const FWB_AIDebugLayerStyle* Look = IsLayerOn(Pair.Key) ? FindLayerStyle(Pair.Key) : nullptr;
+			if (!Look)
 			{
 				continue;
 			}
-			const bool bPathLayer = Pair.Key == EWB_AIDebugLayer::PathVsWall;
+			const FVector Lift(0.f, 0.f, Look->HeightOffset);
 			for (const FWB_AIRay& Ray : Pair.Value)
 			{
-				const FLinearColor& Color = bPathLayer ? (Ray.bBlocked ? Style->LayerWallWay : Style->LayerPath) : (Ray.bBlocked ? Style->LayerBlocked : Style->LayerClear);
-				DrawDebugLine(World, Ray.Start, Ray.End, Color.ToFColor(true), false, -1.f, 0, Thickness);
+				Line(Ray.Start + Lift, Ray.End + Lift, Ray.bBlocked ? Look->Blocked : Look->Clear, Look->Thickness);
 			}
 		}
-		if (IsLayerOn(EWB_AIDebugLayer::MarkTarget))
+
+		// Marking target: an arrow above the heads and a ring under the target.
+		if (const FWB_AIDebugLayerStyle* Look = IsLayerOn(EWB_AIDebugLayer::MarkTarget) ? FindLayerStyle(EWB_AIDebugLayer::MarkTarget) : nullptr)
 		{
 			FWB_FieldMemberState State;
 			const UWB_TeamCoordinatorComponent* Coordinator = UWB_TeamCoordinatorComponent::GetTeamCoordinator(this, Team);
 			if (Coordinator && Coordinator->GetFieldMemberState(Pawn, State) && State.ChaseTarget)
 			{
-				DrawDebugLine(World, Pawn->GetActorLocation(), State.ChaseTarget->GetActorLocation(), Style->LayerTarget.ToFColor(true), false, -1.f, 0, Thickness);
+				const FVector Lift(0.f, 0.f, Look->HeightOffset);
+				DrawDebugDirectionalArrow(World, Pawn->GetActorLocation() + Lift, State.ChaseTarget->GetActorLocation() + Lift, Look->MarkSize * 0.5f,
+					Look->Clear.ToFColor(true), false, -1.f, 0, Look->Thickness);
+				DrawDebugCircle(World, FeetOf(State.ChaseTarget) + FVector(0.f, 0.f, 2.f), Look->MarkSize, 24, Look->Blocked.ToFColor(true), false, -1.f, 0,
+					Look->Thickness, FVector::ForwardVector, FVector::RightVector, false);
+			}
+		}
+
+		// Destination: the rest of the path being followed, and the point it heads to.
+		if (const FWB_AIDebugLayerStyle* Look = (SoccerBot && IsLayerOn(EWB_AIDebugLayer::Destination)) ? FindLayerStyle(EWB_AIDebugLayer::Destination) : nullptr)
+		{
+			TArray<FVector> Points;
+			int32 Index = 0;
+			FVector Target;
+			SoccerBot->GetDebugPath(Points, Index, Target);
+			if (Points.IsValidIndex(Index))
+			{
+				const FVector Lift(0.f, 0.f, Look->HeightOffset);
+				FVector Previous = FeetOf(Pawn);
+				for (int32 Point = Index; Point < Points.Num(); ++Point)
+				{
+					Line(Previous + Lift, Points[Point] + Lift, Look->Clear, Look->Thickness);
+					Previous = Points[Point];
+				}
+				DrawDebugCircle(World, Points.Last() + Lift, Look->MarkSize, 16, Look->Blocked.ToFColor(true), false, -1.f, 0, Look->Thickness,
+					FVector::ForwardVector, FVector::RightVector, false);
+				Line(Points.Last() + Lift, Points.Last() + Lift + FVector(0.f, 0.f, Look->MarkSize * 2.f), Look->Blocked, Look->Thickness);
+			}
+		}
+
+		// Perception: facing, sight cone and a line to each character or ball it sees (objects: a point).
+		if (const FWB_AIDebugLayerStyle* Look = (SoccerBot && IsLayerOn(EWB_AIDebugLayer::Perception)) ? FindLayerStyle(EWB_AIDebugLayer::Perception) : nullptr)
+		{
+			const FVector Eye = Pawn->GetActorLocation() + FVector(0.f, 0.f, Look->HeightOffset);
+			const FVector Forward = Pawn->GetActorForwardVector().GetSafeNormal2D();
+			DrawDebugDirectionalArrow(World, Eye, Eye + Forward * Look->MarkSize, Look->MarkSize * 0.3f, Look->Blocked.ToFColor(true), false, -1.f, 0, Look->Thickness * 2.f);
+			float Radius = 0.f;
+			float HalfAngle = 0.f;
+			if (SoccerBot->GetDebugSight(Radius, HalfAngle) && Radius > 0.f)
+			{
+				// Cone edges and its arc, flat at eye height (arc segments: technical).
+				constexpr int32 ArcSegments = 12;
+				FVector Previous = Eye + Forward.RotateAngleAxis(-HalfAngle, FVector::UpVector) * Radius;
+				Line(Eye, Previous, Look->Clear, Look->Thickness);
+				for (int32 Segment = 1; Segment <= ArcSegments; ++Segment)
+				{
+					const float Yaw = FMath::Lerp(-HalfAngle, HalfAngle, static_cast<float>(Segment) / ArcSegments);
+					const FVector Next = Eye + Forward.RotateAngleAxis(Yaw, FVector::UpVector) * Radius;
+					Line(Previous, Next, Look->Clear, Look->Thickness);
+					Previous = Next;
+				}
+				Line(Eye, Previous, Look->Clear, Look->Thickness);
+			}
+			if (SoccerBot->Perception)
+			{
+				TArray<AActor*> Seen;
+				SoccerBot->Perception->GetCurrentlyPerceivedActors(UAISense_Sight::StaticClass(), Seen);
+				TArray<AActor*> Balls;
+				UWB_BallPossessionSubsystem::GetRegisteredBalls(this, Balls);
+				for (const AActor* Actor : Seen)
+				{
+					if (!Actor || Actor == Pawn)
+					{
+						continue;
+					}
+					if (Cast<APawn>(Actor) || Balls.Contains(Actor))
+					{
+						Line(Eye, Actor->GetActorLocation(), Look->Clear, Look->Thickness);
+					}
+					else
+					{
+						DrawDebugPoint(World, Actor->GetActorLocation(), Look->MarkSize * 0.1f, Look->Clear.ToFColor(true), false, -1.f, 0);
+					}
+				}
 			}
 		}
 	}
@@ -1546,23 +1858,74 @@ void UWB_AIDebugSubsystem::DrawLayers() const
 		{
 			continue;
 		}
-		if (IsLayerOn(EWB_AIDebugLayer::UnbreakableWalls))
+		if (const FWB_AIDebugLayerStyle* Look = IsLayerOn(EWB_AIDebugLayer::UnbreakableWalls) ? FindLayerStyle(EWB_AIDebugLayer::UnbreakableWalls) : nullptr)
 		{
 			for (const AActor* Wall : Coordinator->GetUnbreakableWalls())
 			{
 				const FBox Box = Wall->GetComponentsBoundingBox();
-				DrawDebugBox(World, Box.GetCenter(), Box.GetExtent(), Style->LayerUnbreakable.ToFColor(true), false, -1.f, 0, Thickness);
+				DrawDebugBox(World, Box.GetCenter() + FVector(0.f, 0.f, Look->HeightOffset), Box.GetExtent(), Look->Clear.ToFColor(true), false, -1.f, 0, Look->Thickness);
 			}
 		}
-		if (IsLayerOn(EWB_AIDebugLayer::Tokens))
+		if (const FWB_AIDebugLayerStyle* Look = IsLayerOn(EWB_AIDebugLayer::Tokens) ? FindLayerStyle(EWB_AIDebugLayer::Tokens) : nullptr)
 		{
-			// A token holder: a post from its feet to the label height.
+			// A token holder: a post from its feet, MarkSize high.
 			for (const APawn* Holder : Coordinator->GetTokenHolders())
 			{
-				const FVector Feet = Holder->GetActorLocation();
-				DrawDebugLine(World, Feet, Feet + FVector(0.f, 0.f, Style->LabelHeight), Style->LayerToken.ToFColor(true), false, -1.f, 0, Thickness * 2.f);
+				const FVector Feet = FeetOf(Holder) + FVector(0.f, 0.f, Look->HeightOffset);
+				Line(Feet, Feet + FVector(0.f, 0.f, Look->MarkSize), Look->Clear, Look->Thickness);
 			}
 		}
+	}
+}
+
+int32 UWB_AIDebugSubsystem::GetLayerItemCount(AController* Bot, EWB_AIDebugLayer Layer) const
+{
+	const FBotData* Data = FindData(Bot);
+	const APawn* Pawn = Bot ? Bot->GetPawn() : nullptr;
+	const AWB_SoccerAIController_Base* SoccerBot = Cast<AWB_SoccerAIController_Base>(Bot);
+	if (!Data || !Pawn || !IsLayerOn(Layer))
+	{
+		return 0;
+	}
+	const UWB_TeamCoordinatorComponent* Coordinator = UWB_TeamCoordinatorComponent::GetTeamCoordinator(this, TeamOfBot(Bot));
+	switch (Layer)
+	{
+	case EWB_AIDebugLayer::FieldLayout:
+		return 1;
+	case EWB_AIDebugLayer::MarkTarget:
+	{
+		FWB_FieldMemberState State;
+		return Coordinator && Coordinator->GetFieldMemberState(Pawn, State) && State.ChaseTarget ? 1 : 0;
+	}
+	case EWB_AIDebugLayer::UnbreakableWalls:
+		return Coordinator ? Coordinator->GetUnbreakableWalls().Num() : 0;
+	case EWB_AIDebugLayer::Tokens:
+		return Coordinator ? Coordinator->GetTokenHolders().Num() : 0;
+	case EWB_AIDebugLayer::Destination:
+	{
+		TArray<FVector> Points;
+		int32 Index = 0;
+		FVector Target;
+		if (SoccerBot)
+		{
+			SoccerBot->GetDebugPath(Points, Index, Target);
+		}
+		return FMath::Max(0, Points.Num() - Index);
+	}
+	case EWB_AIDebugLayer::Perception:
+	{
+		TArray<AActor*> Seen;
+		if (SoccerBot && SoccerBot->Perception)
+		{
+			SoccerBot->Perception->GetCurrentlyPerceivedActors(UAISense_Sight::StaticClass(), Seen);
+		}
+		return Seen.Num() + 1;
+	}
+	default:
+	{
+		const TArray<FWB_AIRay>* Rays = Data->Geometry.Find(Layer);
+		return Rays ? Rays->Num() : 0;
+	}
 	}
 }
 
@@ -1776,7 +2139,7 @@ void UWB_AIDebugSubsystem::CaptureToPreset(UWB_AIDebugPreset* Preset) const
 	Preset->SoloBot = SoloBot.IsValid() ? NameWithoutSpaces(*this, SoloBot.Get()) : FString();
 	if (!SoloBot.IsValid())
 	{
-		for (AController* Bot : GetFieldBots(-1))
+		for (AController* Bot : GetDebugBots(-1))
 		{
 			if (IsBotMuted(Bot))
 			{
@@ -1787,7 +2150,7 @@ void UWB_AIDebugSubsystem::CaptureToPreset(UWB_AIDebugPreset* Preset) const
 	Preset->bApplySeed = true;
 	Preset->Seed = Seed;
 	Preset->Layers.Reset();
-	for (int32 Index = 0; Index <= static_cast<int32>(EWB_AIDebugLayer::Tokens); ++Index)
+	for (int32 Index = 0; Index <= static_cast<int32>(WB_LastAIDebugLayer); ++Index)
 	{
 		if (IsLayerOn(static_cast<EWB_AIDebugLayer>(Index)))
 		{
@@ -1796,6 +2159,7 @@ void UWB_AIDebugSubsystem::CaptureToPreset(UWB_AIDebugPreset* Preset) const
 	}
 	Preset->bLayersForAllBots = bLayersForAllBots;
 	Preset->LabelMode = LabelMode;
+	Preset->HiddenOverheadChannels = UWB_DebugTextSubsystem::GetHiddenOverheadChannels(this);
 }
 
 void UWB_AIDebugSubsystem::ApplyPreset(const UWB_AIDebugPreset* Preset)
@@ -1847,7 +2211,7 @@ void UWB_AIDebugSubsystem::ApplyPreset(const UWB_AIDebugPreset* Preset)
 	{
 		SetSeed(Preset->Seed);
 	}
-	for (int32 Index = 0; Index <= static_cast<int32>(EWB_AIDebugLayer::Tokens); ++Index)
+	for (int32 Index = 0; Index <= static_cast<int32>(WB_LastAIDebugLayer); ++Index)
 	{
 		const EWB_AIDebugLayer Layer = static_cast<EWB_AIDebugLayer>(Index);
 		const bool bOn = Preset->Layers.Contains(Layer);
@@ -1858,6 +2222,7 @@ void UWB_AIDebugSubsystem::ApplyPreset(const UWB_AIDebugPreset* Preset)
 	}
 	SetLayersForAllBots(Preset->bLayersForAllBots);
 	SetLabelMode(Preset->LabelMode);
+	UWB_DebugTextSubsystem::SetHiddenOverheadChannels(this, Preset->HiddenOverheadChannels);
 	UE_LOG(LogTemp, Display, TEXT("AI debug: preset %s applied (%d switches, %d waiting for their bot)."), *Preset->GetName(), Preset->Gates.Num(), PendingBotGates.Num());
 }
 
@@ -1905,13 +2270,13 @@ namespace
 		if (Arg.IsEmpty() || Arg.Equals(TEXT("all"), ESearchCase::IgnoreCase))
 		{
 			OutScope = EWB_AIGateScope::All;
-			return Debug->GetFieldBots(-1);
+			return Debug->GetDebugBots(-1);
 		}
 		if (Arg.StartsWith(TEXT("team"), ESearchCase::IgnoreCase))
 		{
 			OutScope = EWB_AIGateScope::Team;
 			OutTeam = FCString::Atoi(*Arg.RightChop(4));
-			return Debug->GetFieldBots(OutTeam);
+			return Debug->GetDebugBots(OutTeam);
 		}
 		OutScope = EWB_AIGateScope::Bot;
 		AController* Bot = Debug->FindBotByName(Arg);

@@ -168,6 +168,17 @@ public:
 	/** Command component of the possessed character (BT tasks). */
 	UWB_PlayerCommandComponent* GetCommands() const { return Commands; }
 
+	// ---- Debug reads (AI Inspector) ----
+
+	/** Goalkeeper: step of the No threat branch in English (Patrol, Fetch, Place, Settle, Supporter, Support; "-" when none). */
+	FString GetKeeperTaskName() const;
+
+	/** The path the bot follows: its world points, the index of the point being followed, and the point it heads to. */
+	void GetDebugPath(TArray<FVector>& OutPoints, int32& OutIndex, FVector& OutTarget) const;
+
+	/** Sight of the bot (its role settings): radius in cm and half angle in degrees. False without a sight config. */
+	bool GetDebugSight(float& OutRadius, float& OutHalfAngle) const;
+
 	/** State component of the possessed character (BT tasks). */
 	UWB_PlayerStateComponent* GetPlayerStateComponent() const { return PlayerStateComp; }
 

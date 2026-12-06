@@ -200,6 +200,11 @@ FString UWB_ToolsToolset::SetAILabels(const FString& Mode)
 	return UWB_AIInspectorLibrary::SetLabels(Mode);
 }
 
+FString UWB_ToolsToolset::SetOverheadChannel(const FString& Channel, bool bHidden)
+{
+	return UWB_AIInspectorLibrary::SetOverheadChannel(Channel, bHidden);
+}
+
 FString UWB_ToolsToolset::TriggerAIEvent(const FString& Event, const FString& BotName, FVector Point)
 {
 	return UWB_AIInspectorLibrary::TriggerEvent(Event, BotName, Point);

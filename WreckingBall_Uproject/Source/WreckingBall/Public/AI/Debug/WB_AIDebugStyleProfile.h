@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
+#include "AI/Debug/WB_AIDebugTypes.h"
 #include "WB_AIDebugStyleProfile.generated.h"
 
 /**
@@ -185,6 +186,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spacing")
 	float CardColumnWidth = 330.f;
 
+	/** Height kept under the active row of the priority ladder for its unfolded decision: the ladder keeps the same size whatever the decision. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spacing", meta = (ClampMin = "0"))
+	float LadderExpandHeight = 120.f;
+
+	/** Height of the decision log, which scrolls inside it: the panel keeps the same size when entries come in. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spacing", meta = (ClampMin = "60"))
+	float LogHeight = 260.f;
+
 	// ---- God View (lot 3) ----
 
 	/** God View starts orthographic (true) or in perspective. The toolbar switches it. */
@@ -225,7 +234,7 @@ public:
 
 	// ---- World labels (lot 3) ----
 
-	/** Height of the bot labels above the character, in cm. */
+	/** Height of the bot labels above the character, in cm. The overhead texts of a character are stacked from the highest one asked (no overlap). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World labels", meta = (Units = "Centimeters"))
 	float LabelHeight = 190.f;
 
@@ -235,37 +244,15 @@ public:
 
 	// ---- 3D layers (lot 5) ----
 
-	/** Free ray or line (shot line, pass line, grid ray not blocked). */
+	/**
+	 * Look of each 3D layer: two colors, height above the measured lines, thickness and mark size. Each layer has its own colors and height, so the
+	 * wall fan, the shot lines and the pass line never draw on top of each other. A layer missing here is not drawn (warning in the log).
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "3D layers")
-	FLinearColor LayerClear = FLinearColor(FColor(0x7E, 0xE2, 0xA8));
+	TMap<EWB_AIDebugLayer, FWB_AIDebugLayerStyle> LayerStyles = MakeDefaultLayerStyles();
 
-	/** Blocked ray or line (by an object, an enemy or a wall). */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "3D layers")
-	FLinearColor LayerBlocked = FLinearColor(FColor(0xF8, 0x71, 0x71));
-
-	/** NavMesh path of the Path vs wall layer. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "3D layers")
-	FLinearColor LayerPath = FLinearColor(FColor(0x7F, 0xB2, 0xFF));
-
-	/** Straight way through the wall of the Path vs wall layer. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "3D layers")
-	FLinearColor LayerWallWay = FLinearColor(FColor(0xF5, 0xC5, 0x24));
-
-	/** Line to the marking target. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "3D layers")
-	FLinearColor LayerTarget = FLinearColor(FColor(0xA7, 0x8B, 0xFA));
-
-	/** Box of a wall remembered as unbreakable. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "3D layers")
-	FLinearColor LayerUnbreakable = FLinearColor(FColor(0xF8, 0x71, 0x71));
-
-	/** Mark of a destruction token holder. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "3D layers")
-	FLinearColor LayerToken = FLinearColor(FColor(0xF5, 0xC5, 0x24));
-
-	/** Thickness of the lines of the 3D layers. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "3D layers", meta = (ClampMin = "0"))
-	float LayerThickness = 2.f;
+	/** Default look of the layers (class defaults of LayerStyles). */
+	static TMap<EWB_AIDebugLayer, FWB_AIDebugLayerStyle> MakeDefaultLayerStyles();
 
 	// ---- Tests (lot 6) ----
 

@@ -5,6 +5,7 @@
 #include "AI/Debug/WB_AIDebugPreset.h"
 #include "AI/Debug/WB_AIDebugStyleProfile.h"
 #include "AI/Debug/WB_AIDebugSubsystem.h"
+#include "Debug/WB_DebugTextSubsystem.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Editor.h"
 #include "Misc/PackageName.h"
@@ -82,7 +83,11 @@ namespace
 
 void UWB_AIInspectorLibrary::RegisterPIEHook()
 {
-	GPIEStartedHandle = FEditorDelegates::PostPIEStarted.AddLambda([](bool) { GetPIEDebug(); });
+	GPIEStartedHandle = FEditorDelegates::PostPIEStarted.AddLambda([](bool)
+	{
+		GetPIEDebug();
+		ApplyHiddenOverheadChannels();
+	});
 }
 
 void UWB_AIInspectorLibrary::UnregisterPIEHook()
@@ -96,7 +101,7 @@ TArray<FWB_AIBotCard> UWB_AIInspectorLibrary::GetAIBots()
 	TArray<FWB_AIBotCard> Cards;
 	if (UWB_AIDebugSubsystem* Debug = GetPIEDebug())
 	{
-		for (AController* Bot : Debug->GetFieldBots(-1))
+		for (AController* Bot : Debug->GetDebugBots(-1))
 		{
 			Cards.Add(Debug->GetBotCard(Bot));
 		}
@@ -186,11 +191,11 @@ TArray<AController*> UWB_AIInspectorLibrary::ResolveBots(UWB_AIDebugSubsystem* D
 	}
 	if (Bots.Equals(TEXT("all"), ESearchCase::IgnoreCase))
 	{
-		return Debug->GetFieldBots(-1);
+		return Debug->GetDebugBots(-1);
 	}
 	if (Bots.StartsWith(TEXT("team"), ESearchCase::IgnoreCase))
 	{
-		return Debug->GetFieldBots(FCString::Atoi(*Bots.RightChop(4)));
+		return Debug->GetDebugBots(FCString::Atoi(*Bots.RightChop(4)));
 	}
 	AController* Bot = ResolveBot(Debug, Bots);
 	return Bot ? TArray<AController*>{ Bot } : TArray<AController*>();
@@ -232,7 +237,7 @@ FString UWB_AIInspectorLibrary::SelectBot(const FString& BotName)
 	AController* Bot = Debug ? Debug->FindBotByName(BotName) : nullptr;
 	if (!Bot)
 	{
-		return Debug ? FString::Printf(TEXT("No field bot named %s."), *BotName) : FString(NoPIE);
+		return Debug ? FString::Printf(TEXT("No bot named %s."), *BotName) : FString(NoPIE);
 	}
 	Debug->SetSelectedBot(Bot);
 	return FString::Printf(TEXT("Selected %s."), *Debug->GetBotDisplayName(Bot));
@@ -312,7 +317,7 @@ FString UWB_AIInspectorLibrary::SetSolo(const FString& BotName)
 	AController* Bot = BotName.IsEmpty() ? nullptr : Debug->FindBotByName(BotName);
 	if (!BotName.IsEmpty() && !Bot)
 	{
-		return FString::Printf(TEXT("No field bot named %s."), *BotName);
+		return FString::Printf(TEXT("No bot named %s."), *BotName);
 	}
 	Debug->SetSolo(Bot);
 	return Bot ? FString::Printf(TEXT("Solo %s."), *Debug->GetBotDisplayName(Bot)) : FString(TEXT("Solo off."));
@@ -324,7 +329,7 @@ FString UWB_AIInspectorLibrary::SetMuted(const FString& BotName, bool bMuted)
 	AController* Bot = ResolveBot(Debug, BotName);
 	if (!Bot)
 	{
-		return Debug ? FString::Printf(TEXT("No field bot named %s."), *BotName) : FString(NoPIE);
+		return Debug ? FString::Printf(TEXT("No bot named %s."), *BotName) : FString(NoPIE);
 	}
 	Debug->SetBotMuted(Bot, bMuted);
 	return FString::Printf(TEXT("%s %s."), *Debug->GetBotDisplayName(Bot), bMuted ? TEXT("muted") : TEXT("unmuted"));
@@ -364,6 +369,54 @@ FString UWB_AIInspectorLibrary::SetLabels(const FString& Mode)
 	}
 	Debug->SetLabelMode(Value);
 	return FString::Printf(TEXT("Labels %s."), *Mode);
+}
+
+FString UWB_AIInspectorLibrary::SetOverheadChannel(const FString& Channel, bool bHidden)
+{
+	TArray<FGameplayTag> Channels;
+	if (Channel.Equals(TEXT("all"), ESearchCase::IgnoreCase))
+	{
+		Channels = UWB_DebugTextSubsystem::GetOverheadChannels();
+	}
+	else
+	{
+		const FString Name = Channel.StartsWith(TEXT("Debug.Overhead.")) ? Channel : TEXT("Debug.Overhead.") + Channel;
+		const FGameplayTag Tag = FGameplayTag::RequestGameplayTag(FName(*Name), false);
+		if (!Tag.IsValid())
+		{
+			TArray<FString> Names;
+			for (const FGameplayTag& Known : UWB_DebugTextSubsystem::GetOverheadChannels())
+			{
+				Names.Add(Known.ToString().RightChop(15));
+			}
+			return FString::Printf(TEXT("Unknown channel %s (%s, or all)."), *Channel, *FString::Join(Names, TEXT(", ")));
+		}
+		Channels.Add(Tag);
+	}
+	// Kept for this user: every next Play hides the same channels.
+	UWB_ToolsUserSettings* UserSettings = GetMutableDefault<UWB_ToolsUserSettings>();
+	for (const FGameplayTag& Tag : Channels)
+	{
+		if (bHidden)
+		{
+			UserSettings->HiddenOverheadChannels.AddTag(Tag);
+		}
+		else
+		{
+			UserSettings->HiddenOverheadChannels.RemoveTag(Tag);
+		}
+	}
+	UserSettings->SaveConfig();
+	ApplyHiddenOverheadChannels();
+	return FString::Printf(TEXT("Overhead %s %s%s."), *Channel, bHidden ? TEXT("hidden") : TEXT("shown"), GetPIEWorld() ? TEXT("") : TEXT(" (from the next Play)"));
+}
+
+void UWB_AIInspectorLibrary::ApplyHiddenOverheadChannels()
+{
+	if (UWorld* World = GetPIEWorld())
+	{
+		UWB_DebugTextSubsystem::SetHiddenOverheadChannels(World, GetDefault<UWB_ToolsUserSettings>()->HiddenOverheadChannels);
+	}
 }
 
 FString UWB_AIInspectorLibrary::TriggerEvent(const FString& Event, const FString& BotName, FVector Point)

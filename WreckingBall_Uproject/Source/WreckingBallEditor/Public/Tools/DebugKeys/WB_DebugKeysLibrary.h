@@ -41,6 +41,10 @@ struct FWB_DebugKeyEntry
 	UPROPERTY(BlueprintReadOnly, Category = "Debug Keys")
 	FString Graph;
 
+	/** Category of a console command: the domain of WB.<Domain>.<Name> (AI, Debug, FieldLayout...), "Other" without one. Empty for a key. */
+	UPROPERTY(BlueprintReadOnly, Category = "Debug Keys")
+	FString Category;
+
 	/** Other uses of the same key (another Blueprint node, or a game Input Mapping Context). Empty when the key is used once. */
 	UPROPERTY(BlueprintReadOnly, Category = "Debug Keys")
 	FString Conflict;
@@ -57,7 +61,7 @@ class WRECKINGBALLEDITOR_API UWB_DebugKeysLibrary : public UBlueprintFunctionLib
 	GENERATED_BODY()
 
 public:
-	/** Scans the project and returns every keyboard event node and WB.* console command, keys first, sorted by key. */
+	/** Scans the project and returns every keyboard event node and WB.* console command, keys first sorted by key, then the commands sorted by category and name. */
 	UFUNCTION(BlueprintCallable, Category = "WB Tools|Debug Keys")
 	static TArray<FWB_DebugKeyEntry> ScanDebugKeys();
 
@@ -79,7 +83,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "WB Tools|Debug Keys")
 	static bool BrowseToDebugKey(const FString& Asset);
 
-	/** The list as a Markdown table (Key | Description | Where), console commands in a second table. */
+	/** The list as a Markdown table (Key | Description | Where), console commands in a second table grouped by category. */
 	UFUNCTION(BlueprintCallable, Category = "WB Tools|Debug Keys")
 	static FString ToMarkdown(const TArray<FWB_DebugKeyEntry>& Entries);
 };

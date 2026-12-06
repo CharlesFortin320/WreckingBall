@@ -308,8 +308,12 @@ TArray<FWB_DebugKeyEntry> UWB_DebugKeysLibrary::ScanDebugKeys()
 		Entry.bConsoleCommand = true;
 		Entry.Key = Name;
 		Entry.Description = Object ? FString(Object->GetHelp()).TrimStartAndEnd() : FString();
+		// WB.<Domain>.<Name>: the domain is the category of the panel.
+		TArray<FString> Parts;
+		Entry.Key.ParseIntoArray(Parts, TEXT("."));
+		Entry.Category = Parts.Num() >= 3 ? Parts[1] : FString(TEXT("Other"));
 	}), TEXT("WB."));
-	Commands.Sort([](const FWB_DebugKeyEntry& A, const FWB_DebugKeyEntry& B) { return A.Key < B.Key; });
+	Commands.Sort([](const FWB_DebugKeyEntry& A, const FWB_DebugKeyEntry& B) { return A.Category != B.Category ? A.Category < B.Category : A.Key < B.Key; });
 	Entries.Append(Commands);
 
 	UE_LOG(LogWBDebugKeys, Log, TEXT("Debug keys: %d key node(s) in %d Blueprint(s) (%d scanned), %d console command(s), %.2f s."),
@@ -333,13 +337,14 @@ FString UWB_DebugKeysLibrary::ToMarkdown(const TArray<FWB_DebugKeyEntry>& Entrie
 		}
 	}
 	Lines.Add(TEXT(""));
-	Lines.Add(TEXT("| Debug command | Help |"));
-	Lines.Add(TEXT("|---|---|"));
+	Lines.Add(TEXT("| Category | Debug command | Help |"));
+	Lines.Add(TEXT("|---|---|---|"));
 	for (const FWB_DebugKeyEntry& Entry : Entries)
 	{
-		if (Entry.bConsoleCommand)
+		// A command always has a name (an entry without one is a category header of the panel).
+		if (Entry.bConsoleCommand && !Entry.Key.IsEmpty())
 		{
-			Lines.Add(FString::Printf(TEXT("| %s | %s |"), *Cell(Entry.Key), Entry.Description.IsEmpty() ? TEXT("(no description)") : *Cell(Entry.Description)));
+			Lines.Add(FString::Printf(TEXT("| %s | %s | %s |"), *Cell(Entry.Category), *Cell(Entry.Key), Entry.Description.IsEmpty() ? TEXT("(no description)") : *Cell(Entry.Description)));
 		}
 	}
 	return FString::Join(Lines, TEXT("\n"));

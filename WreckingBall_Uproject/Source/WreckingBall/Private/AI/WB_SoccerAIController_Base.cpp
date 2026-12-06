@@ -1,7 +1,9 @@
 #include "AI/WB_SoccerAIController_Base.h"
 
 #include "Debug/WB_DebugTextSubsystem.h"
+#include "Debug/WB_DebugTextTags.h"
 #include "AI/WB_SoccerAIProfile.h"
+#include "AI/Debug/WB_AIDebugSubsystem.h"
 #include "Data/WB_DataReadLibrary.h"
 #include "GameFramework/GameModeBase.h"
 #include "AI/Team/WB_TeamCoordinatorComponent.h"
@@ -159,6 +161,24 @@ float AWB_SoccerAIController_Base::GetDashCooldown() const
 void AWB_SoccerAIController_Base::ResetDashCooldown()
 {
 	NextDashTime = 0.0;
+}
+
+void AWB_SoccerAIController_Base::GetDebugPath(TArray<FVector>& OutPoints, int32& OutIndex, FVector& OutTarget) const
+{
+	OutPoints = PathPoints;
+	OutIndex = PathIndex;
+	OutTarget = PathTarget;
+}
+
+bool AWB_SoccerAIController_Base::GetDebugSight(float& OutRadius, float& OutHalfAngle) const
+{
+	if (!SightConfig)
+	{
+		return false;
+	}
+	OutRadius = SightConfig->SightRadius;
+	OutHalfAngle = SightConfig->PeripheralVisionAngleDegrees;
+	return true;
 }
 
 void AWB_SoccerAIController_Base::SetBrainPaused(bool bPaused)
@@ -620,6 +640,14 @@ void AWB_SoccerAIController_Base::Tick(float DeltaSeconds)
 		PathPoints.Reset();
 		bAimJitterDrawn = false;
 		OnIntentChanged(OldIntent, NewIntent);
+	}
+	// AI Inspector: the goalkeeper bot reports its decision (snapshot, log on change, step of the debug pause).
+	if (IsGoalkeeping())
+	{
+		if (UWB_AIDebugSubsystem* Debug = UWB_AIDebugSubsystem::GetAIDebug(this))
+		{
+			Debug->ReportGoalkeeper(this);
+		}
 	}
 	// Only the Goalkeeper P1 sprints (devis gardien); every other intent walks at the default speed.
 	if (CurrentIntent != EWB_SoccerAIIntent::KeeperReturn)
@@ -1657,7 +1685,7 @@ void AWB_SoccerAIController_Base::DrawDebug(const ACharacter* Me) const
 			DrawDebugCircle(World, Me->GetActorLocation(), Commands->GetDashDistanceForCharge(GetActiveProfile()->BotDashCharge), 32, FColor::Magenta, false, -1.f, 0, 1.f, FVector::ForwardVector, FVector::RightVector, false);
 		}
 	}
-	UWB_DebugTextSubsystem::DrawDebugText(World, Me->GetActorLocation() + FVector(0.f, 0.f, 140.f), Text, nullptr, FColor::Orange, 0.f, true);
+	UWB_DebugTextSubsystem::DrawChannelText(World, WBTags::Debug_Overhead_Brain, Me, FVector(0.f, 0.f, 140.f), Text, FColor::Orange);
 
 	if (CurrentIntent == EWB_SoccerAIIntent::ReceivePass)
 	{

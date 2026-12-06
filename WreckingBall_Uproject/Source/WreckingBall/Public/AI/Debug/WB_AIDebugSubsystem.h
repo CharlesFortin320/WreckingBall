@@ -31,6 +31,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FWB_OnAIDisplayChanged);
  * the seed of the draws, the pause and step of a bot, the decision snapshot, the last measures and draws, and the decision log.
  * Debug-tools devis, lots 3 to 6: the selected bot, the cameras (Selected bot, God View), the world labels, Solo / Mute, the count of active
  * debug settings, the 3D layers, the provoked situations and the presets.
+ * Goalkeeper bots (intent brain) are shown too: selection, cameras, labels, pause, step, Solo / Mute, layers and their intent ladder (no switch yet).
  * Read and drive it from Blueprint, the WB Tools AI Inspector, the MCP tools or the console commands WB.AI.*.
  * Cost: nothing is computed when no tool reads it; with every switch on Auto, a gate check is one test on an empty list. It ticks only while labels,
  * a 3D layer or the God View are on. In Shipping every switch is Auto.
@@ -120,6 +121,24 @@ public:
 	/** Field bots of TeamIndex (-1: every team), in team then place order. */
 	UFUNCTION(BlueprintPure, Category = "AIDebug|Bots")
 	TArray<AController*> GetFieldBots(int32 TeamIndex = -1) const;
+
+	/** Bots shown by the tools: the field bots, then the goalkeeper bot of each team (intent brain), in team order. TeamIndex -1: every team. */
+	UFUNCTION(BlueprintPure, Category = "AIDebug|Bots")
+	TArray<AController*> GetDebugBots(int32 TeamIndex = -1) const;
+
+	/** True for a goalkeeper bot (role Goalkeeper, intent brain, no Behavior Tree). */
+	UFUNCTION(BlueprintPure, Category = "AIDebug|Bots")
+	bool IsGoalkeeperBot(const AController* Bot) const;
+
+	/**
+	 * A goalkeeper bot reports its decision of this frame (called by its brain): first call adds it to the tools; the snapshot (its intent ladder)
+	 * and the log change only when the intent or the task changes; a step of the debug pause ends here.
+	 */
+	void ReportGoalkeeper(AWB_SoccerAIController_Base* Bot);
+
+	/** Character of human player PlayerNumber (1 to 4), None when that player does not play (no local player, or no character of a team). */
+	UFUNCTION(BlueprintPure, Category = "AIDebug|Camera")
+	APawn* GetHumanPlayerPawn(int32 PlayerNumber) const;
 
 	/** Short name of a bot for the tools, e.g. "Red Left". */
 	UFUNCTION(BlueprintPure, Category = "AIDebug|Bots")
@@ -313,6 +332,10 @@ public:
 	/** Geometry of a measure of Bot for Layer (the rays of the measure, as measured). Replaces the previous one, or adds to it when bAppend. */
 	void RecordGeometry(const AController* Bot, EWB_AIDebugLayer Layer, const TArray<FWB_AIRay>& Rays, bool bAppend = false);
 
+	/** What Layer draws now for Bot (lines, marks). 0: the layer has nothing to draw for this bot (no data: the bot is not in the situation). */
+	UFUNCTION(BlueprintPure, Category = "AIDebug|Layers")
+	int32 GetLayerItemCount(AController* Bot, EWB_AIDebugLayer Layer) const;
+
 	// ---- Provoked situations (lot 6) ----
 
 	/**
@@ -393,6 +416,10 @@ private:
 		bool bMuted = false;
 		bool bStepPending = false;
 		int32 StableId = 0;
+		/** Goalkeeper bot (ReportGoalkeeper): its active root branch and task at the last report. */
+		bool bGoalkeeper = false;
+		int32 GoalkeeperRoot = INDEX_NONE;
+		FString GoalkeeperTask;
 	};
 
 	FBotData* FindData(const AController* Bot);
@@ -409,6 +436,10 @@ private:
 	void TickGodViewInput();
 	void DrawLabels() const;
 	void DrawLayers() const;
+	/** Look of Layer in the style; warns once and returns null when the style has no entry for it (the layer is then not drawn). */
+	const FWB_AIDebugLayerStyle* FindLayerStyle(EWB_AIDebugLayer Layer) const;
+	void BuildGoalkeeperSnapshot(AWB_SoccerAIController_Base* Bot, FBotData& Data, int32 Root) const;
+	void PauseAfterStep(AController* Bot, FBotData& Data);
 	void ApplyPendingPresetTo(AController* Bot);
 	AActor* GetMatchBall() const;
 	void ReleaseBall(AActor* Ball) const;
@@ -443,5 +474,9 @@ private:
 	FVector2D LastMousePosition = FVector2D::ZeroVector;
 	bool bPanning = false;
 	mutable bool bWarnedNoStyle = false;
+	mutable TSet<EWB_AIDebugLayer> WarnedLayerStyles;
+
+	/** The missing profile of the decision log was already reported. */
+	mutable bool bWarnedNoLogProfile = false;
 	int32 Seed = 0;
 };

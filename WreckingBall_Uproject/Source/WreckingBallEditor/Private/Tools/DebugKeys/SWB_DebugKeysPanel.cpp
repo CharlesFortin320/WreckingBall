@@ -40,6 +40,14 @@ namespace WBDebugKeysPanel
 		virtual TSharedRef<SWidget> GenerateWidgetForColumn(const FName& ColumnName) override
 		{
 			const FWB_DebugKeyEntry& Entry = *Item;
+			if (Entry.bConsoleCommand && Entry.Key.IsEmpty())
+			{
+				// Category header of the commands: its name in the first column, its count in the second.
+				return SNew(STextBlock)
+					.Font(FAppStyle::GetFontStyle(TEXT("NormalFontBold")))
+					.Text(FText::FromString(ColumnName == ColumnKey ? Entry.Category : Entry.Description))
+					.ColorAndOpacity(ColumnName == ColumnKey ? FSlateColor::UseForeground() : FSlateColor(WBToolsStyle::Dim));
+			}
 			if (ColumnName == ColumnDescription)
 			{
 				return MakeDescription();
@@ -206,7 +214,7 @@ void SWB_DebugKeysPanel::Construct(const FArguments& InArgs)
 				SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 8.0f, 0.0f, 4.0f)
 				[
-					SNew(STextBlock).Font(FAppStyle::GetFontStyle(TEXT("HeadingExtraSmall"))).Text(LOCTEXT("CommandsTitle", "Debug commands (double-click a command to copy it, then paste it in the console)"))
+					SNew(STextBlock).Font(FAppStyle::GetFontStyle(TEXT("HeadingExtraSmall"))).Text(LOCTEXT("CommandsTitle", "Debug commands by category (WB.<Category>.<Name>; double-click a command to copy it, then paste it in the console)"))
 				]
 				+ SVerticalBox::Slot().FillHeight(1.0f)
 				[
@@ -215,7 +223,7 @@ void SWB_DebugKeysPanel::Construct(const FArguments& InArgs)
 					.OnGenerateRow(this, &SWB_DebugKeysPanel::OnGenerateRow)
 					.OnMouseButtonDoubleClick_Lambda([](TSharedPtr<FWB_DebugKeyEntry> Item)
 					{
-						if (!Item)
+						if (!Item || Item->Key.IsEmpty())
 						{
 							return;
 						}
@@ -243,16 +251,42 @@ void SWB_DebugKeysPanel::Refresh()
 	CommandRows.Reset();
 	int32 NumConflicts = 0;
 	int32 NumUndocumented = 0;
+	int32 NumCommands = 0;
+	TSharedPtr<FWB_DebugKeyEntry> Header;
+	int32 HeaderCount = 0;
+	auto CloseHeader = [&Header, &HeaderCount]()
+	{
+		if (Header)
+		{
+			Header->Description = FString::Printf(TEXT("%d command%s"), HeaderCount, HeaderCount == 1 ? TEXT("") : TEXT("s"));
+		}
+	};
 	for (const FWB_DebugKeyEntry& Entry : UWB_DebugKeysLibrary::ScanDebugKeys())
 	{
+		if (Entry.bConsoleCommand)
+		{
+			// The commands come sorted by category: a header row (no command name) opens each category.
+			if (!Header || Header->Category != Entry.Category)
+			{
+				CloseHeader();
+				Header = MakeShared<FWB_DebugKeyEntry>();
+				Header->bConsoleCommand = true;
+				Header->Category = Entry.Category;
+				HeaderCount = 0;
+				CommandRows.Add(Header);
+			}
+			++HeaderCount;
+			++NumCommands;
+		}
 		(Entry.bConsoleCommand ? CommandRows : KeyRows).Add(MakeShared<FWB_DebugKeyEntry>(Entry));
 		NumConflicts += Entry.Conflict.IsEmpty() ? 0 : 1;
 		NumUndocumented += !Entry.bConsoleCommand && Entry.Description.IsEmpty() ? 1 : 0;
 	}
+	CloseHeader();
 	KeyList->RebuildList();
 	CommandList->RebuildList();
 	SummaryText->SetText(FText::Format(LOCTEXT("Summary", "{0} debug key(s), {1} debug command(s). {2} key(s) without description (orange), {3} in conflict (red)."),
-		KeyRows.Num(), CommandRows.Num(), NumUndocumented, NumConflicts));
+		KeyRows.Num(), NumCommands, NumUndocumented, NumConflicts));
 }
 
 FReply SWB_DebugKeysPanel::OnCopyMarkdown()

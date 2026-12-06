@@ -3,6 +3,7 @@
 #include "Components/ArrowComponent.h"
 #include "Components/SplineComponent.h"
 #include "Debug/WB_DebugTextSubsystem.h"
+#include "Debug/WB_DebugTextTags.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -652,7 +653,7 @@ void AWB_FieldLayout::DrawDebugTick()
 		Color.A = 1.f;
 		const FString Text = FString::Printf(TEXT("%s / %s"), *Profile->GetBandLabel(Band), *Profile->GetZoneLabel(Zone));
 		// Slightly longer than the refresh period so the text never blinks.
-		UWB_DebugTextSubsystem::DrawDebugText(this, FVector(0.f, 0.f, Profile->DebugTextHeight), Text, Character, Color, WBFieldLayout::DebugRefreshInterval * 1.5f);
+		UWB_DebugTextSubsystem::DrawChannelText(this, WBTags::Debug_Overhead_Band, Character, FVector(0.f, 0.f, Profile->DebugTextHeight), Text, Color, WBFieldLayout::DebugRefreshInterval * 1.5f);
 	}
 }
 

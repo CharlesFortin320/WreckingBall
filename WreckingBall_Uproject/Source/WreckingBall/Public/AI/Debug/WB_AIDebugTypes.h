@@ -42,7 +42,13 @@ enum class EWB_AIDebugCamera : uint8
 	/** Shared camera on the selected bot (follows the selection). */
 	SelectedBot UMETA(DisplayName = "Selected bot"),
 	/** Top view framed on the Field Layout; mouse wheel zooms, right drag pans, left click selects a bot. */
-	GodView UMETA(DisplayName = "God View")
+	GodView UMETA(DisplayName = "God View"),
+	/** Shared camera on the character of Player 2 (shown only when that player plays). */
+	Player2 UMETA(DisplayName = "Player 2"),
+	/** Shared camera on the character of Player 3 (shown only when that player plays). */
+	Player3 UMETA(DisplayName = "Player 3"),
+	/** Shared camera on the character of Player 4 (shown only when that player plays). */
+	Player4 UMETA(DisplayName = "Player 4")
 };
 
 /** World labels of the bots (name and active branch above the characters). */
@@ -78,7 +84,41 @@ enum class EWB_AIDebugLayer : uint8
 	/** Walls the team remembers as unbreakable. */
 	UnbreakableWalls UMETA(DisplayName = "Unbreakable walls"),
 	/** Holders of the destruction tokens. */
-	Tokens UMETA(DisplayName = "Destruction tokens")
+	Tokens UMETA(DisplayName = "Destruction tokens"),
+	/** Where the bot goes: the path it follows and the point it heads to. */
+	Destination UMETA(DisplayName = "Destination"),
+	/** What the bot sees: its facing, its sight cone and a line to each character or ball it perceives. */
+	Perception UMETA(DisplayName = "Perception")
+};
+
+/** Last 3D layer of EWB_AIDebugLayer (loops over the layers). */
+constexpr EWB_AIDebugLayer WB_LastAIDebugLayer = EWB_AIDebugLayer::Perception;
+
+/** Look of one 3D layer (AI Debug Style, LayerStyles): colors, height above the measured lines and thickness, so two layers never draw on top of each other. */
+USTRUCT(BlueprintType)
+struct WRECKINGBALL_API FWB_AIDebugLayerStyle
+{
+	GENERATED_BODY()
+
+	/** Free ray or line (not blocked), path, sight line. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	FLinearColor Clear = FLinearColor::Green;
+
+	/** Blocked ray or line; second color of the layer (wall way, goal point, facing). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AIDebug")
+	FLinearColor Blocked = FLinearColor::Red;
+
+	/** Height added to the drawing, in cm: lifts this layer above the others measured at the same height. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AIDebug", meta = (Units = "Centimeters"))
+	float HeightOffset = 0.f;
+
+	/** Thickness of the lines. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AIDebug", meta = (ClampMin = "0"))
+	float Thickness = 2.f;
+
+	/** Size of the marks of the layer, in cm (circle under a target, end point, facing arrow). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AIDebug", meta = (ClampMin = "0", Units = "Centimeters"))
+	float MarkSize = 40.f;
 };
 
 /** Situation provoked from the debug tools (debug-tools devis, lot 6), through the same path as the real event. */
@@ -468,6 +508,30 @@ struct WRECKINGBALL_API FWB_AIBotCard
 	/** True when the bot is the Solo bot (every other bot is muted). */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug")
 	bool bSolo = false;
+
+	/** True for a goalkeeper bot (intent brain, no Behavior Tree): the Goalkeeper fields below are filled, the field ones stay empty. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug|Goalkeeper")
+	bool bGoalkeeper = false;
+
+	/** Goalkeeper: intent of this frame, in English. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug|Goalkeeper")
+	FString GoalkeeperIntent;
+
+	/** Goalkeeper: step of the No threat branch (Patrol, Fetch, Place, Settle, Supporter, Support, or -). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug|Goalkeeper")
+	FString KeeperTask;
+
+	/** Goalkeeper: true when its goal is threatened. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug|Goalkeeper")
+	bool bThreat = false;
+
+	/** Goalkeeper: share (0..1) of the shield grid blocked at the last measure. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug|Goalkeeper")
+	float ShieldCoverage = 0.f;
+
+	/** Goalkeeper: true when the last measure certified the shield. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AIDebug|Goalkeeper")
+	bool bShieldCertified = false;
 };
 
 /** Team data shown by the debug tools: destruction tokens and the walls known as unbreakable. */

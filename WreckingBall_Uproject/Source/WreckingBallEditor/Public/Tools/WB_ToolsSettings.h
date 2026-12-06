@@ -170,6 +170,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "AI Inspector")
 	EWB_AIInspectorPage DefaultAIInspectorPage = EWB_AIInspectorPage::Ladder;
 
+	/** Channels of the debug texts above the characters you hide (Debug.Overhead.*), given to each Play In Editor. Set from the AI Inspector > Overhead. */
+	UPROPERTY(Config, EditAnywhere, Category = "AI Inspector", meta = (Categories = "Debug.Overhead"))
+	FGameplayTagContainer HiddenOverheadChannels;
+
 	virtual FName GetContainerName() const override { return TEXT("Editor"); }
 	virtual FName GetCategoryName() const override { return TEXT("General"); }
 };
