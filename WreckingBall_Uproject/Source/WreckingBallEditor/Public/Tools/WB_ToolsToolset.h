@@ -185,7 +185,7 @@ public:
 
 	/**
 	 * Running PIE: sets a debug switch of the field AI or a lock of the coordinator.
-	 * @param Tag AI.Branch.*, AI.Measure.*, AI.Draw.* or AI.Coord.* (Band, Task, Target, Tokens, WallMemory).
+	 * @param Tag AI.Branch.*, AI.Measure.*, AI.Draw.*, AI.Coord.* (Band, Task, Target, Tokens, WallMemory) or AI.Keeper.* (goalkeeper branches and measures Threat, AtPost, ShieldCoverage).
 	 * @param Mode Auto, Off or Forced.
 	 * @param Scope Bot, Team or All.
 	 * @param BotName Bot of the Bot scope (empty: the selected bot).

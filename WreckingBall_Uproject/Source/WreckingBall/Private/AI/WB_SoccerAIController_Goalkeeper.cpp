@@ -4,6 +4,8 @@
 
 #include "AI/WB_SoccerAIController_Base.h"
 #include "AI/FieldPlayer/WB_FieldAIMeasureLibrary.h"
+#include "AI/Debug/WB_AIDebugTags.h"
+#include "AI/Debug/WB_AIDebugSubsystem.h"
 
 #include "AI/WB_SoccerAIProfile.h"
 #include "AI/WB_SoccerAITags.h"
@@ -77,6 +79,8 @@ FString AWB_SoccerAIController_Base::GetKeeperTaskName() const
 
 EWB_SoccerAIIntent AWB_SoccerAIController_Base::ChooseGoalkeeperIntent()
 {
+	KeeperRootBranch = INDEX_NONE;
+	bKeeperRootForced = false;
 	const UWB_SoccerAIProfile* Profile = GetActiveProfile();
 	ACharacter* Me = GetCharacter();
 	if (!Profile || !Me || !PlayerStateComp)
@@ -84,56 +88,130 @@ EWB_SoccerAIIntent AWB_SoccerAIController_Base::ChooseGoalkeeperIntent()
 		return EWB_SoccerAIIntent::Idle;
 	}
 
-	// Caught the ball: relaunch it to a teammate or clear it forward (TickClearBall), still the Goalkeeper.
-	if (IsHoldingBallState(PlayerStateComp))
+	// Root branches in priority order (rows of the intent ladder of the AI Inspector), each behind its switch AI.Keeper.*.
+	enum EKeeperBranch : int32 { BallInHands, ThreatReceive, ThreatReturn, ThreatClaim, ThreatGuard, CalmReceive, CalmShield };
+	static_assert(CalmShield + 1 == WBAITags::KeeperBranchCount, "Goalkeeper branches and AI.Keeper.* tags out of step");
+	const UWB_AIDebugSubsystem* Debug = UWB_AIDebugSubsystem::GetAIDebug(this);
+	auto GateOf = [this, Debug](int32 Branch)
 	{
-		return EWB_SoccerAIIntent::ClearBall;
+		return Debug ? Debug->QueryGate(WBAITags::KeeperBranch(Branch), this) : EWB_AIGateMode::Auto;
+	};
+
+	const bool bHoldingBall = IsHoldingBallState(PlayerStateComp);
+	if (!bHoldingBall)
+	{
+		KeeperHoldStartTime = -1.0;
 	}
-	KeeperHoldStartTime = -1.0;
 	const bool bHoldingObject = PlayerStateComp->IsHoldingAnything();
-
-	// ---- Threat branch: stops the No threat branch at once (the held object is dropped by Tick) ----
-	if (bKeeperThreat)
+	const bool bPassComing = !bHoldingObject && RefreshIncomingPass() && IsIntentAllowed(EWB_SoccerAIIntent::ReceivePass);
+	// At its post, read once and only when a branch needs it (AI.Keeper.Measure.AtPost: Off = at its post).
+	TOptional<bool> AtPost;
+	auto IsAtPost = [this, Me, &AtPost]()
 	{
-		if (KeeperTask != EWB_KeeperTask::None)
+		if (!AtPost.IsSet())
 		{
-			SetKeeperTask(EWB_KeeperTask::None);
+			UWB_AIDebugSubsystem* MeasureDebug = UWB_AIDebugSubsystem::GetAIDebug(this);
+			AtPost = MeasureDebug
+				? MeasureDebug->GatedMeasure(this, WBAITags::KeeperMeasureAtPost(), 1.f, EWB_AIEvalTrigger::Event, [this, Me]() { return IsAtGoalkeeperPost(Me) ? 1.f : 0.f; }) > 0.5f
+				: IsAtGoalkeeperPost(Me);
 		}
-		if (!bHoldingObject && RefreshIncomingPass() && IsIntentAllowed(EWB_SoccerAIIntent::ReceivePass))
+		return AtPost.GetValue();
+	};
+	// Free ball inside its zone, the claim allowed by the profile.
+	auto CanClaim = [this, Profile, bHoldingObject]()
+	{
+		if (bHoldingObject || !Profile->bGoalkeeperClaimsBallInZone || !CachedBall.IsValid() || FindBallCarrier())
 		{
-			return EWB_SoccerAIIntent::ReceivePass;
+			return false;
 		}
-		// P1: reach the post first, ignoring everything else.
-		if (!IsAtGoalkeeperPost(Me))
+		const UWB_GoalkeeperZoneComponent* Zone = GetOwnGoalkeeperZone();
+		if (!Zone || !Zone->IsLocationInside(CachedBall->GetActorLocation()))
 		{
-			return EWB_SoccerAIIntent::KeeperReturn;
+			return false;
 		}
-		// A free ball inside its zone: claim it (the stance catches it).
-		if (!bHoldingObject && Profile->bGoalkeeperClaimsBallInZone && CachedBall.IsValid() && !FindBallCarrier())
+		if (!IsIntentAllowed(EWB_SoccerAIIntent::SeekBall))
 		{
-			const UWB_GoalkeeperZoneComponent* Zone = GetOwnGoalkeeperZone();
-			if (Zone && Zone->IsLocationInside(CachedBall->GetActorLocation()))
-			{
-				if (IsIntentAllowed(EWB_SoccerAIIntent::SeekBall))
-				{
-					return EWB_SoccerAIIntent::SeekBall;
-				}
-				FilteredIntent = EWB_SoccerAIIntent::SeekBall;
-			}
+			FilteredIntent = EWB_SoccerAIIntent::SeekBall;
+			return false;
 		}
-		return EWB_SoccerAIIntent::GuardGoal;
+		return true;
+	};
+	// The branch can run now (its own conditions, the threat aside).
+	auto IsPossible = [&](int32 Branch)
+	{
+		switch (Branch)
+		{
+		case BallInHands:   return bHoldingBall;
+		case ThreatReceive:
+		case CalmReceive:   return bPassComing;
+		case ThreatReturn:  return !IsAtPost();
+		case ThreatClaim:   return CanClaim();
+		default:            return true;
+		}
+	};
+	// The branch is chosen in the normal order (its place: ball in hands, threat or no threat).
+	auto IsSelected = [this, bHoldingBall](int32 Branch)
+	{
+		if (Branch == BallInHands)
+		{
+			return true;
+		}
+		// The ball in hands only goes to its branch: switched off, the goalkeeper keeps it and waits.
+		if (bHoldingBall)
+		{
+			return false;
+		}
+		return (Branch >= ThreatReceive && Branch <= ThreatGuard) ? bKeeperThreat : !bKeeperThreat;
+	};
+
+	int32 Chosen = INDEX_NONE;
+	// Forced switches first: the first Forced branch that can run wins.
+	for (int32 Branch = 0; Branch < WBAITags::KeeperBranchCount && Chosen == INDEX_NONE; ++Branch)
+	{
+		if (GateOf(Branch) == EWB_AIGateMode::Forced && IsPossible(Branch))
+		{
+			Chosen = Branch;
+			bKeeperRootForced = true;
+		}
+	}
+	// Then the normal order, the branches switched Off skipped.
+	for (int32 Branch = 0; Branch < WBAITags::KeeperBranchCount && Chosen == INDEX_NONE; ++Branch)
+	{
+		if (GateOf(Branch) != EWB_AIGateMode::Off && IsSelected(Branch) && IsPossible(Branch))
+		{
+			Chosen = Branch;
+		}
+	}
+	KeeperRootBranch = Chosen;
+
+	// A threat branch stops the No threat branch at once (the held object is dropped by Tick).
+	const bool bThreatBranch = Chosen >= ThreatReceive && Chosen <= ThreatGuard;
+	if (KeeperTask != EWB_KeeperTask::None && (bThreatBranch || (Chosen == INDEX_NONE && bKeeperThreat)))
+	{
+		SetKeeperTask(EWB_KeeperTask::None);
 	}
 
-	// ---- No threat branch ----
-	if (!bHoldingObject && RefreshIncomingPass() && IsIntentAllowed(EWB_SoccerAIIntent::ReceivePass))
+	switch (Chosen)
 	{
-		return EWB_SoccerAIIntent::ReceivePass;
+	// Caught the ball: relaunch it to a teammate or clear it forward (TickClearBall), still the Goalkeeper.
+	case BallInHands:   return EWB_SoccerAIIntent::ClearBall;
+	case ThreatReceive:
+	case CalmReceive:   return EWB_SoccerAIIntent::ReceivePass;
+	// P1: reach the post first, ignoring everything else.
+	case ThreatReturn:  return EWB_SoccerAIIntent::KeeperReturn;
+	// A free ball inside its zone: claim it (the stance catches it).
+	case ThreatClaim:   return EWB_SoccerAIIntent::SeekBall;
+	case ThreatGuard:   return EWB_SoccerAIIntent::GuardGoal;
+	case CalmShield:    break;
+	default:            return EWB_SoccerAIIntent::Idle;
 	}
+
+	// ---- No threat: the shield ----
 	if (!IsIntentAllowed(EWB_SoccerAIIntent::KeeperPatrol))
 	{
 		// Debug filter: shield off, the Goalkeeper waits at its post.
 		FilteredIntent = EWB_SoccerAIIntent::KeeperPatrol;
-		return IsAtGoalkeeperPost(Me) ? EWB_SoccerAIIntent::Idle : EWB_SoccerAIIntent::KeeperReturn;
+		return IsAtPost() ? EWB_SoccerAIIntent::Idle : EWB_SoccerAIIntent::KeeperReturn;
 	}
 	// Grab succeeded (or something is in the hands): carry it to the goal.
 	if (bHoldingObject && KeeperTask != EWB_KeeperTask::Place && KeeperTask != EWB_KeeperTask::Settle)
@@ -1094,6 +1172,16 @@ float AWB_SoccerAIController_Base::MeasureShield(bool& OutCertified)
 		ShieldRays.Add({ Ray.Start, Ray.End, Ray.bBlocked });
 	}
 	OutCertified = ShieldCoverage >= Profile->ShieldCoverageThreshold && (LargeBlockers > 0 || MediumBlockers >= 2);
+	// Coverage through its switch (AI.Keeper.Measure.ShieldCoverage): Off = 0, Forced = the typed value, certified from the threshold alone.
+	if (UWB_AIDebugSubsystem* Debug = UWB_AIDebugSubsystem::GetAIDebug(this))
+	{
+		const float Measured = ShieldCoverage;
+		ShieldCoverage = Debug->GatedMeasure(this, WBAITags::KeeperMeasureShieldCoverage(), 0.f, EWB_AIEvalTrigger::Event, [Measured]() { return Measured; });
+		if (Debug->QueryGate(WBAITags::KeeperMeasureShieldCoverage(), this) != EWB_AIGateMode::Auto)
+		{
+			OutCertified = ShieldCoverage >= Profile->ShieldCoverageThreshold;
+		}
+	}
 	bShieldCertified = OutCertified;
 	return ShieldCoverage;
 }

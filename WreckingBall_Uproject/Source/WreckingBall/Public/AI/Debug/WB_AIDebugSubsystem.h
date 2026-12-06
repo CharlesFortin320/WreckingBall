@@ -56,7 +56,7 @@ public:
 
 	/**
 	 * Sets a switch. Mode Auto removes the override of this tag and scope.
-	 * @param Tag AI.Branch.*, AI.Measure.*, AI.Draw.* or AI.Coord.*.
+	 * @param Tag AI.Branch.*, AI.Measure.*, AI.Draw.*, AI.Coord.* or AI.Keeper.* (goalkeeper brain).
 	 * @param Scope All bots, one team (TeamIndex) or one bot (Bot).
 	 * @param ForcedValue Value of a Forced measure.
 	 * @param ForcedResult Result of a Forced draw or coordinator decision (see the comment of the tag).

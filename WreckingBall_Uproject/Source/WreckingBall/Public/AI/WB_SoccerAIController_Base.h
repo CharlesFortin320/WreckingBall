@@ -275,6 +275,17 @@ public:
 	UFUNCTION(BlueprintPure, Category = "SoccerAI|Goalkeeper")
 	bool IsGoalThreatened() const { return bKeeperThreat; }
 
+	/**
+	 * Goalkeeper: root branch chosen at the last decision, in the priority order of ChooseGoalkeeperIntent (0 BallInHands to 6 CalmShield, see the AI.Keeper.*
+	 * switches). INDEX_NONE when no branch could run (every possible branch switched off).
+	 */
+	UFUNCTION(BlueprintPure, Category = "SoccerAI|Goalkeeper")
+	int32 GetKeeperRootBranch() const { return KeeperRootBranch; }
+
+	/** Goalkeeper: true when the root branch of the last decision was imposed by a Forced switch (AI.Keeper.*). */
+	UFUNCTION(BlueprintPure, Category = "SoccerAI|Goalkeeper")
+	bool IsKeeperRootForced() const { return bKeeperRootForced; }
+
 	/** Goalkeeper: share (0..1) of the shield grid rays blocked at the last measure. */
 	UFUNCTION(BlueprintPure, Category = "SoccerAI|Goalkeeper")
 	float GetShieldCoverage() const { return ShieldCoverage; }
@@ -522,6 +533,10 @@ private:
 
 	/** Threat at the last frame (ComputeThreat). */
 	bool bKeeperThreat = false;
+	/** Root branch of the last goalkeeper decision (GetKeeperRootBranch). */
+	int32 KeeperRootBranch = INDEX_NONE;
+	/** True when a Forced switch imposed KeeperRootBranch. */
+	bool bKeeperRootForced = false;
 	bool bWarnedNoTeamZone = false;
 
 	/** At the post at the last check (hysteresis of IsAtGoalkeeperPost). */

@@ -1662,16 +1662,13 @@ void SWB_AIInspectorPanel::BuildLadderPage(UWB_AIDebugSubsystem* Debug)
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom).Padding(0.f, 0.f, Step * 3.f, Step * 0.5f)
 		[
 			SNew(STextBlock)
-			.Text(bCachedGoalkeeper ? LOCTEXT("RootGoalkeeper", "Priority ladder | goalkeeper brain (no switch yet)") : LOCTEXT("Root", "Priority ladder | root BT_FieldPlayer"))
+			.Text(bCachedGoalkeeper ? LOCTEXT("RootGoalkeeper", "Priority ladder | goalkeeper brain (AI.Keeper.*)") : LOCTEXT("Root", "Priority ladder | root BT_FieldPlayer"))
 			.Font(Font(false, Value(&UWB_AIDebugStyleProfile::BodySize))).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))
 		]
 		+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Bottom)[Legend]
 	];
 
-	if (!bCachedGoalkeeper)
-	{
-		CenterBox->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, Step * 3.f)[MakeScopeSelector()];
-	}
+	CenterBox->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, Step * 3.f)[MakeScopeSelector()];
 
 	TSharedRef<SVerticalBox> Ladder = SNew(SVerticalBox);
 	for (int32 Index = 0; Index < CachedSnapshot.RootBranches.Num(); ++Index)
@@ -1715,6 +1712,26 @@ void SWB_AIInspectorPanel::CollectCard(UWB_AIDebugSubsystem* Debug, AController*
 		OutBlocks.Add({ TEXT("State"), {
 			{ TEXT("Paused"), bMuted ? TEXT("muted") : (bPaused ? TEXT("yes") : TEXT("no")) },
 			{ TEXT("Solo"), bSolo ? TEXT("yes") : TEXT("no") } } });
+
+		// Measures of its brain, with the position of their switch (AI.Keeper.Measure.*, forced on the Switches page).
+		const TArray<FWB_AIMeasureRecord> Records = Debug->GetBotMeasures(Bot);
+		FCardBlock& Measures = OutBlocks.Add_GetRef({ TEXT("Measures (AI.Keeper.Measure)"), {} });
+		for (const FGameplayTag& MeasureTag : { WBAITags::KeeperMeasureThreat(), WBAITags::KeeperMeasureAtPost(), WBAITags::KeeperMeasureShieldCoverage() })
+		{
+			FString Name = MeasureTag.ToString();
+			Name.Split(TEXT("."), nullptr, &Name, ESearchCase::IgnoreCase, ESearchDir::FromEnd);
+			const FWB_AIMeasureRecord* Record = Records.FindByPredicate([&MeasureTag](const FWB_AIMeasureRecord& Entry) { return Entry.Tag == MeasureTag; });
+			FString Shown = TEXT("not computed");
+			if (Record)
+			{
+				Shown = Name == TEXT("ShieldCoverage") ? FString::Printf(TEXT("%.0f %%"), Record->Value * 100.f) : FString(Record->Value > 0.5f ? TEXT("yes") : TEXT("no"));
+				if (Record->GateMode != EWB_AIGateMode::Auto)
+				{
+					Shown += FString::Printf(TEXT(" (%s)"), ModeLabel(Record->GateMode));
+				}
+			}
+			Measures.Rows.Add({ Name, Shown });
+		}
 	}
 	else
 	{
@@ -1843,11 +1860,11 @@ void SWB_AIInspectorPanel::BuildSwitchesPage(UWB_AIDebugSubsystem* Debug)
 	CenterBox->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, Step * 3.f)
 	[
 		SNew(STextBlock).AutoWrapText(true)
-		.Text(LOCTEXT("SwitchesHelp", "Off on a parent cuts its children. Forced: type the value first (measure: value; draw: option number from 0; Band 1-3, Task 1-4, Tokens: count; Target: enemy number), then click Forced."))
+		.Text(LOCTEXT("SwitchesHelp", "Off on a parent cuts its children. Forced: type the value first (measure: value; draw: option number from 0; Band 1-3, Task 1-4, Tokens: count; Target: enemy number; goalkeeper Threat and AtPost: 1 yes / 0 no), then click Forced. AI.Keeper.*: the goalkeeper brain (a Forced branch runs first whenever it can)."))
 		.Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))
 	];
 
-	const TArray<FString> Roots = { TEXT("AI.Branch"), TEXT("AI.Measure"), TEXT("AI.Draw"), TEXT("AI.Coord") };
+	const TArray<FString> Roots = { TEXT("AI.Branch"), TEXT("AI.Measure"), TEXT("AI.Draw"), TEXT("AI.Coord"), TEXT("AI.Keeper") };
 	for (const FString& RootName : Roots)
 	{
 		const FGameplayTag RootTag = FGameplayTag::RequestGameplayTag(FName(*RootName), false);
@@ -1877,7 +1894,9 @@ void SWB_AIInspectorPanel::BuildSwitchesPage(UWB_AIDebugSubsystem* Debug)
 			float ForcedValue = 0.f;
 			int32 ForcedResult = 0;
 			const EWB_AIGateMode Mode = Debug->GetGateMode(GateTag, Bot, ForcedValue, ForcedResult);
-			const bool bHasValue = !bBranches && GateTag != RootTag && !GateTag.ToString().EndsWith(TEXT("WallMemory"));
+			// Goalkeeper: only its measures take a value, its branches are switches.
+			const bool bHasValue = RootName == TEXT("AI.Keeper") ? GateTag.ToString().StartsWith(TEXT("AI.Keeper.Measure."))
+				: (!bBranches && GateTag != RootTag && !GateTag.ToString().EndsWith(TEXT("WallMemory")));
 
 			// Hint of the forced value: the enemies of Target, the options of the last draw of the selected bot.
 			FString Hint;

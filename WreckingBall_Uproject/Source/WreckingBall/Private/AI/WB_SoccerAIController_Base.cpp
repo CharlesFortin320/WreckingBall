@@ -4,6 +4,7 @@
 #include "Debug/WB_DebugTextTags.h"
 #include "AI/WB_SoccerAIProfile.h"
 #include "AI/Debug/WB_AIDebugSubsystem.h"
+#include "AI/Debug/WB_AIDebugTags.h"
 #include "Data/WB_DataReadLibrary.h"
 #include "GameFramework/GameModeBase.h"
 #include "AI/Team/WB_TeamCoordinatorComponent.h"
@@ -590,7 +591,11 @@ void AWB_SoccerAIController_Base::Tick(float DeltaSeconds)
 	// Goalkeeper (devis gardien): threat of this frame, pass chain for the look, shield seen moved. A threat makes it drop a carried object.
 	if (IsGoalkeeping())
 	{
-		bKeeperThreat = ComputeThreat();
+		// Threat through its switch (AI.Keeper.Measure.Threat): Off = no threat, Forced = the typed value (1 yes).
+		UWB_AIDebugSubsystem* Debug = UWB_AIDebugSubsystem::GetAIDebug(this);
+		bKeeperThreat = Debug
+			? Debug->GatedMeasure(this, WBAITags::KeeperMeasureThreat(), 0.f, EWB_AIEvalTrigger::Event, [this]() { return ComputeThreat() ? 1.f : 0.f; }) > 0.5f
+			: ComputeThreat();
 		UpdatePassChain();
 		CheckShieldMoved(Me);
 		if (bKeeperThreat && PlayerStateComp->IsHoldingAnything() && !IsHoldingBall(PlayerStateComp))

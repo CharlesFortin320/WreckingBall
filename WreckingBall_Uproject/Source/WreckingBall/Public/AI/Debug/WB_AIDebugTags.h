@@ -4,7 +4,7 @@
 #include "GameplayTagContainer.h"
 
 /**
- * Tags AI.Measure.*, AI.Draw.* and AI.Coord.* used by the C++ of the field AI (devis IA champ, rule 8). Declared in Config/Tags/AIDebugTags.ini
+ * Tags AI.Measure.*, AI.Draw.*, AI.Coord.* and AI.Keeper.* used by the C++ of the AI (devis IA champ, rule 8). Declared in Config/Tags/AIDebugTags.ini
  * (with the AI.Branch.* tags of the trees), read once and cached here.
  */
 namespace WBAITags
@@ -38,4 +38,20 @@ namespace WBAITags
 	WRECKINGBALL_API const FGameplayTag& CoordTarget();
 	WRECKINGBALL_API const FGameplayTag& CoordTokens();
 	WRECKINGBALL_API const FGameplayTag& CoordWallMemory();
+
+	/** Root branches of the goalkeeper brain (AI.Keeper.*), in the priority order of ChooseGoalkeeperIntent. */
+	WRECKINGBALL_API const FGameplayTag& KeeperBallInHands();
+	WRECKINGBALL_API const FGameplayTag& KeeperThreatReceive();
+	WRECKINGBALL_API const FGameplayTag& KeeperThreatReturn();
+	WRECKINGBALL_API const FGameplayTag& KeeperThreatClaim();
+	WRECKINGBALL_API const FGameplayTag& KeeperThreatGuard();
+	WRECKINGBALL_API const FGameplayTag& KeeperCalmReceive();
+	WRECKINGBALL_API const FGameplayTag& KeeperCalmShield();
+	/** Branch Index (0 to KeeperBranchCount - 1) of the goalkeeper brain, in priority order. */
+	WRECKINGBALL_API const FGameplayTag& KeeperBranch(int32 Index);
+	constexpr int32 KeeperBranchCount = 7;
+
+	WRECKINGBALL_API const FGameplayTag& KeeperMeasureThreat();
+	WRECKINGBALL_API const FGameplayTag& KeeperMeasureAtPost();
+	WRECKINGBALL_API const FGameplayTag& KeeperMeasureShieldCoverage();
 }

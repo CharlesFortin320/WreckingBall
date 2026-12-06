@@ -255,7 +255,7 @@ FString UWB_AIInspectorLibrary::SetGate(const FString& Tag, const FString& Mode,
 	EWB_AIGateScope GateScope;
 	if (!GateTag.IsValid() || !GateTag.ToString().StartsWith(TEXT("AI.")))
 	{
-		return FString::Printf(TEXT("Unknown tag %s (AI.Branch.*, AI.Measure.*, AI.Draw.*, AI.Coord.*)."), *Tag);
+		return FString::Printf(TEXT("Unknown tag %s (AI.Branch.*, AI.Measure.*, AI.Draw.*, AI.Coord.*, AI.Keeper.*)."), *Tag);
 	}
 	if (!ParseEnum(Mode, GateMode) || !ParseEnum(Scope, GateScope))
 	{

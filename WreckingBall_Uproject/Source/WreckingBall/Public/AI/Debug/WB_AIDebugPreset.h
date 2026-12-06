@@ -18,7 +18,7 @@ class WRECKINGBALL_API UWB_AIDebugPreset : public UPrimaryDataAsset
 	GENERATED_BODY()
 
 public:
-	/** Switches (AI.Branch.*, AI.Measure.*, AI.Draw.*) and coordinator locks (AI.Coord.*) that are not on Auto. */
+	/** Switches (AI.Branch.*, AI.Measure.*, AI.Draw.*, AI.Keeper.*) and coordinator locks (AI.Coord.*) that are not on Auto. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Switches", meta = (TitleProperty = "{Tag} {Mode} ({Scope} {BotName})"))
 	TArray<FWB_AIDebugPresetGate> Gates;
 

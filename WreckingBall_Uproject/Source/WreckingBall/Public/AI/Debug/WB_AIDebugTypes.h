@@ -367,7 +367,7 @@ struct WRECKINGBALL_API FWB_AIGateOverride
 {
 	GENERATED_BODY()
 
-	/** Branch, measure, draw or coordinator decision (AI.Branch.*, AI.Measure.*, AI.Draw.*, AI.Coord.*). Off on a parent tag cuts its children. */
+	/** Branch, measure, draw or coordinator decision (AI.Branch.*, AI.Measure.*, AI.Draw.*, AI.Coord.*, AI.Keeper.*). Off on a parent tag cuts its children. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "AIDebug")
 	FGameplayTag Tag;
 
@@ -402,7 +402,7 @@ struct WRECKINGBALL_API FWB_AIDebugPresetGate
 {
 	GENERATED_BODY()
 
-	/** Branch, measure, draw or coordinator decision (AI.Branch.*, AI.Measure.*, AI.Draw.*, AI.Coord.*). */
+	/** Branch, measure, draw or coordinator decision (AI.Branch.*, AI.Measure.*, AI.Draw.*, AI.Coord.*, AI.Keeper.*). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "AIDebug", meta = (Categories = "AI"))
 	FGameplayTag Tag;
 

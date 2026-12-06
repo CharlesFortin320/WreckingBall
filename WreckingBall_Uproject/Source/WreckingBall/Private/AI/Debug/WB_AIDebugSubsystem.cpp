@@ -1,4 +1,5 @@
 #include "AI/Debug/WB_AIDebugSubsystem.h"
+#include "AI/Debug/WB_AIDebugTags.h"
 
 #include "AI/FieldPlayer/BT/BTDecorator_WBDebugGate.h"
 #include "AI/FieldPlayer/BT/WB_FieldBTNodes.h"
@@ -524,26 +525,7 @@ namespace
 		TEXT("No threat: receive a pass"),
 		TEXT("No threat: shield and support") };
 	constexpr int32 GoalkeeperBranchCount = UE_ARRAY_COUNT(GoalkeeperBranchLabels);
-
-	/** Root branch of a goalkeeper intent (mirror of ChooseGoalkeeperIntent). */
-	int32 GoalkeeperRootOf(EWB_SoccerAIIntent Intent, bool bThreat)
-	{
-		if (Intent == EWB_SoccerAIIntent::ClearBall)
-		{
-			return 0;
-		}
-		if (bThreat)
-		{
-			switch (Intent)
-			{
-			case EWB_SoccerAIIntent::ReceivePass:  return 1;
-			case EWB_SoccerAIIntent::KeeperReturn: return 2;
-			case EWB_SoccerAIIntent::SeekBall:     return 3;
-			default:                               return 4;
-			}
-		}
-		return Intent == EWB_SoccerAIIntent::ReceivePass ? 5 : 6;
-	}
+	static_assert(GoalkeeperBranchCount == WBAITags::KeeperBranchCount, "Goalkeeper ladder and AI.Keeper.* tags out of step");
 }
 
 void UWB_AIDebugSubsystem::ReportGoalkeeper(AWB_SoccerAIController_Base* Bot)
@@ -569,16 +551,23 @@ void UWB_AIDebugSubsystem::ReportGoalkeeper(AWB_SoccerAIController_Base* Bot)
 			return;
 		}
 	}
-	const int32 Root = GoalkeeperRootOf(Bot->CurrentIntent, Bot->IsGoalThreatened());
+	const int32 Root = Bot->GetKeeperRootBranch();
 	const FString IntentName = UEnum::GetDisplayValueAsText(Bot->CurrentIntent).ToString();
 	const FString Task = Bot->GetKeeperTaskName();
-	if (Root != Data->GoalkeeperRoot || IntentName != Data->Snapshot.ActiveTask || Task != Data->GoalkeeperTask)
+	// A switch moved (AI.Keeper.*): the ladder shows it at once.
+	bool bGatesChanged = Data->Snapshot.RootBranches.Num() != GoalkeeperBranchCount;
+	for (int32 Index = 0; Index < GoalkeeperBranchCount && !bGatesChanged; ++Index)
+	{
+		bGatesChanged = Data->Snapshot.RootBranches[Index].GateMode != QueryGate(WBAITags::KeeperBranch(Index), Bot);
+	}
+	if (bGatesChanged || Root != Data->GoalkeeperRoot || IntentName != Data->Snapshot.ActiveTask || Task != Data->GoalkeeperTask)
 	{
 		Data->GoalkeeperRoot = Root;
 		Data->GoalkeeperTask = Task;
 		BuildGoalkeeperSnapshot(Bot, *Data, Root);
 		const FString TaskText = Root == GoalkeeperBranchCount - 1 ? FString::Printf(TEXT(" (task %s)"), *Task) : FString();
-		AddLogEntry(Bot, EWB_AILogKind::Branch, FString::Printf(TEXT("%s > %s%s"), *Data->Snapshot.ActiveChain, *IntentName, *TaskText));
+		const FString ForcedText = Bot->IsKeeperRootForced() ? TEXT(" [forced]") : TEXT("");
+		AddLogEntry(Bot, EWB_AILogKind::Branch, FString::Printf(TEXT("%s > %s%s%s"), *Data->Snapshot.ActiveChain, *IntentName, *TaskText, *ForcedText));
 		OnDecisionChanged.Broadcast(Bot);
 	}
 	// Step: one decision taken, the goalkeeper is paused again.
@@ -601,11 +590,16 @@ void UWB_AIDebugSubsystem::BuildGoalkeeperSnapshot(AWB_SoccerAIController_Base* 
 	const TCHAR* const FalseReasons[] = { TEXT("no ball in hands"), TEXT("no pass coming"), TEXT("at its post"), TEXT("no free ball in its zone"),
 		TEXT("a branch before it won"), TEXT("no pass coming"), TEXT("a branch before it won") };
 	const TCHAR* const ActiveReasons[] = { TEXT("holds the ball"), TEXT("a pass is coming"), TEXT("out of its post"), TEXT("free ball in its zone"),
-		TEXT("threat, at its post"), TEXT("a pass is coming"), TEXT("no threat") };
+		TEXT("guards the goal"), TEXT("a pass is coming"), TEXT("shield") };
+	// No branch could run: every branch is read as passed over.
+	const int32 Last = Root == INDEX_NONE ? GoalkeeperBranchCount : Root;
+	const bool bForced = Bot->IsKeeperRootForced();
 	for (int32 Index = 0; Index < GoalkeeperBranchCount; ++Index)
 	{
 		FWB_AIBranchState& Branch = Snapshot.RootBranches.AddDefaulted_GetRef();
 		Branch.Label = GoalkeeperBranchLabels[Index];
+		Branch.Tag = WBAITags::KeeperBranch(Index);
+		Branch.GateMode = QueryGate(Branch.Tag, Bot);
 		Branch.EvalTime = Now;
 		const bool bThreatBranch = Index >= 1 && Index <= 4;
 		FWB_AIConditionReport& Condition = Branch.Conditions.AddDefaulted_GetRef();
@@ -613,17 +607,31 @@ void UWB_AIDebugSubsystem::BuildGoalkeeperSnapshot(AWB_SoccerAIController_Base* 
 		Condition.ExpectedValue = (Index == 0 || bThreatBranch) ? TEXT("yes") : TEXT("no");
 		Condition.ReadValue = Index == 0 ? (Root == 0 ? TEXT("yes") : TEXT("no")) : (bThreat ? TEXT("yes") : TEXT("no"));
 		Condition.bPassed = Condition.ReadValue == Condition.ExpectedValue;
-		if (Index < Root)
-		{
-			Branch.Status = EWB_AIBranchStatus::ConditionFalse;
-			Branch.Reason = (bThreatBranch && !bThreat) ? TEXT("no threat") : FalseReasons[Index];
-		}
-		else if (Index == Root)
+		if (Index == Root)
 		{
 			Branch.Status = EWB_AIBranchStatus::Active;
 			Branch.Reason = Index == GoalkeeperBranchCount - 1
-				? FString::Printf(TEXT("no threat, shield %d %%%s"), FMath::RoundToInt(Bot->GetShieldCoverage() * 100.f), Bot->IsShieldCertified() ? TEXT(" (certified)") : TEXT(""))
+				? FString::Printf(TEXT("shield %d %%%s"), FMath::RoundToInt(Bot->GetShieldCoverage() * 100.f), Bot->IsShieldCertified() ? TEXT(" (certified)") : TEXT(""))
 				: FString(ActiveReasons[Index]);
+			if (bForced)
+			{
+				Branch.Reason = FString::Printf(TEXT("forced: %s"), *Branch.Reason);
+			}
+		}
+		else if (Branch.GateMode == EWB_AIGateMode::Off)
+		{
+			Branch.Status = EWB_AIBranchStatus::Cut;
+			Branch.Reason = TEXT("switched off");
+		}
+		else if (bForced)
+		{
+			Branch.Status = EWB_AIBranchStatus::ConditionFalse;
+			Branch.Reason = TEXT("a forced branch won");
+		}
+		else if (Index < Last)
+		{
+			Branch.Status = EWB_AIBranchStatus::ConditionFalse;
+			Branch.Reason = (bThreatBranch && !bThreat) ? TEXT("no threat") : FalseReasons[Index];
 		}
 		else
 		{
@@ -638,7 +646,7 @@ void UWB_AIDebugSubsystem::BuildGoalkeeperSnapshot(AWB_SoccerAIController_Base* 
 		Step.Depth = 1;
 		Step.EvalTime = Now;
 	}
-	Snapshot.ActiveChain = FString::Printf(TEXT("Goalkeeper > %s"), GoalkeeperBranchLabels[Root]);
+	Snapshot.ActiveChain = Root == INDEX_NONE ? FString(TEXT("Goalkeeper > no branch can run")) : FString::Printf(TEXT("Goalkeeper > %s"), GoalkeeperBranchLabels[Root]);
 	Snapshot.ActiveTask = UEnum::GetDisplayValueAsText(Bot->CurrentIntent).ToString();
 	Snapshot.Trigger = EWB_AIEvalTrigger::Event;
 	Snapshot.EvalTime = Now;
