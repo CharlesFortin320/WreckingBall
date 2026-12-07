@@ -3,7 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "AI/Debug/WB_AIDebugStyleProfile.h"
+#include "Tools/WB_ToolsStyleProfile.h"
 #include "AI/Debug/WB_AIDebugTypes.h"
 #include "Tools/AIInspector/WB_AIInspectorLibrary.h"
 #include "Tools/WB_ToolsSettings.h"
@@ -23,7 +23,7 @@ struct FSlateBrush;
  * WB Tools > Debug > AI Inspector (devis outils de debug de l'IA, lots 1 to 6): toolbar (Play / Stop, pause, step, overrides counter, cameras,
  * labels, 3D layers, overhead texts, pages), bot list (mixing table with Solo / Mute, field bots and goalkeepers), priority ladder with its hover
  * and switches, decision log, bot card, page of every switch and coordinator lock, and the Tests page (provoked situations, seed, presets).
- * Laid out like the mockup with the colors of DA_AIDebugStyle_Default. Reads and drives the PIE world only through the runtime API of the AI
+ * Laid out like the mockup with the colors of DA_ToolsStyle_Default. Reads and drives the PIE world only through the runtime API of the AI
  * (UWB_AIDebugSubsystem). Each section is rebuilt only when what it shows changes (its signature); the values that move all the time
  * (reasons, conditions, card values, clock) are read by the widgets themselves, so a hover or a scroll is never reset by a refresh.
  */
@@ -94,8 +94,8 @@ private:
 	const FSlateBrush* Rounded(const FLinearColor& Fill, float Radius, const FLinearColor& Outline = FLinearColor::Transparent, float OutlineWidth = 0.f);
 	const FSlateBrush* StatusBrush(EWB_AIBranchStatus Status, float Size);
 	const FSlateBrush* StrikeBrush();
-	FLinearColor Color(FLinearColor UWB_AIDebugStyleProfile::* Member) const;
-	float Value(float UWB_AIDebugStyleProfile::* Member) const;
+	FLinearColor Color(FLinearColor UWB_ToolsStyleProfile::* Member) const;
+	float Value(float UWB_ToolsStyleProfile::* Member) const;
 
 	// ---- Actions ----
 	FReply OnSelectBot(TWeakObjectPtr<AController> Bot);

@@ -74,7 +74,7 @@ namespace WBDebugKeysPanel
 				return SNew(SBox).Padding(S.CellPadding())
 				[
 					SNew(STextBlock).Text(FText::FromString(Entry.Key)).Font(S.MonoFont()).ToolTipText(ToolTip)
-					.ColorAndOpacity(S.Color(Entry.bConsoleCommand ? &UWB_AIDebugStyleProfile::Link : &UWB_AIDebugStyleProfile::TextPrimary))
+					.ColorAndOpacity(S.Color(Entry.bConsoleCommand ? &UWB_ToolsStyleProfile::Link : &UWB_ToolsStyleProfile::TextPrimary))
 				];
 			}
 			const FString Text = Entry.Conflict.IsEmpty() ? FString() : TEXT("Also: ") + Entry.Conflict;
@@ -106,13 +106,13 @@ namespace WBDebugKeysPanel
 			TWeakPtr<FWB_DebugKeyEntry> WeakItem = Item;
 			// A key without description is a warning: amber outline around the box until a description is written.
 			return SNew(SBorder)
-				.Padding(S.Value(&UWB_AIDebugStyleProfile::RingWidth) * 0.5f)
+				.Padding(S.Value(&UWB_ToolsStyleProfile::RingWidth) * 0.5f)
 				.BorderImage_Lambda([WeakItem]()
 				{
 					FWB_ToolsStyle& Style = FWB_ToolsStyle::Get();
 					const TSharedPtr<FWB_DebugKeyEntry> Pinned = WeakItem.Pin();
 					const bool bMissing = Pinned && Pinned->Description.IsEmpty();
-					return Style.Rounded(FLinearColor::Transparent, Style.Value(&UWB_AIDebugStyleProfile::ControlRadius),
+					return Style.Rounded(FLinearColor::Transparent, Style.Value(&UWB_ToolsStyleProfile::ControlRadius),
 						bMissing ? Style.StatusColor(EWB_ToolsStatus::Warning) : FLinearColor::Transparent, bMissing ? 1.f : 0.f);
 				})
 				[
@@ -155,7 +155,7 @@ namespace WBDebugKeysPanel
 					.Text(FText::FromString(FString::Printf(TEXT("%s  (%s)"), *FPackageName::GetShortName(Asset), *Entry.Graph)))
 					.ToolTipText(FText::FromString(Asset))
 					.Font(S.MonoFont(true))
-					.ColorAndOpacity(S.Color(&UWB_AIDebugStyleProfile::TextSecondary))
+					.ColorAndOpacity(S.Color(&UWB_ToolsStyleProfile::TextSecondary))
 				]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 				[

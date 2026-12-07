@@ -2,7 +2,7 @@
 
 #include "Tools/LevelCreator/SWB_LevelCreatorPanel.h"
 
-#include "Misc/PackageName.h"
+#include "Tools/Framework/WB_ToolIds.h"
 #include "Tools/WB_ToolsStyle.h"
 #include "Widgets/Input/SEditableTextBox.h"
 #include "Widgets/Layout/SBox.h"
@@ -14,7 +14,6 @@
 void SWB_LevelCreatorPanel::Construct(const FArguments& InArgs)
 {
 	FWB_ToolsStyle& S = FWB_ToolsStyle::Get();
-	S.Reload();
 	const float Step = S.Step();
 
 	auto Label = [&S, Step](const FText& Text)
@@ -22,14 +21,12 @@ void SWB_LevelCreatorPanel::Construct(const FArguments& InArgs)
 		return SNew(SBox).WidthOverride(Step * 22.f).VAlign(VAlign_Center)[SNew(STextBlock).Text(Text).Font(S.BodyFont())];
 	};
 
-	ChildSlot
-	[
-		S.MakePanel(
+	FWB_ToolPanelLayout Layout;
+	Layout.Description = LOCTEXT("Help", "Creates a level from the template (Lv_Template): the persistent level and its Layout, Gameplay and Light sub-levels, ready for a match. 3 digits = official level, 3 letters = gym (gym mode on).");
+	// Nothing to read again: the check runs at each key stroke.
+	Layout.bShowRefresh = false;
+	Layout.Content =
 			SNew(SVerticalBox)
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, Step * 3.f)
-			[
-				S.MakeSecondaryText(LOCTEXT("Help", "Creates a level from the template (Lv_Template): the persistent level and its Layout, Gameplay and Light sub-levels, ready for a match. 3 digits = official level, 3 letters = gym (gym mode on)."))
-			]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, Step)
 			[
 				SNew(SHorizontalBox)
@@ -75,7 +72,7 @@ void SWB_LevelCreatorPanel::Construct(const FArguments& InArgs)
 			]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, Step * 3.f)
 			[
-				// Valid: green disc and the packages that will be created. Invalid: red ring and the reason.
+				// Live check. Valid: green disc and the packages that will be created. Invalid: red ring and the reason.
 				S.MakeStatusLine(
 					TAttribute<FText>::CreateLambda([this]()
 					{
@@ -83,21 +80,12 @@ void SWB_LevelCreatorPanel::Construct(const FArguments& InArgs)
 						{
 							return FText::GetEmpty();
 						}
-						if (!Check.bValid)
-						{
-							return FText::FromString(Check.Error);
-						}
-						TArray<FString> Lines;
-						Lines.Add(FString::Printf(TEXT("Will create %s%s"), *Check.MapPackage, Check.bGym ? TEXT("  (gym, gym mode on)") : TEXT("")));
-						for (const FString& Sub : Check.SubLevelPackages)
-						{
-							Lines.Add(TEXT("  + ") + FPackageName::GetShortName(Sub));
-						}
-						return FText::FromString(FString::Join(Lines, TEXT("\n")));
+						const FString Details = Check.Result.JoinMessages();
+						return FText::FromString(Details.IsEmpty() ? Check.Result.Summary : Check.Result.Summary + TEXT("\n") + Details);
 					}),
 					TAttribute<EWB_ToolsStatus>::CreateLambda([this]()
 					{
-						return Code.IsEmpty() && Name.IsEmpty() ? EWB_ToolsStatus::Neutral : (Check.bValid ? EWB_ToolsStatus::Success : EWB_ToolsStatus::Error);
+						return Code.IsEmpty() && Name.IsEmpty() ? EWB_ToolsStatus::Neutral : Check.Result.Status;
 					}))
 			]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, Step)
@@ -109,12 +97,9 @@ void SWB_LevelCreatorPanel::Construct(const FArguments& InArgs)
 						TAttribute<bool>::CreateLambda([this]() { return Check.bValid; }),
 						FOnClicked::CreateSP(this, &SWB_LevelCreatorPanel::OnCreate))
 				]
-			]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, Step * 2.f)
-			[
-				SAssignNew(ResultText, STextBlock).AutoWrapText(true).Font(S.BodyFont())
-			])
-	];
+			];
+
+	ConstructToolPanel(WBToolIds::CreateLevel, Layout);
 }
 
 void SWB_LevelCreatorPanel::Recheck()
@@ -124,7 +109,8 @@ void SWB_LevelCreatorPanel::Recheck()
 
 FReply SWB_LevelCreatorPanel::OnCreate()
 {
-	ResultText->SetText(FText::FromString(UWB_LevelCreatorLibrary::CreateLevel(Code, Name, /*bPromptSave=*/true)));
+	// The result goes to the status zone and the toast through Report (inside CreateLevel).
+	UWB_LevelCreatorLibrary::CreateLevel(Code, Name, /*bPromptSave=*/true);
 	Recheck();
 	return FReply::Handled();
 }

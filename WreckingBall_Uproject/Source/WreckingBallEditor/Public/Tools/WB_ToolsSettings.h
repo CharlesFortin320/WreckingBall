@@ -15,7 +15,7 @@ class AWB_FieldLayout;
 class AWB_GymSettings;
 class UWB_SortLevelRules;
 class UWB_ToolsMenuData;
-class UWB_AIDebugStyleProfile;
+class UWB_ToolsStyleProfile;
 
 /** Page of the WB Tools AI Inspector (devis outils de debug de l'IA). */
 UENUM()
@@ -135,11 +135,11 @@ public:
 	FDirectoryPath FieldPlayerAIFolder;
 
 	/**
-	 * Colors, fonts and sizes of every WB Tools panel (DA_AIDebugStyle_Default), shared with the AI debug tools and the future in-game overlay.
+	 * Colors, fonts and sizes of every WB Tools panel (DA_ToolsStyle_Default), shared with the AI debug tools and the future in-game overlay.
 	 * Empty: a warning in the log and the class values of the style are used (the AI Inspector says so in its toolbar).
 	 */
 	UPROPERTY(Config, EditAnywhere, Category = "Style", meta = (DisplayName = "WB Tools Style"))
-	TSoftObjectPtr<UWB_AIDebugStyleProfile> ToolsStyle;
+	TSoftObjectPtr<UWB_ToolsStyleProfile> ToolsStyle;
 
 	/** Seconds between two refreshes of the values of the AI Inspector that change all the time (distances, energy). The decisions refresh on their events. */
 	UPROPERTY(Config, EditAnywhere, Category = "AI Inspector", meta = (ClampMin = "0.1", Units = "Seconds"))

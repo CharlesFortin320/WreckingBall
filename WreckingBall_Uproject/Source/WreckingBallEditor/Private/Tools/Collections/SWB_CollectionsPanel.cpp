@@ -54,7 +54,7 @@ namespace WBCollectionsPanel
 			return SNew(SBox).Padding(S.CellPadding())
 			[
 				SNew(STextBlock).Text(FText::FromString(Name)).ToolTipText(FText::FromString(Item->Asset)).Font(S.MonoFont(true))
-				.ColorAndOpacity(S.Color(&UWB_AIDebugStyleProfile::TextSecondary))
+				.ColorAndOpacity(S.Color(&UWB_ToolsStyleProfile::TextSecondary))
 			];
 		}
 

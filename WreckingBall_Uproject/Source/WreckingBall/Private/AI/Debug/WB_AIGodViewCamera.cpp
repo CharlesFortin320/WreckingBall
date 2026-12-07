@@ -1,6 +1,6 @@
 #include "AI/Debug/WB_AIGodViewCamera.h"
 
-#include "AI/Debug/WB_AIDebugStyleProfile.h"
+#include "Tools/WB_ToolsStyleProfile.h"
 #include "Camera/CameraComponent.h"
 
 AWB_AIGodViewCamera::AWB_AIGodViewCamera()
@@ -11,10 +11,10 @@ AWB_AIGodViewCamera::AWB_AIGodViewCamera()
 	Camera->bConstrainAspectRatio = false;
 }
 
-void AWB_AIGodViewCamera::Frame(const FBox& FieldBox, float Yaw, const UWB_AIDebugStyleProfile* InStyle, bool bOrthographic)
+void AWB_AIGodViewCamera::Frame(const FBox& FieldBox, float Yaw, const UWB_ToolsStyleProfile* InStyle, bool bOrthographic)
 {
 	// The subsystem checks the style before it enters the God View: nothing to frame without it.
-	Style = const_cast<UWB_AIDebugStyleProfile*>(InStyle);
+	Style = const_cast<UWB_ToolsStyleProfile*>(InStyle);
 	if (!Style)
 	{
 		return;

@@ -535,7 +535,7 @@ void SWB_RetargetPanel::RebuildMapping()
 	{
 		MappingBox->AddSlot().AutoHeight()
 		[
-			SNew(STextBlock).ColorAndOpacity(FWB_ToolsStyle::Get().Color(&UWB_AIDebugStyleProfile::TextSecondary)).Text(LOCTEXT("NoMapping", "Pick the two characters and a retargeter to see the chain mapping."))
+			SNew(STextBlock).ColorAndOpacity(FWB_ToolsStyle::Get().Color(&UWB_ToolsStyleProfile::TextSecondary)).Text(LOCTEXT("NoMapping", "Pick the two characters and a retargeter to see the chain mapping."))
 		];
 		return;
 	}

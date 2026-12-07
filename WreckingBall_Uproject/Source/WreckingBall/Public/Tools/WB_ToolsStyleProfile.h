@@ -3,7 +3,7 @@
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
 #include "AI/Debug/WB_AIDebugTypes.h"
-#include "WB_AIDebugStyleProfile.generated.h"
+#include "WB_ToolsStyleProfile.generated.h"
 
 /**
  * Look of one level of header in the WB Tools panels (not the AI Inspector): section titles (LEVELS, DEBUG KEYS...) and group headers of
@@ -109,11 +109,11 @@ struct WRECKINGBALL_API FWB_ToolsHeaderStyle
 /**
  * Visual charter of the WB Tools (design-outils-debug-ia.md, validated 2026-11-29; devis harmonisation-wb-tools): colors, fonts, text sizes, radii
  * and spacings of every WB Tools panel and of the future in-game overlay, plus the settings of the AI debug tools (God View, labels, 3D layers).
- * One asset (DA_AIDebugStyle_Default, Project Settings > Editor > WB Tools > Style) read by all of them: never a color in a widget.
+ * One asset (DA_ToolsStyle_Default, Project Settings > Editor > WB Tools > Style) read by all of them: never a color in a widget.
  * Sizes in pixels of the mockup at 100 %.
  */
 UCLASS(BlueprintType, meta = (WBCollection = "Collection.Tools"))
-class WRECKINGBALL_API UWB_AIDebugStyleProfile : public UPrimaryDataAsset
+class WRECKINGBALL_API UWB_ToolsStyleProfile : public UPrimaryDataAsset
 {
 	GENERATED_BODY()
 
@@ -309,6 +309,36 @@ public:
 	/** Height of the decision log, which scrolls inside it: the panel keeps the same size when entries come in. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spacing", meta = (ClampMin = "60"))
 	float LogHeight = 260.f;
+
+	// ---- Toasts of the WB Tools panels (devis systematisation-wb-tools) ----
+
+	/** Seconds a success or warning toast stays in its panel before it fades. Error toasts stay until clicked. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Toasts", meta = (ClampMin = "0.5", Units = "Seconds"))
+	float ToastExpireSeconds = 4.f;
+
+	/** Seconds of the fade-out of a toast. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Toasts", meta = (ClampMin = "0", Units = "Seconds"))
+	float ToastFadeSeconds = 0.6f;
+
+	/** Width of a toast in its panel. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Toasts", meta = (ClampMin = "120"))
+	float ToastWidth = 360.f;
+
+	/** Distance between the toasts and the corner of the panel, above the status zone. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Toasts", meta = (ClampMin = "0"))
+	float ToastMargin = 12.f;
+
+	/** Toasts in the bottom-left corner of the panel (true) or the bottom-right corner (false). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Toasts")
+	bool bToastsOnLeft = false;
+
+	/** Most toasts shown at once in a panel: the oldest one leaves when a new one comes. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Toasts", meta = (ClampMin = "1"))
+	int32 MaxToasts = 4;
+
+	/** Seconds of the editor toast (bottom-right of the editor) used when the panel of the tool is closed (MCP call). Errors stay longer: twice this. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Toasts", meta = (ClampMin = "0.5", Units = "Seconds"))
+	float EditorToastSeconds = 5.f;
 
 	// ---- God View (lot 3) ----
 

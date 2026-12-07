@@ -2,7 +2,7 @@
 
 #include "Tools/AIInspector/SWB_AIInspectorPanel.h"
 
-#include "AI/Debug/WB_AIDebugStyleProfile.h"
+#include "Tools/WB_ToolsStyleProfile.h"
 #include "AI/Debug/WB_AIDebugSubsystem.h"
 #include "AI/Debug/WB_AIDebugTags.h"
 #include "Debug/WB_DebugTextSubsystem.h"
@@ -211,11 +211,11 @@ void SWB_AIInspectorPanel::Construct(const FArguments& InArgs)
 		}
 	};
 
-	const float Step = Value(&UWB_AIDebugStyleProfile::SpacingStep);
+	const float Step = Value(&UWB_ToolsStyleProfile::SpacingStep);
 	ChildSlot
 	[
 		SNew(SBorder)
-		.BorderImage(Rounded(Color(&UWB_AIDebugStyleProfile::Background), 0.f))
+		.BorderImage(Rounded(Color(&UWB_ToolsStyleProfile::Background), 0.f))
 		.Padding(0.f)
 		[
 			SNew(SVerticalBox)
@@ -228,7 +228,7 @@ void SWB_AIInspectorPanel::Construct(const FArguments& InArgs)
 				SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, Step * 4.f, 0.f)
 				[
-					SNew(SBox).WidthOverride(Value(&UWB_AIDebugStyleProfile::BotListWidth))
+					SNew(SBox).WidthOverride(Value(&UWB_ToolsStyleProfile::BotListWidth))
 					[
 						SNew(SScrollBox) + SScrollBox::Slot()[SAssignNew(LeftBox, SVerticalBox)]
 					]
@@ -239,7 +239,7 @@ void SWB_AIInspectorPanel::Construct(const FArguments& InArgs)
 				]
 				+ SHorizontalBox::Slot().AutoWidth()
 				[
-					SNew(SBox).WidthOverride(Value(&UWB_AIDebugStyleProfile::CardColumnWidth))
+					SNew(SBox).WidthOverride(Value(&UWB_ToolsStyleProfile::CardColumnWidth))
 					[
 						SNew(SScrollBox) + SScrollBox::Slot()[SAssignNew(RightBox, SVerticalBox)]
 					]
@@ -505,12 +505,12 @@ FString SWB_AIInspectorPanel::MakeCardKey() const
 
 // The style of the panel is the common style of the WB Tools (FWB_ToolsStyle): these helpers only forward to it.
 
-FLinearColor SWB_AIInspectorPanel::Color(FLinearColor UWB_AIDebugStyleProfile::* Member) const
+FLinearColor SWB_AIInspectorPanel::Color(FLinearColor UWB_ToolsStyleProfile::* Member) const
 {
 	return FWB_ToolsStyle::Get().Color(Member);
 }
 
-float SWB_AIInspectorPanel::Value(float UWB_AIDebugStyleProfile::* Member) const
+float SWB_AIInspectorPanel::Value(float UWB_ToolsStyleProfile::* Member) const
 {
 	return FWB_ToolsStyle::Get().Value(Member);
 }
@@ -531,21 +531,21 @@ const FSlateBrush* SWB_AIInspectorPanel::StatusBrush(EWB_AIBranchStatus Status, 
 	switch (Status)
 	{
 	case EWB_AIBranchStatus::Active:
-		return Rounded(Color(&UWB_AIDebugStyleProfile::Active), Radius);
+		return Rounded(Color(&UWB_ToolsStyleProfile::Active), Radius);
 	case EWB_AIBranchStatus::Cut:
 		// Square with small corners: readable without the color.
-		return Rounded(Color(&UWB_AIDebugStyleProfile::Cut), Value(&UWB_AIDebugStyleProfile::RingWidth));
+		return Rounded(Color(&UWB_ToolsStyleProfile::Cut), Value(&UWB_ToolsStyleProfile::RingWidth));
 	case EWB_AIBranchStatus::ConditionFalse:
-		return Rounded(FLinearColor::Transparent, Radius, Color(&UWB_AIDebugStyleProfile::ConditionFalse), Value(&UWB_AIDebugStyleProfile::RingWidth));
+		return Rounded(FLinearColor::Transparent, Radius, Color(&UWB_ToolsStyleProfile::ConditionFalse), Value(&UWB_ToolsStyleProfile::RingWidth));
 	default:
-		return Rounded(Color(&UWB_AIDebugStyleProfile::NotEvaluated), Radius);
+		return Rounded(Color(&UWB_ToolsStyleProfile::NotEvaluated), Radius);
 	}
 }
 
 const FSlateBrush* SWB_AIInspectorPanel::StrikeBrush()
 {
-	const float Ring = Value(&UWB_AIDebugStyleProfile::RingWidth);
-	return FWB_ToolsStyle::Get().Solid(Color(&UWB_AIDebugStyleProfile::Cut), FVector2D(Ring, Ring));
+	const float Ring = Value(&UWB_ToolsStyleProfile::RingWidth);
+	return FWB_ToolsStyle::Get().Solid(Color(&UWB_ToolsStyleProfile::Cut), FVector2D(Ring, Ring));
 }
 
 // ---- Pieces ----
@@ -605,12 +605,12 @@ TSharedRef<SWidget> SWB_AIInspectorPanel::MakeSwitch(TAttribute<EWB_AIGateMode> 
 		// No switch on this branch (the goalkeeper brain has none yet).
 		return SNullWidget::NullWidget;
 	}
-	const float Step = Value(&UWB_AIDebugStyleProfile::SpacingStep);
+	const float Step = Value(&UWB_ToolsStyleProfile::SpacingStep);
 	TSharedRef<SHorizontalBox> Box = SNew(SHorizontalBox);
 	const TArray<TPair<EWB_AIGateMode, FLinearColor>> Positions = {
-		{ EWB_AIGateMode::Auto, Color(&UWB_AIDebugStyleProfile::ConditionFalse) },
-		{ EWB_AIGateMode::Off, Color(&UWB_AIDebugStyleProfile::Cut) },
-		{ EWB_AIGateMode::Forced, Color(&UWB_AIDebugStyleProfile::Active) } };
+		{ EWB_AIGateMode::Auto, Color(&UWB_ToolsStyleProfile::ConditionFalse) },
+		{ EWB_AIGateMode::Off, Color(&UWB_ToolsStyleProfile::Cut) },
+		{ EWB_AIGateMode::Forced, Color(&UWB_ToolsStyleProfile::Active) } };
 	for (const TPair<EWB_AIGateMode, FLinearColor>& Position : Positions)
 	{
 		const EWB_AIGateMode NewMode = Position.Key;
@@ -639,18 +639,18 @@ TSharedRef<SWidget> SWB_AIInspectorPanel::MakeSwitch(TAttribute<EWB_AIGateMode> 
 					const bool bPressed = bLive && Pinned->IsPressed();
 					const bool bHovered = bLive && Pinned->IsHovered();
 					const bool bCurrent = Mode.Get() == NewMode;
-					const FLinearColor BrushFill = bCurrent ? Fill : (bPressed ? Color(&UWB_AIDebugStyleProfile::ActiveBackground)
-						: (bHovered ? Color(&UWB_AIDebugStyleProfile::ControlBorder) : FLinearColor::Transparent));
-					return Rounded(BrushFill, 0.f, (bHovered || bPressed) ? Color(&UWB_AIDebugStyleProfile::Active) : FLinearColor::Transparent, (bHovered || bPressed) ? 1.f : 0.f);
+					const FLinearColor BrushFill = bCurrent ? Fill : (bPressed ? Color(&UWB_ToolsStyleProfile::ActiveBackground)
+						: (bHovered ? Color(&UWB_ToolsStyleProfile::ControlBorder) : FLinearColor::Transparent));
+					return Rounded(BrushFill, 0.f, (bHovered || bPressed) ? Color(&UWB_ToolsStyleProfile::Active) : FLinearColor::Transparent, (bHovered || bPressed) ? 1.f : 0.f);
 				})
 				.Padding(Step * 2.f, Step)
 				[
 					SNew(STextBlock)
 					.Text(Txt(ModeLabel(NewMode)))
-					.Font(Font(false, Value(&UWB_AIDebugStyleProfile::SectionSize)))
+					.Font(Font(false, Value(&UWB_ToolsStyleProfile::SectionSize)))
 					.ColorAndOpacity_Lambda([this, Mode, NewMode]() -> FSlateColor
 					{
-						return Mode.Get() == NewMode ? Color(&UWB_AIDebugStyleProfile::TextOnColor) : Color(&UWB_AIDebugStyleProfile::TextSecondary);
+						return Mode.Get() == NewMode ? Color(&UWB_ToolsStyleProfile::TextOnColor) : Color(&UWB_ToolsStyleProfile::TextSecondary);
 					})
 				]
 			]
@@ -658,7 +658,7 @@ TSharedRef<SWidget> SWB_AIInspectorPanel::MakeSwitch(TAttribute<EWB_AIGateMode> 
 		*ButtonHolder = PositionButton;
 	}
 	return SNew(SBorder)
-		.BorderImage(Rounded(FLinearColor::Transparent, Value(&UWB_AIDebugStyleProfile::ControlRadius), Color(&UWB_AIDebugStyleProfile::ControlBorder), 1.f))
+		.BorderImage(Rounded(FLinearColor::Transparent, Value(&UWB_ToolsStyleProfile::ControlRadius), Color(&UWB_ToolsStyleProfile::ControlBorder), 1.f))
 		.Padding(0.f)
 		.ToolTipText_Lambda([this, GateTag]() { return Txt(FString::Printf(TEXT("%s | scope: %s"), *GateTag.ToString(), *UEnum::GetDisplayValueAsText(GateScope).ToString())); })
 		[
@@ -668,11 +668,11 @@ TSharedRef<SWidget> SWB_AIInspectorPanel::MakeSwitch(TAttribute<EWB_AIGateMode> 
 
 TSharedRef<SWidget> SWB_AIInspectorPanel::MakeScopeSelector()
 {
-	const float Step = Value(&UWB_AIDebugStyleProfile::SpacingStep);
+	const float Step = Value(&UWB_ToolsStyleProfile::SpacingStep);
 	TSharedRef<SHorizontalBox> Box = SNew(SHorizontalBox)
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, Step * 2.f, 0.f)
 		[
-			SNew(STextBlock).Text(LOCTEXT("Scope", "Switch scope")).Font(Font(false, Value(&UWB_AIDebugStyleProfile::SmallSize))).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))
+			SNew(STextBlock).Text(LOCTEXT("Scope", "Switch scope")).Font(Font(false, Value(&UWB_ToolsStyleProfile::SmallSize))).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextSecondary))
 		];
 	const TArray<TPair<EWB_AIGateScope, FString>> Scopes = {
 		{ EWB_AIGateScope::Bot, TEXT("Selected bot") }, { EWB_AIGateScope::Team, TEXT("Its team") }, { EWB_AIGateScope::All, TEXT("All bots") } };
@@ -694,21 +694,21 @@ TSharedRef<SWidget> SWB_AIInspectorPanel::MakeScopeSelector()
 
 TSharedRef<SWidget> SWB_AIInspectorPanel::MakeHover(int32 Index)
 {
-	const float Step = Value(&UWB_AIDebugStyleProfile::SpacingStep);
-	const float Small = Value(&UWB_AIDebugStyleProfile::SmallSize);
+	const float Step = Value(&UWB_ToolsStyleProfile::SpacingStep);
+	const float Small = Value(&UWB_ToolsStyleProfile::SmallSize);
 	const FWB_AIBranchState* Branch = CachedBranch(Index);
 	const FString Settings = bCachedGoalkeeper ? TEXT("Settings: DA_SoccerAIProfile > Goalkeeper") : TEXT("Settings: DA_SoccerAIProfile > FieldPlayer");
 	TSharedRef<SVerticalBox> Box = SNew(SVerticalBox);
 	Box->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, Step)
 	[
 		SNew(STextBlock).Text(Txt(FString::Printf(TEXT("HOVER  %d %s"), Index + 1, Branch ? *Branch->Label : TEXT(""))))
-		.Font(Font(false, Value(&UWB_AIDebugStyleProfile::SectionSize))).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))
+		.Font(Font(false, Value(&UWB_ToolsStyleProfile::SectionSize))).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextSecondary))
 	];
 	// Conditions: rebuilt by UpdateLadder only when they change, so the hover stays open.
 	Box->AddSlot().AutoHeight()[ConditionBoxes[Index].ToSharedRef()];
 	Box->AddSlot().AutoHeight().Padding(0.f, Step * 0.5f, 0.f, 0.f)
 	[
-		SNew(STextBlock).AutoWrapText(true).Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextPrimary))
+		SNew(STextBlock).AutoWrapText(true).Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextPrimary))
 		.Text_Lambda([this, Index]()
 		{
 			const FWB_AIBranchState* Current = CachedBranch(Index);
@@ -717,7 +717,7 @@ TSharedRef<SWidget> SWB_AIInspectorPanel::MakeHover(int32 Index)
 	];
 	Box->AddSlot().AutoHeight().Padding(0.f, Step * 0.5f, 0.f, 0.f)
 	[
-		SNew(STextBlock).Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))
+		SNew(STextBlock).Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextSecondary))
 		.Text_Lambda([this, Index]()
 		{
 			const FWB_AIBranchState* Current = CachedBranch(Index);
@@ -728,7 +728,7 @@ TSharedRef<SWidget> SWB_AIInspectorPanel::MakeHover(int32 Index)
 	];
 	Box->AddSlot().AutoHeight().Padding(0.f, Step * 0.5f, 0.f, 0.f)
 	[
-		SNew(STextBlock).Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))
+		SNew(STextBlock).Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextSecondary))
 		.Text_Lambda([this, Index]()
 		{
 			const FWB_AIBranchState* Current = CachedBranch(Index);
@@ -738,19 +738,19 @@ TSharedRef<SWidget> SWB_AIInspectorPanel::MakeHover(int32 Index)
 	];
 	Box->AddSlot().AutoHeight().Padding(0.f, Step * 0.5f, 0.f, 0.f)
 	[
-		SNew(STextBlock).Text(Txt(Settings)).Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))
+		SNew(STextBlock).Text(Txt(Settings)).Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextSecondary))
 	];
 	return SNew(SBorder)
-		.BorderImage(Rounded(Color(&UWB_AIDebugStyleProfile::SurfaceRaised), Value(&UWB_AIDebugStyleProfile::CardRadius), Color(&UWB_AIDebugStyleProfile::Active), 1.f))
+		.BorderImage(Rounded(Color(&UWB_ToolsStyleProfile::SurfaceRaised), Value(&UWB_ToolsStyleProfile::CardRadius), Color(&UWB_ToolsStyleProfile::Active), 1.f))
 		.Padding(Step * 3.5f, Step * 3.f)
 		[
-			SNew(SBox).MaxDesiredWidth(Value(&UWB_AIDebugStyleProfile::CardColumnWidth) * 1.5f)[Box]
+			SNew(SBox).MaxDesiredWidth(Value(&UWB_ToolsStyleProfile::CardColumnWidth) * 1.5f)[Box]
 		];
 }
 
 TSharedRef<SWidget> SWB_AIInspectorPanel::MakeLadderRow(int32 Index)
 {
-	const float Step = Value(&UWB_AIDebugStyleProfile::SpacingStep);
+	const float Step = Value(&UWB_ToolsStyleProfile::SpacingStep);
 	const FWB_AIBranchState* Initial = CachedBranch(Index);
 	const FString Label = Initial ? Initial->Label : FString();
 	const FGameplayTag GateTag = Initial ? Initial->Tag : FGameplayTag();
@@ -765,7 +765,7 @@ TSharedRef<SWidget> SWB_AIInspectorPanel::MakeLadderRow(int32 Index)
 		SNew(SBorder)
 		.BorderImage_Lambda([this, Index]()
 		{
-			return Rounded(CachedStatus(Index) == EWB_AIBranchStatus::Active ? Color(&UWB_AIDebugStyleProfile::ActiveBackground) : FLinearColor::Transparent, 0.f);
+			return Rounded(CachedStatus(Index) == EWB_AIBranchStatus::Active ? Color(&UWB_ToolsStyleProfile::ActiveBackground) : FLinearColor::Transparent, 0.f);
 		})
 		.Padding(0.f)
 		.ToolTip(SNew(SToolTip).BorderImage(Rounded(FLinearColor::Transparent, 0.f))[MakeHover(Index)])
@@ -773,16 +773,16 @@ TSharedRef<SWidget> SWB_AIInspectorPanel::MakeLadderRow(int32 Index)
 			SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().AutoWidth()
 			[
-				SNew(SBox).WidthOverride(Value(&UWB_AIDebugStyleProfile::ActiveStripeWidth))
+				SNew(SBox).WidthOverride(Value(&UWB_ToolsStyleProfile::ActiveStripeWidth))
 				[
 					SNew(SBorder).BorderImage_Lambda([this, Index]()
 					{
-						return Rounded(CachedStatus(Index) == EWB_AIBranchStatus::Active ? Color(&UWB_AIDebugStyleProfile::Active) : FLinearColor::Transparent, 0.f);
+						return Rounded(CachedStatus(Index) == EWB_AIBranchStatus::Active ? Color(&UWB_ToolsStyleProfile::Active) : FLinearColor::Transparent, 0.f);
 					})
 				]
 			]
-			+ SHorizontalBox::Slot().FillWidth(1.f).Padding(Value(&UWB_AIDebugStyleProfile::LadderRowPaddingH) - Value(&UWB_AIDebugStyleProfile::ActiveStripeWidth),
-				Value(&UWB_AIDebugStyleProfile::LadderRowPaddingV))
+			+ SHorizontalBox::Slot().FillWidth(1.f).Padding(Value(&UWB_ToolsStyleProfile::LadderRowPaddingH) - Value(&UWB_ToolsStyleProfile::ActiveStripeWidth),
+				Value(&UWB_ToolsStyleProfile::LadderRowPaddingV))
 			[
 				SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, Step * 3.f, 0.f)
@@ -790,12 +790,12 @@ TSharedRef<SWidget> SWB_AIInspectorPanel::MakeLadderRow(int32 Index)
 					SNew(SBox).WidthOverride(Step * 6.f)
 					[
 						SNew(STextBlock).Text(Txt(FString::FromInt(Index + 1))).Justification(ETextJustify::Right)
-						.Font(Font(true, Value(&UWB_AIDebugStyleProfile::SmallSize))).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextDim))
+						.Font(Font(true, Value(&UWB_ToolsStyleProfile::SmallSize))).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextDim))
 					]
 				]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, Step * 3.f, 0.f)
 				[
-					MakeStateShape(TAttribute<EWB_AIBranchStatus>::CreateLambda([this, Index]() { return CachedStatus(Index); }), Value(&UWB_AIDebugStyleProfile::StateShapeSize))
+					MakeStateShape(TAttribute<EWB_AIBranchStatus>::CreateLambda([this, Index]() { return CachedStatus(Index); }), Value(&UWB_ToolsStyleProfile::StateShapeSize))
 				]
 				+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
 				[
@@ -804,15 +804,15 @@ TSharedRef<SWidget> SWB_AIInspectorPanel::MakeLadderRow(int32 Index)
 					[
 						SNew(STextBlock)
 						.Text(Txt(Label))
-						.Font(Font(false, Value(&UWB_AIDebugStyleProfile::BodySize), TEXT("SemiBold")))
+						.Font(Font(false, Value(&UWB_ToolsStyleProfile::BodySize), TEXT("SemiBold")))
 						.ColorAndOpacity_Lambda([this, Index]() -> FSlateColor
 						{
 							switch (CachedStatus(Index))
 							{
 							case EWB_AIBranchStatus::Active:       return FLinearColor::White;
-							case EWB_AIBranchStatus::Cut:          return Color(&UWB_AIDebugStyleProfile::Cut);
-							case EWB_AIBranchStatus::NotEvaluated: return Color(&UWB_AIDebugStyleProfile::TextDim);
-							default:                               return Color(&UWB_AIDebugStyleProfile::ConditionFalseTitle);
+							case EWB_AIBranchStatus::Cut:          return Color(&UWB_ToolsStyleProfile::Cut);
+							case EWB_AIBranchStatus::NotEvaluated: return Color(&UWB_ToolsStyleProfile::TextDim);
+							default:                               return Color(&UWB_ToolsStyleProfile::ConditionFalseTitle);
 							}
 						})
 						.StrikeBrush_Lambda([this, Index]() { return CachedStatus(Index) == EWB_AIBranchStatus::Cut ? StrikeBrush() : nullptr; })
@@ -827,7 +827,7 @@ TSharedRef<SWidget> SWB_AIInspectorPanel::MakeLadderRow(int32 Index)
 							const FWB_AIBranchState* Current = CachedBranch(Index);
 							return Txt(Current && !Current->Reason.IsEmpty() ? Current->Reason : FString(TEXT(" ")));
 						})
-						.Font(Font(false, Value(&UWB_AIDebugStyleProfile::SmallSize))).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))
+						.Font(Font(false, Value(&UWB_ToolsStyleProfile::SmallSize))).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextSecondary))
 					]
 				]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
@@ -846,11 +846,11 @@ TSharedRef<SWidget> SWB_AIInspectorPanel::MakeLadderRow(int32 Index)
 	Row->AddSlot().AutoHeight()
 	[
 		SNew(SBox)
-		.HeightOverride(Value(&UWB_AIDebugStyleProfile::LadderExpandHeight))
+		.HeightOverride(Value(&UWB_ToolsStyleProfile::LadderExpandHeight))
 		.Visibility_Lambda([this, Index]() { return ActiveRootIndex() == Index ? EVisibility::Visible : EVisibility::Collapsed; })
 		[
 			SNew(SBorder)
-			.BorderImage(Rounded(Color(&UWB_AIDebugStyleProfile::ActiveBackground), 0.f))
+			.BorderImage(Rounded(Color(&UWB_ToolsStyleProfile::ActiveBackground), 0.f))
 			.Padding(Step * 18.5f, Step, Step * 4.f, Step * 2.f)
 			[
 				SNew(SScrollBox) + SScrollBox::Slot()[ExpandBoxes.Last().ToSharedRef()]
@@ -859,7 +859,7 @@ TSharedRef<SWidget> SWB_AIInspectorPanel::MakeLadderRow(int32 Index)
 	];
 	Row->AddSlot().AutoHeight()
 	[
-		SNew(SBox).HeightOverride(1.f)[SNew(SBorder).BorderImage(Rounded(Color(&UWB_AIDebugStyleProfile::RowSeparator), 0.f))]
+		SNew(SBox).HeightOverride(1.f)[SNew(SBorder).BorderImage(Rounded(Color(&UWB_ToolsStyleProfile::RowSeparator), 0.f))]
 	];
 	return Row;
 }
@@ -867,8 +867,8 @@ TSharedRef<SWidget> SWB_AIInspectorPanel::MakeLadderRow(int32 Index)
 bool SWB_AIInspectorPanel::UpdateLadder()
 {
 	bool bChanged = false;
-	const float Step = Value(&UWB_AIDebugStyleProfile::SpacingStep);
-	const float Small = Value(&UWB_AIDebugStyleProfile::SmallSize);
+	const float Step = Value(&UWB_ToolsStyleProfile::SpacingStep);
+	const float Small = Value(&UWB_ToolsStyleProfile::SmallSize);
 	for (int32 Index = 0; Index < ConditionBoxes.Num(); ++Index)
 	{
 		const FWB_AIBranchState* Branch = CachedBranch(Index);
@@ -892,7 +892,7 @@ bool SWB_AIInspectorPanel::UpdateLadder()
 		{
 			Box->AddSlot().AutoHeight()
 			[
-				SNew(STextBlock).Text(LOCTEXT("NoCondition", "No condition: runs when every branch before it fails.")).Font(Font(true, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::ConditionFalseTitle))
+				SNew(STextBlock).Text(LOCTEXT("NoCondition", "No condition: runs when every branch before it fails.")).Font(Font(true, Small)).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::ConditionFalseTitle))
 			];
 			continue;
 		}
@@ -903,7 +903,7 @@ bool SWB_AIInspectorPanel::UpdateLadder()
 				SNew(STextBlock)
 				.Text(Txt(FString::Printf(TEXT("%s %s (read: %s)"), Condition.bPassed ? TEXT("✓") : TEXT("✗"), *Condition.Label, *Condition.ReadValue)))
 				.Font(Font(true, Small))
-				.ColorAndOpacity(Condition.bPassed ? Color(&UWB_AIDebugStyleProfile::ConditionTrue) : Color(&UWB_AIDebugStyleProfile::ConditionFalseTitle))
+				.ColorAndOpacity(Condition.bPassed ? Color(&UWB_ToolsStyleProfile::ConditionTrue) : Color(&UWB_ToolsStyleProfile::ConditionFalseTitle))
 			];
 		}
 	}
@@ -929,19 +929,19 @@ bool SWB_AIInspectorPanel::UpdateLadder()
 			const TSharedPtr<SVerticalBox>& Sub = ExpandBoxes[Active];
 			auto AddSubRow = [&](int32 Depth, EWB_AIBranchStatus Status, const FString& Label, const FString& Reason)
 			{
-				Sub->AddSlot().AutoHeight().Padding(Depth * Value(&UWB_AIDebugStyleProfile::IndentPerLevel), Step * 0.75f, 0.f, Step * 0.75f)
+				Sub->AddSlot().AutoHeight().Padding(Depth * Value(&UWB_ToolsStyleProfile::IndentPerLevel), Step * 0.75f, 0.f, Step * 0.75f)
 				[
 					SNew(SHorizontalBox)
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, Step * 2.5f, 0.f)
 					[
-						MakeStateShape(Status, Value(&UWB_AIDebugStyleProfile::StateShapeSize))
+						MakeStateShape(Status, Value(&UWB_ToolsStyleProfile::StateShapeSize))
 					]
 					+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
 					[
 						SNew(STextBlock).AutoWrapText(true)
 						.Text(Txt(Reason.IsEmpty() ? Label : FString::Printf(TEXT("%s  -  %s"), *Label, *Reason)))
-						.Font(Font(false, Value(&UWB_AIDebugStyleProfile::BodySize), TEXT("SemiBold")))
-						.ColorAndOpacity(Status == EWB_AIBranchStatus::Active ? FLinearColor::White : Color(&UWB_AIDebugStyleProfile::ConditionFalseTitle))
+						.Font(Font(false, Value(&UWB_ToolsStyleProfile::BodySize), TEXT("SemiBold")))
+						.ColorAndOpacity(Status == EWB_AIBranchStatus::Active ? FLinearColor::White : Color(&UWB_ToolsStyleProfile::ConditionFalseTitle))
 					]
 				];
 			};
@@ -957,21 +957,21 @@ bool SWB_AIInspectorPanel::UpdateLadder()
 
 TSharedRef<SWidget> SWB_AIInspectorPanel::MakeLog()
 {
-	const float Step = Value(&UWB_AIDebugStyleProfile::SpacingStep);
-	const float Small = Value(&UWB_AIDebugStyleProfile::SmallSize);
+	const float Step = Value(&UWB_ToolsStyleProfile::SpacingStep);
+	const float Small = Value(&UWB_ToolsStyleProfile::SmallSize);
 	UWB_AIDebugSubsystem* Debug = UWB_AIInspectorLibrary::GetPIEDebug();
 	AController* Bot = SelectedBot.Get();
 
 	TSharedRef<SHorizontalBox> Header = SNew(SHorizontalBox)
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, Step * 2.f, 0.f)
 		[
-			SNew(STextBlock).Text(LOCTEXT("Log", "Decision log")).Font(Font(false, Value(&UWB_AIDebugStyleProfile::BodySize), TEXT("SemiBold")))
-			.ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextPrimary))
+			SNew(STextBlock).Text(LOCTEXT("Log", "Decision log")).Font(Font(false, Value(&UWB_ToolsStyleProfile::BodySize), TEXT("SemiBold")))
+			.ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextPrimary))
 		]
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 		[
 			SNew(STextBlock).Text(Txt(Debug && Bot ? FString::Printf(TEXT("| %s | filter:"), *Debug->GetBotDisplayName(Bot)) : FString()))
-			.Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))
+			.Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextSecondary))
 		];
 	for (EWB_AILogKind Kind : { EWB_AILogKind::Branch, EWB_AILogKind::Role, EWB_AILogKind::Draw, EWB_AILogKind::Debug })
 	{
@@ -993,7 +993,7 @@ TSharedRef<SWidget> SWB_AIInspectorPanel::MakeLog()
 				UpdateLog();
 			})
 			[
-				SNew(STextBlock).Text(Txt(KindLabel(Kind))).Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))
+				SNew(STextBlock).Text(Txt(KindLabel(Kind))).Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextSecondary))
 			]
 		];
 	}
@@ -1008,10 +1008,10 @@ TSharedRef<SWidget> SWB_AIInspectorPanel::MakeLog()
 	LogKey.Reset();
 	TSharedRef<SVerticalBox> Box = SNew(SVerticalBox);
 	Box->AddSlot().AutoHeight().Padding(Step * 3.f, Step * 2.f)[Header];
-	Box->AddSlot().AutoHeight()[SNew(SBox).HeightOverride(1.f)[SNew(SBorder).BorderImage(Rounded(Color(&UWB_AIDebugStyleProfile::Border), 0.f))]];
+	Box->AddSlot().AutoHeight()[SNew(SBox).HeightOverride(1.f)[SNew(SBorder).BorderImage(Rounded(Color(&UWB_ToolsStyleProfile::Border), 0.f))]];
 	Box->AddSlot().AutoHeight()
 	[
-		SNew(SBox).HeightOverride(Value(&UWB_AIDebugStyleProfile::LogHeight))
+		SNew(SBox).HeightOverride(Value(&UWB_ToolsStyleProfile::LogHeight))
 		[
 			SAssignNew(LogList, SListView<TSharedPtr<FWB_AILogEntry>>)
 			.ListItemsSource(&LogItems)
@@ -1024,8 +1024,8 @@ TSharedRef<SWidget> SWB_AIInspectorPanel::MakeLog()
 
 TSharedRef<ITableRow> SWB_AIInspectorPanel::MakeLogRow(TSharedPtr<FWB_AILogEntry> Entry, const TSharedRef<STableViewBase>& OwnerTable)
 {
-	const float Step = Value(&UWB_AIDebugStyleProfile::SpacingStep);
-	const float Small = Value(&UWB_AIDebugStyleProfile::SmallSize);
+	const float Step = Value(&UWB_ToolsStyleProfile::SpacingStep);
+	const float Small = Value(&UWB_ToolsStyleProfile::SmallSize);
 	return SNew(STableRow<TSharedPtr<FWB_AILogEntry>>, OwnerTable)
 		.Style(&FAppStyle::Get().GetWidgetStyle<FTableRowStyle>("TableView.NoHoverTableRow"))
 		.Padding(FMargin(Step * 3.f, Step * 1.5f))
@@ -1033,15 +1033,15 @@ TSharedRef<ITableRow> SWB_AIInspectorPanel::MakeLogRow(TSharedPtr<FWB_AILogEntry
 			SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, Step * 3.f, 0.f)
 			[
-				SNew(SBox).WidthOverride(Step * 14.f)[SNew(STextBlock).Text(Txt(FormatClock(Entry->Time))).Font(Font(true, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextDim))]
+				SNew(SBox).WidthOverride(Step * 14.f)[SNew(STextBlock).Text(Txt(FormatClock(Entry->Time))).Font(Font(true, Small)).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextDim))]
 			]
 			+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, Step * 3.f, 0.f)
 			[
-				SNew(SBox).WidthOverride(Step * 14.f)[SNew(STextBlock).Text(Txt(KindLabel(Entry->Kind))).Font(Font(true, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::Link))]
+				SNew(SBox).WidthOverride(Step * 14.f)[SNew(STextBlock).Text(Txt(KindLabel(Entry->Kind))).Font(Font(true, Small)).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::Link))]
 			]
 			+ SHorizontalBox::Slot().FillWidth(1.f)
 			[
-				SNew(STextBlock).Text(Txt(Entry->Text)).AutoWrapText(true).Font(Font(true, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::ConditionFalseTitle))
+				SNew(STextBlock).Text(Txt(Entry->Text)).AutoWrapText(true).Font(Font(true, Small)).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::ConditionFalseTitle))
 			]
 		];
 }
@@ -1083,13 +1083,13 @@ bool SWB_AIInspectorPanel::UpdateLog()
 
 TSharedRef<SWidget> SWB_AIInspectorPanel::MakeCardBlock(const FCardBlock& Block)
 {
-	const float Step = Value(&UWB_AIDebugStyleProfile::SpacingStep);
+	const float Step = Value(&UWB_ToolsStyleProfile::SpacingStep);
 	TSharedRef<SVerticalBox> Box = SNew(SVerticalBox);
 	Box->AddSlot().AutoHeight().Padding(Step * 3.f, Step * 2.f)
 	[
-		SNew(STextBlock).Text(Txt(Block.Title)).Font(Font(false, Value(&UWB_AIDebugStyleProfile::BodySize), TEXT("SemiBold"))).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextPrimary))
+		SNew(STextBlock).Text(Txt(Block.Title)).Font(Font(false, Value(&UWB_ToolsStyleProfile::BodySize), TEXT("SemiBold"))).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextPrimary))
 	];
-	Box->AddSlot().AutoHeight()[SNew(SBox).HeightOverride(1.f)[SNew(SBorder).BorderImage(Rounded(Color(&UWB_AIDebugStyleProfile::Border), 0.f))]];
+	Box->AddSlot().AutoHeight()[SNew(SBox).HeightOverride(1.f)[SNew(SBorder).BorderImage(Rounded(Color(&UWB_ToolsStyleProfile::Border), 0.f))]];
 	for (const TPair<FString, FString>& Row : Block.Rows)
 	{
 		// The value is read from the cache at each frame: the card is rebuilt only when its rows change.
@@ -1099,15 +1099,15 @@ TSharedRef<SWidget> SWB_AIInspectorPanel::MakeCardBlock(const FCardBlock& Block)
 			SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().FillWidth(1.f).Padding(0.f, 0.f, Step * 2.f, 0.f)
 			[
-				SNew(STextBlock).Text(Txt(Row.Key)).Font(Font(true, Value(&UWB_AIDebugStyleProfile::SmallSize))).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))
+				SNew(STextBlock).Text(Txt(Row.Key)).Font(Font(true, Value(&UWB_ToolsStyleProfile::SmallSize))).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextSecondary))
 			]
 			+ SHorizontalBox::Slot().AutoWidth()
 			[
-				SNew(SBox).MaxDesiredWidth(Value(&UWB_AIDebugStyleProfile::CardColumnWidth) * 0.6f)
+				SNew(SBox).MaxDesiredWidth(Value(&UWB_ToolsStyleProfile::CardColumnWidth) * 0.6f)
 				[
 					SNew(STextBlock).AutoWrapText(true).Justification(ETextJustify::Right)
 					.Text_Lambda([this, ValueKey]() { return Txt(CardValues.FindRef(ValueKey)); })
-					.Font(Font(false, Value(&UWB_AIDebugStyleProfile::BodySize), TEXT("Medium"))).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextPrimary))
+					.Font(Font(false, Value(&UWB_ToolsStyleProfile::BodySize), TEXT("Medium"))).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextPrimary))
 				]
 			]
 		];
@@ -1120,22 +1120,22 @@ TSharedRef<SWidget> SWB_AIInspectorPanel::MakeCardBlock(const FCardBlock& Block)
 void SWB_AIInspectorPanel::BuildToolbar()
 {
 	ToolbarBox->ClearChildren();
-	const float Step = Value(&UWB_AIDebugStyleProfile::SpacingStep);
-	const float Small = Value(&UWB_AIDebugStyleProfile::SmallSize);
+	const float Step = Value(&UWB_ToolsStyleProfile::SpacingStep);
+	const float Small = Value(&UWB_ToolsStyleProfile::SmallSize);
 	UWB_AIDebugSubsystem* Debug = UWB_AIInspectorLibrary::GetPIEDebug();
 	const bool bStyleMissing = FWB_ToolsStyle::Get().IsProfileMissing();
 	const bool bInPIE = GEditor && GEditor->PlayWorld != nullptr;
 
-	TSharedRef<SWrapBox> Bar = SNew(SWrapBox).UseAllottedSize(false).PreferredSize_Lambda([this]() { return WrapWidth(ToolbarBox, Value(&UWB_AIDebugStyleProfile::SpacingStep) * 10.f); }).InnerSlotPadding(FVector2D(Step * 3.f, Step * 2.f));
+	TSharedRef<SWrapBox> Bar = SNew(SWrapBox).UseAllottedSize(false).PreferredSize_Lambda([this]() { return WrapWidth(ToolbarBox, Value(&UWB_ToolsStyleProfile::SpacingStep) * 10.f); }).InnerSlotPadding(FVector2D(Step * 3.f, Step * 2.f));
 	Bar->AddSlot().VAlign(VAlign_Center)
 	[
 		SNew(STextBlock).Text(LOCTEXT("Title", "WB Tools > Debug > AI Inspector"))
-		.Font(Font(false, Value(&UWB_AIDebugStyleProfile::TitleSize), TEXT("Bold"))).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextPrimary))
+		.Font(Font(false, Value(&UWB_ToolsStyleProfile::TitleSize), TEXT("Bold"))).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextPrimary))
 	];
 	Bar->AddSlot().VAlign(VAlign_Center)
 	[
 		SNew(SBox)
-		.MinDesiredHeight(Value(&UWB_AIDebugStyleProfile::MinClickHeight))
+		.MinDesiredHeight(Value(&UWB_ToolsStyleProfile::MinClickHeight))
 		.ToolTipText(bInPIE ? LOCTEXT("StopTip", "Stops the running Play In Editor.") : LOCTEXT("PlayTip", "Play In Editor, the same command as the Play button of the editor toolbar."))
 		[
 			SNew(SButton)
@@ -1154,7 +1154,7 @@ void SWB_AIInspectorPanel::BuildToolbar()
 	Bar->AddSlot().VAlign(VAlign_Center)
 	[
 		SNew(SBorder)
-		.BorderImage(Rounded(FLinearColor::Transparent, Value(&UWB_AIDebugStyleProfile::ControlRadius), Color(&UWB_AIDebugStyleProfile::Border), 1.f))
+		.BorderImage(Rounded(FLinearColor::Transparent, Value(&UWB_ToolsStyleProfile::ControlRadius), Color(&UWB_ToolsStyleProfile::Border), 1.f))
 		.Padding(Step * 2.f, Step)
 		[
 			// The clock moves at each frame without rebuilding the toolbar.
@@ -1164,7 +1164,7 @@ void SWB_AIInspectorPanel::BuildToolbar()
 				const UWB_AIDebugSubsystem* PIEDebug = UWB_AIInspectorLibrary::GetPIEDebug();
 				return Txt(PIEDebug ? FString::Printf(TEXT("%s | seed %d"), *UWB_AIInspectorLibrary::GetSessionText(), PIEDebug->GetSeed()) : FString(TEXT("No PIE")));
 			})
-			.Font(Font(true, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))
+			.Font(Font(true, Small)).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextSecondary))
 		]
 	];
 
@@ -1178,14 +1178,14 @@ void SWB_AIInspectorPanel::BuildToolbar()
 		Bar->AddSlot().VAlign(VAlign_Center)
 		[
 			SNew(SBorder)
-			.BorderImage(Rounded(FLinearColor::Transparent, Value(&UWB_AIDebugStyleProfile::ControlRadius), Color(&UWB_AIDebugStyleProfile::Border), 1.f))
+			.BorderImage(Rounded(FLinearColor::Transparent, Value(&UWB_ToolsStyleProfile::ControlRadius), Color(&UWB_ToolsStyleProfile::Border), 1.f))
 			.Padding(Step * 2.f, Step * 0.5f)
 			.ToolTipText(LOCTEXT("GameSpeedTip", "Game speed of the match (1 = normal, 0.5 = half speed). Same as the console command WB.Debug.GameSpeed. Each Play starts at Editor Preferences > WB Tools > Default Game Speed; limits in Project Settings > Game > WB Debug."))
 			[
 				SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, Step * 2.f, 0.f)
 				[
-					SNew(STextBlock).Text(LOCTEXT("GameSpeed", "Game speed")).Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))
+					SNew(STextBlock).Text(LOCTEXT("GameSpeed", "Game speed")).Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextSecondary))
 				]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 				[
@@ -1219,7 +1219,7 @@ void SWB_AIInspectorPanel::BuildToolbar()
 						UWorld* World = UWB_AIInspectorLibrary::GetPIEWorld();
 						return Txt(FString::Printf(TEXT("x%.2f"), World ? UWB_GameSpeedLibrary::GetGameSpeed(World) : 1.f));
 					})
-					.Font(Font(true, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextPrimary))
+					.Font(Font(true, Small)).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextPrimary))
 				]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 				[
@@ -1241,7 +1241,7 @@ void SWB_AIInspectorPanel::BuildToolbar()
 		Bar->AddSlot().VAlign(VAlign_Center)
 		[
 			SNew(STextBlock).Text(LOCTEXT("NoStyle", "WB Tools Style not set (Project Settings > WB Tools > Style): default charter"))
-			.Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::Cut))
+			.Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::Cut))
 		];
 	}
 
@@ -1284,14 +1284,14 @@ void SWB_AIInspectorPanel::BuildToolbar()
 		[
 			MakeButton(FString::Printf(TEXT("%d override%s"), Active.Num(), Active.Num() == 1 ? TEXT("") : TEXT("s")), true,
 				FOnClicked::CreateLambda([this]() { bShowOverrides = !bShowOverrides; bDirty = true; return FReply::Handled(); }), bShowOverrides,
-				Active.Num() > 0 ? TOptional<FLinearColor>(Color(&UWB_AIDebugStyleProfile::Cut)) : TOptional<FLinearColor>())
+				Active.Num() > 0 ? TOptional<FLinearColor>(Color(&UWB_ToolsStyleProfile::Cut)) : TOptional<FLinearColor>())
 		];
 
 		// Cameras: a player camera only for a human who plays.
 		TSharedRef<SHorizontalBox> Cameras = SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, Step * 2.f, 0.f)
 			[
-				SNew(STextBlock).Text(LOCTEXT("Camera", "Camera")).Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))
+				SNew(STextBlock).Text(LOCTEXT("Camera", "Camera")).Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextSecondary))
 			];
 		TArray<TPair<EWB_AIDebugCamera, FString>> CameraList = { { EWB_AIDebugCamera::Ball, TEXT("Ball") } };
 		const EWB_AIDebugCamera PlayerCameras[] = { EWB_AIDebugCamera::Player1, EWB_AIDebugCamera::Player2, EWB_AIDebugCamera::Player3, EWB_AIDebugCamera::Player4 };
@@ -1322,7 +1322,7 @@ void SWB_AIInspectorPanel::BuildToolbar()
 		TSharedRef<SHorizontalBox> Labels = SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, Step * 2.f, 0.f)
 			[
-				SNew(STextBlock).Text(LOCTEXT("Labels", "Labels")).Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))
+				SNew(STextBlock).Text(LOCTEXT("Labels", "Labels")).Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextSecondary))
 			];
 		const TArray<TPair<EWB_AILabelMode, FString>> LabelList = {
 			{ EWB_AILabelMode::Off, TEXT("Off") }, { EWB_AILabelMode::Focus, TEXT("Focus") }, { EWB_AILabelMode::All, TEXT("All") } };
@@ -1372,11 +1372,11 @@ void SWB_AIInspectorPanel::BuildToolbar()
 		TSharedRef<SVerticalBox> List = SNew(SVerticalBox);
 		if (Active.IsEmpty())
 		{
-			List->AddSlot().AutoHeight()[SNew(STextBlock).Text(LOCTEXT("NoOverride", "Every switch on Auto, no Solo, no Mute, no pause.")).Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))];
+			List->AddSlot().AutoHeight()[SNew(STextBlock).Text(LOCTEXT("NoOverride", "Every switch on Auto, no Solo, no Mute, no pause.")).Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextSecondary))];
 		}
 		for (const FString& Line : Active)
 		{
-			List->AddSlot().AutoHeight().Padding(0.f, Step * 0.5f)[SNew(STextBlock).Text(Txt(Line)).Font(Font(true, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::Cut))];
+			List->AddSlot().AutoHeight().Padding(0.f, Step * 0.5f)[SNew(STextBlock).Text(Txt(Line)).Font(Font(true, Small)).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::Cut))];
 		}
 		Content->AddSlot().AutoHeight().Padding(0.f, Step * 2.f, 0.f, 0.f)
 		[
@@ -1389,7 +1389,7 @@ void SWB_AIInspectorPanel::BuildToolbar()
 	// 3D layers: each one alone, for the selected bot or every bot.
 	if (Debug && bShowLayers)
 	{
-		TSharedRef<SWrapBox> Layers = SNew(SWrapBox).UseAllottedSize(false).PreferredSize_Lambda([this]() { return WrapWidth(ToolbarBox, Value(&UWB_AIDebugStyleProfile::SpacingStep) * 10.f); }).InnerSlotPadding(FVector2D(Step * 3.f, Step));
+		TSharedRef<SWrapBox> Layers = SNew(SWrapBox).UseAllottedSize(false).PreferredSize_Lambda([this]() { return WrapWidth(ToolbarBox, Value(&UWB_ToolsStyleProfile::SpacingStep) * 10.f); }).InnerSlotPadding(FVector2D(Step * 3.f, Step));
 		const bool bAll = Debug->AreLayersForAllBots();
 		Layers->AddSlot()
 		[
@@ -1414,7 +1414,7 @@ void SWB_AIInspectorPanel::BuildToolbar()
 					bDirty = true;
 				})
 				[
-					SNew(STextBlock).Text(UEnum::GetDisplayValueAsText(Layer)).Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextPrimary))
+					SNew(STextBlock).Text(UEnum::GetDisplayValueAsText(Layer)).Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextPrimary))
 				]
 			];
 		}
@@ -1424,7 +1424,7 @@ void SWB_AIInspectorPanel::BuildToolbar()
 	// Overhead channels: shown / hidden, and whether something draws on the channel now.
 	if (bShowOverhead)
 	{
-		TSharedRef<SWrapBox> Channels = SNew(SWrapBox).UseAllottedSize(false).PreferredSize_Lambda([this]() { return WrapWidth(ToolbarBox, Value(&UWB_AIDebugStyleProfile::SpacingStep) * 10.f); }).InnerSlotPadding(FVector2D(Step * 3.f, Step));
+		TSharedRef<SWrapBox> Channels = SNew(SWrapBox).UseAllottedSize(false).PreferredSize_Lambda([this]() { return WrapWidth(ToolbarBox, Value(&UWB_ToolsStyleProfile::SpacingStep) * 10.f); }).InnerSlotPadding(FVector2D(Step * 3.f, Step));
 		const UWorld* World = UWB_AIInspectorLibrary::GetPIEWorld();
 		Channels->AddSlot()
 		[
@@ -1458,7 +1458,7 @@ void SWB_AIInspectorPanel::BuildToolbar()
 				})
 				[
 					SNew(STextBlock).Text(Txt(bDrawn || !World ? Name : FString::Printf(TEXT("%s (nothing drawn)"), *Name))).Font(Font(false, Small))
-					.ColorAndOpacity(bDrawn || !World ? Color(&UWB_AIDebugStyleProfile::TextPrimary) : Color(&UWB_AIDebugStyleProfile::TextDim))
+					.ColorAndOpacity(bDrawn || !World ? Color(&UWB_ToolsStyleProfile::TextPrimary) : Color(&UWB_ToolsStyleProfile::TextDim))
 				]
 			];
 		}
@@ -1468,13 +1468,13 @@ void SWB_AIInspectorPanel::BuildToolbar()
 	ToolbarBox->AddSlot().AutoHeight()
 	[
 		SNew(SBorder)
-		.BorderImage(Rounded(Color(&UWB_AIDebugStyleProfile::Surface), 0.f))
+		.BorderImage(Rounded(Color(&UWB_ToolsStyleProfile::Surface), 0.f))
 		.Padding(Step * 5.f, Step * 3.f)
 		[
 			Content
 		]
 	];
-	ToolbarBox->AddSlot().AutoHeight()[SNew(SBox).HeightOverride(1.f)[SNew(SBorder).BorderImage(Rounded(Color(&UWB_AIDebugStyleProfile::Border), 0.f))]];
+	ToolbarBox->AddSlot().AutoHeight()[SNew(SBox).HeightOverride(1.f)[SNew(SBorder).BorderImage(Rounded(Color(&UWB_ToolsStyleProfile::Border), 0.f))]];
 }
 
 void SWB_AIInspectorPanel::BuildBotList()
@@ -1485,8 +1485,8 @@ void SWB_AIInspectorPanel::BuildBotList()
 	{
 		return;
 	}
-	const float Step = Value(&UWB_AIDebugStyleProfile::SpacingStep);
-	const float Small = Value(&UWB_AIDebugStyleProfile::SmallSize);
+	const float Step = Value(&UWB_ToolsStyleProfile::SpacingStep);
+	const float Small = Value(&UWB_ToolsStyleProfile::SmallSize);
 	LeftBox->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, Step * 3.f)[MakeSectionTitle(TEXT("Bots (mixing table)"))];
 
 	const TArray<FWB_AIInspectorGoalkeeper> Goalkeepers = UWB_AIInspectorLibrary::GetGoalkeepers();
@@ -1502,7 +1502,7 @@ void SWB_AIInspectorPanel::BuildBotList()
 			const bool bMuted = Bot.IsValid() && Debug->IsBotMuted(Bot.Get());
 			FOnClicked OnSolo = Act([Bot, bSolo](UWB_AIDebugSubsystem& D) { D.SetSolo(bSolo ? nullptr : Bot.Get()); });
 			FOnClicked OnMute = Act([Bot, bMuted](UWB_AIDebugSubsystem& D) { D.SetBotMuted(Bot.Get(), !bMuted); });
-			TSharedRef<STextBlock> Summary = SNew(STextBlock).Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))
+			TSharedRef<STextBlock> Summary = SNew(STextBlock).Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextSecondary))
 				.OverflowPolicy(ETextOverflowPolicy::Ellipsis);
 			if (Bot.IsValid())
 			{
@@ -1514,15 +1514,15 @@ void SWB_AIInspectorPanel::BuildBotList()
 				Summary->SetText(Txt(FixedSummary));
 			}
 			TSharedRef<SWidget> Content = SNew(SBorder)
-				.BorderImage(Rounded(bSelected ? Color(&UWB_AIDebugStyleProfile::ActiveBackground) : FLinearColor::Transparent, 0.f))
+				.BorderImage(Rounded(bSelected ? Color(&UWB_ToolsStyleProfile::ActiveBackground) : FLinearColor::Transparent, 0.f))
 				.Padding(0.f)
 				[
 					SNew(SHorizontalBox)
 					+ SHorizontalBox::Slot().AutoWidth()
 					[
-						SNew(SBox).WidthOverride(Value(&UWB_AIDebugStyleProfile::ActiveStripeWidth))
+						SNew(SBox).WidthOverride(Value(&UWB_ToolsStyleProfile::ActiveStripeWidth))
 						[
-							SNew(SBorder).BorderImage(Rounded(bSelected ? Color(&UWB_AIDebugStyleProfile::Active) : FLinearColor::Transparent, 0.f))
+							SNew(SBorder).BorderImage(Rounded(bSelected ? Color(&UWB_ToolsStyleProfile::Active) : FLinearColor::Transparent, 0.f))
 						]
 					]
 					+ SHorizontalBox::Slot().FillWidth(1.f).Padding(Step * 2.f, Step * 2.f)
@@ -1530,7 +1530,7 @@ void SWB_AIInspectorPanel::BuildBotList()
 						SNew(SVerticalBox)
 						+ SVerticalBox::Slot().AutoHeight()
 						[
-							SNew(STextBlock).Text(Txt(Name)).Font(Font(false, Value(&UWB_AIDebugStyleProfile::BodySize), TEXT("SemiBold"))).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextPrimary))
+							SNew(STextBlock).Text(Txt(Name)).Font(Font(false, Value(&UWB_ToolsStyleProfile::BodySize), TEXT("SemiBold"))).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextPrimary))
 						]
 						+ SVerticalBox::Slot().AutoHeight()[Summary]
 					]
@@ -1558,7 +1558,7 @@ void SWB_AIInspectorPanel::BuildBotList()
 						{
 							const TSharedPtr<SButton> Pinned = RowHolder->Pin();
 							const bool bHovered = Pinned && (Pinned->IsHovered() || Pinned->IsPressed());
-							return Rounded(FLinearColor::Transparent, 0.f, bHovered ? Color(&UWB_AIDebugStyleProfile::Active) : FLinearColor::Transparent, bHovered ? 1.f : 0.f);
+							return Rounded(FLinearColor::Transparent, 0.f, bHovered ? Color(&UWB_ToolsStyleProfile::Active) : FLinearColor::Transparent, bHovered ? 1.f : 0.f);
 						})
 						[
 							Content
@@ -1567,7 +1567,7 @@ void SWB_AIInspectorPanel::BuildBotList()
 				*RowHolder = RowButton;
 			}
 			Rows->AddSlot().AutoHeight()[Content];
-			Rows->AddSlot().AutoHeight()[SNew(SBox).HeightOverride(1.f)[SNew(SBorder).BorderImage(Rounded(Color(&UWB_AIDebugStyleProfile::RowSeparator), 0.f))]];
+			Rows->AddSlot().AutoHeight()[SNew(SBox).HeightOverride(1.f)[SNew(SBorder).BorderImage(Rounded(Color(&UWB_ToolsStyleProfile::RowSeparator), 0.f))]];
 		};
 
 		// Field bots, then the goalkeeper bot of the team.
@@ -1601,21 +1601,21 @@ void SWB_AIInspectorPanel::BuildBotList()
 				SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, Step * 2.f, 0.f)
 				[
-					SNew(SBox).WidthOverride(Step * 2.5f).HeightOverride(Step * 2.5f)[SNew(SBorder).BorderImage(Rounded(TeamColor(Team), Value(&UWB_AIDebugStyleProfile::RingWidth)))]
+					SNew(SBox).WidthOverride(Step * 2.5f).HeightOverride(Step * 2.5f)[SNew(SBorder).BorderImage(Rounded(TeamColor(Team), Value(&UWB_ToolsStyleProfile::RingWidth)))]
 				]
 				+ SHorizontalBox::Slot().FillWidth(1.f)
 				[
-					SNew(STextBlock).Text(Txt(TeamName(Team))).Font(Font(false, Value(&UWB_AIDebugStyleProfile::BodySize), TEXT("SemiBold"))).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextPrimary))
+					SNew(STextBlock).Text(Txt(TeamName(Team))).Font(Font(false, Value(&UWB_ToolsStyleProfile::BodySize), TEXT("SemiBold"))).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextPrimary))
 				]
 			]
-			+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(1.f)[SNew(SBorder).BorderImage(Rounded(Color(&UWB_AIDebugStyleProfile::Border), 0.f))]]
+			+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(1.f)[SNew(SBorder).BorderImage(Rounded(Color(&UWB_ToolsStyleProfile::Border), 0.f))]]
 			+ SVerticalBox::Slot().AutoHeight()[Rows];
 		LeftBox->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, Step * 3.f)[MakeCardFrame(TeamCard)];
 	}
 	LeftBox->AddSlot().AutoHeight()
 	[
 		SNew(STextBlock).AutoWrapText(true).Text(LOCTEXT("MixingNote", "S: Solo (every other bot muted). M: Mute (the bot is paused). Goalkeeper bots are in the list; a human is read only."))
-		.Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))
+		.Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextSecondary))
 	];
 }
 
@@ -1629,14 +1629,14 @@ void SWB_AIInspectorPanel::BuildCenter()
 	ExpandKey.Reset();
 	LogList.Reset();
 	LogKey.Reset();
-	const float Step = Value(&UWB_AIDebugStyleProfile::SpacingStep);
+	const float Step = Value(&UWB_ToolsStyleProfile::SpacingStep);
 	UWB_AIDebugSubsystem* Debug = UWB_AIInspectorLibrary::GetPIEDebug();
 	if (!Debug)
 	{
 		CenterBox->AddSlot().AutoHeight().Padding(0.f, Step * 10.f)
 		[
 			SNew(STextBlock).Text(LOCTEXT("NoPIE", "Start PIE to inspect bots (Play button above).")).Justification(ETextJustify::Center)
-			.Font(Font(false, Value(&UWB_AIDebugStyleProfile::TitleSize), TEXT("SemiBold"))).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))
+			.Font(Font(false, Value(&UWB_ToolsStyleProfile::TitleSize), TEXT("SemiBold"))).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextSecondary))
 		];
 		return;
 	}
@@ -1655,7 +1655,7 @@ void SWB_AIInspectorPanel::BuildCenter()
 
 void SWB_AIInspectorPanel::BuildLadderPage(UWB_AIDebugSubsystem* Debug)
 {
-	const float Step = Value(&UWB_AIDebugStyleProfile::SpacingStep);
+	const float Step = Value(&UWB_ToolsStyleProfile::SpacingStep);
 	AController* Bot = SelectedBot.Get();
 	if (!Bot)
 	{
@@ -1663,13 +1663,13 @@ void SWB_AIInspectorPanel::BuildLadderPage(UWB_AIDebugSubsystem* Debug)
 		[
 			SNew(STextBlock).AutoWrapText(true).Justification(ETextJustify::Center)
 			.Text(LOCTEXT("NoBot", "No bot: BT_FieldPlayer runs on the field places of the 4v4 (bUseFieldPlayerBehaviorTree on the bot controller); a goalkeeper bot shows once it plays."))
-			.Font(Font(false, Value(&UWB_AIDebugStyleProfile::BodySize))).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))
+			.Font(Font(false, Value(&UWB_ToolsStyleProfile::BodySize))).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextSecondary))
 		];
 		return;
 	}
 
 	// Header: bot name, root, legend of the shapes.
-	TSharedRef<SWrapBox> Legend = SNew(SWrapBox).UseAllottedSize(false).PreferredSize_Lambda([this]() { return WrapWidth(CenterBox, Value(&UWB_AIDebugStyleProfile::BotListWidth)); }).InnerSlotPadding(FVector2D(Step * 3.f, Step));
+	TSharedRef<SWrapBox> Legend = SNew(SWrapBox).UseAllottedSize(false).PreferredSize_Lambda([this]() { return WrapWidth(CenterBox, Value(&UWB_ToolsStyleProfile::BotListWidth)); }).InnerSlotPadding(FVector2D(Step * 3.f, Step));
 	const TArray<TPair<EWB_AIBranchStatus, FString>> LegendItems = {
 		{ EWB_AIBranchStatus::Active, TEXT("active") }, { EWB_AIBranchStatus::ConditionFalse, TEXT("condition false") },
 		{ EWB_AIBranchStatus::Cut, TEXT("cut (debug)") }, { EWB_AIBranchStatus::NotEvaluated, TEXT("not evaluated") } };
@@ -1679,7 +1679,7 @@ void SWB_AIInspectorPanel::BuildLadderPage(UWB_AIDebugSubsystem* Debug)
 		[
 			SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, Step * 1.5f, 0.f)[MakeStateShape(Item.Key, Step * 2.5f)]
-			+ SHorizontalBox::Slot().AutoWidth()[SNew(STextBlock).Text(Txt(Item.Value)).Font(Font(false, Value(&UWB_AIDebugStyleProfile::SmallSize))).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))]
+			+ SHorizontalBox::Slot().AutoWidth()[SNew(STextBlock).Text(Txt(Item.Value)).Font(Font(false, Value(&UWB_ToolsStyleProfile::SmallSize))).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextSecondary))]
 		];
 	}
 	CenterBox->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, Step * 3.f)
@@ -1687,13 +1687,13 @@ void SWB_AIInspectorPanel::BuildLadderPage(UWB_AIDebugSubsystem* Debug)
 		SNew(SHorizontalBox)
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom).Padding(0.f, 0.f, Step * 3.f, 0.f)
 		[
-			SNew(STextBlock).Text(Txt(Debug->GetBotDisplayName(Bot))).Font(Font(false, Value(&UWB_AIDebugStyleProfile::BotNameSize), TEXT("Bold"))).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextPrimary))
+			SNew(STextBlock).Text(Txt(Debug->GetBotDisplayName(Bot))).Font(Font(false, Value(&UWB_ToolsStyleProfile::BotNameSize), TEXT("Bold"))).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextPrimary))
 		]
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom).Padding(0.f, 0.f, Step * 3.f, Step * 0.5f)
 		[
 			SNew(STextBlock)
 			.Text(bCachedGoalkeeper ? LOCTEXT("RootGoalkeeper", "Priority ladder | goalkeeper brain (AI.Keeper.*)") : LOCTEXT("Root", "Priority ladder | root BT_FieldPlayer"))
-			.Font(Font(false, Value(&UWB_AIDebugStyleProfile::BodySize))).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))
+			.Font(Font(false, Value(&UWB_ToolsStyleProfile::BodySize))).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextSecondary))
 		]
 		+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Bottom)[Legend]
 	];
@@ -1709,15 +1709,15 @@ void SWB_AIInspectorPanel::BuildLadderPage(UWB_AIDebugSubsystem* Debug)
 	{
 		Ladder->AddSlot().AutoHeight().Padding(Step * 3.f, Step * 3.f)
 		[
-			SNew(STextBlock).Text(LOCTEXT("NoLadder", "No decision yet: the bot has not evaluated its brain.")).Font(Font(false, Value(&UWB_AIDebugStyleProfile::BodySize)))
-			.ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))
+			SNew(STextBlock).Text(LOCTEXT("NoLadder", "No decision yet: the bot has not evaluated its brain.")).Font(Font(false, Value(&UWB_ToolsStyleProfile::BodySize)))
+			.ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextSecondary))
 		];
 	}
 	// No active branch: the room of the unfolded branch stays, so the ladder keeps its size.
 	Ladder->AddSlot().AutoHeight()
 	[
 		SNew(SBox)
-		.HeightOverride(Value(&UWB_AIDebugStyleProfile::LadderExpandHeight))
+		.HeightOverride(Value(&UWB_ToolsStyleProfile::LadderExpandHeight))
 		.Visibility_Lambda([this]() { return ActiveRootIndex() == INDEX_NONE ? EVisibility::Visible : EVisibility::Collapsed; })
 	];
 	CenterBox->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, Step * 3.f)[MakeCardFrame(Ladder)];
@@ -1857,7 +1857,7 @@ void SWB_AIInspectorPanel::BuildCard()
 	{
 		return;
 	}
-	const float Step = Value(&UWB_AIDebugStyleProfile::SpacingStep);
+	const float Step = Value(&UWB_ToolsStyleProfile::SpacingStep);
 	RightBox->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, Step * 3.f)[MakeSectionTitle(bCachedGoalkeeper ? TEXT("Goalkeeper card") : TEXT("Bot card"))];
 	for (const FCardBlock& Block : CardBlocks)
 	{
@@ -1867,8 +1867,8 @@ void SWB_AIInspectorPanel::BuildCard()
 
 void SWB_AIInspectorPanel::BuildSwitchesPage(UWB_AIDebugSubsystem* Debug)
 {
-	const float Step = Value(&UWB_AIDebugStyleProfile::SpacingStep);
-	const float Small = Value(&UWB_AIDebugStyleProfile::SmallSize);
+	const float Step = Value(&UWB_ToolsStyleProfile::SpacingStep);
+	const float Small = Value(&UWB_ToolsStyleProfile::SmallSize);
 	AController* Bot = SelectedBot.Get();
 	UGameplayTagsManager& Tags = UGameplayTagsManager::Get();
 
@@ -1877,13 +1877,13 @@ void SWB_AIInspectorPanel::BuildSwitchesPage(UWB_AIDebugSubsystem* Debug)
 		SNew(SHorizontalBox)
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, Step * 3.f, 0.f)
 		[
-			SNew(STextBlock).Text(LOCTEXT("SwitchesTitle", "Switches and coordinator locks")).Font(Font(false, Value(&UWB_AIDebugStyleProfile::BotNameSize), TEXT("Bold")))
-			.ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextPrimary))
+			SNew(STextBlock).Text(LOCTEXT("SwitchesTitle", "Switches and coordinator locks")).Font(Font(false, Value(&UWB_ToolsStyleProfile::BotNameSize), TEXT("Bold")))
+			.ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextPrimary))
 		]
 		+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
 		[
 			SNew(STextBlock).Text(Txt(Bot ? FString::Printf(TEXT("positions read for %s"), *Debug->GetBotDisplayName(Bot)) : FString(TEXT("no bot selected"))))
-			.Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))
+			.Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextSecondary))
 		]
 	];
 	CenterBox->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, Step * 3.f)[MakeScopeSelector()];
@@ -1891,7 +1891,7 @@ void SWB_AIInspectorPanel::BuildSwitchesPage(UWB_AIDebugSubsystem* Debug)
 	[
 		SNew(STextBlock).AutoWrapText(true)
 		.Text(LOCTEXT("SwitchesHelp", "Off on a parent cuts its children. Forced: type the value first (measure: value; draw: option number from 0; Band 1-3, Task 1-4, Tokens: count; Target: enemy number; goalkeeper Threat and AtPost: 1 yes / 0 no), then click Forced. AI.Keeper.*: the goalkeeper brain (a Forced branch runs first whenever it can)."))
-		.Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))
+		.Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextSecondary))
 	];
 
 	const TArray<FString> Roots = { TEXT("AI.Branch"), TEXT("AI.Measure"), TEXT("AI.Draw"), TEXT("AI.Coord"), TEXT("AI.Keeper") };
@@ -1948,20 +1948,20 @@ void SWB_AIInspectorPanel::BuildSwitchesPage(UWB_AIDebugSubsystem* Debug)
 			}
 
 			TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center).Padding(Depth * Value(&UWB_AIDebugStyleProfile::IndentPerLevel), 0.f, Step * 2.f, 0.f)
+				+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center).Padding(Depth * Value(&UWB_ToolsStyleProfile::IndentPerLevel), 0.f, Step * 2.f, 0.f)
 				[
 					SNew(SVerticalBox)
 					+ SVerticalBox::Slot().AutoHeight()
 					[
 						SNew(STextBlock).Text(Txt(Parts.Num() > 0 ? Parts.Last() : GateTag.ToString())).ToolTipText(Txt(FString::Printf(TEXT("%s\n%s"), *GateTag.ToString(), *Comment)))
-						.Font(Font(false, Value(&UWB_AIDebugStyleProfile::BodySize), GateTag == RootTag ? TEXT("Bold") : TEXT("SemiBold")))
-						.ColorAndOpacity(Mode == EWB_AIGateMode::Off ? Color(&UWB_AIDebugStyleProfile::Cut)
-							: (Mode == EWB_AIGateMode::Forced ? Color(&UWB_AIDebugStyleProfile::Active) : Color(&UWB_AIDebugStyleProfile::TextPrimary)))
+						.Font(Font(false, Value(&UWB_ToolsStyleProfile::BodySize), GateTag == RootTag ? TEXT("Bold") : TEXT("SemiBold")))
+						.ColorAndOpacity(Mode == EWB_AIGateMode::Off ? Color(&UWB_ToolsStyleProfile::Cut)
+							: (Mode == EWB_AIGateMode::Forced ? Color(&UWB_ToolsStyleProfile::Active) : Color(&UWB_ToolsStyleProfile::TextPrimary)))
 					]
 					+ SVerticalBox::Slot().AutoHeight()
 					[
 						SNew(STextBlock).AutoWrapText(true).Text(Txt(Hint.IsEmpty() ? Comment : FString::Printf(TEXT("%s  [%s]"), *Comment, *Hint)))
-						.Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))
+						.Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextSecondary))
 					]
 				];
 			if (bHasValue)
@@ -1990,7 +1990,7 @@ void SWB_AIInspectorPanel::BuildSwitchesPage(UWB_AIDebugSubsystem* Debug)
 			}
 			Row->AddSlot().AutoWidth().VAlign(VAlign_Center)[MakeSwitch(Mode, GateTag)];
 			Rows->AddSlot().AutoHeight().Padding(Step * 3.f, Step * 1.5f)[Row];
-			Rows->AddSlot().AutoHeight()[SNew(SBox).HeightOverride(1.f)[SNew(SBorder).BorderImage(Rounded(Color(&UWB_AIDebugStyleProfile::RowSeparator), 0.f))]];
+			Rows->AddSlot().AutoHeight()[SNew(SBox).HeightOverride(1.f)[SNew(SBorder).BorderImage(Rounded(Color(&UWB_ToolsStyleProfile::RowSeparator), 0.f))]];
 		}
 		CenterBox->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, Step * 3.f)[MakeCardFrame(Rows)];
 	}
@@ -1998,8 +1998,8 @@ void SWB_AIInspectorPanel::BuildSwitchesPage(UWB_AIDebugSubsystem* Debug)
 
 void SWB_AIInspectorPanel::BuildTestsPage(UWB_AIDebugSubsystem* Debug)
 {
-	const float Step = Value(&UWB_AIDebugStyleProfile::SpacingStep);
-	const float Small = Value(&UWB_AIDebugStyleProfile::SmallSize);
+	const float Step = Value(&UWB_ToolsStyleProfile::SpacingStep);
+	const float Small = Value(&UWB_ToolsStyleProfile::SmallSize);
 	AController* Bot = SelectedBot.Get();
 	TWeakObjectPtr<AController> WeakBot = Bot;
 
@@ -2010,25 +2010,25 @@ void SWB_AIInspectorPanel::BuildTestsPage(UWB_AIDebugSubsystem* Debug)
 			MakeCardFrame(
 				SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight().Padding(Step * 3.f, Step * 2.f)[HeaderWidget]
-				+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(1.f)[SNew(SBorder).BorderImage(Rounded(Color(&UWB_AIDebugStyleProfile::Border), 0.f))]]
+				+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(1.f)[SNew(SBorder).BorderImage(Rounded(Color(&UWB_ToolsStyleProfile::Border), 0.f))]]
 				+ SVerticalBox::Slot().AutoHeight().Padding(Step * 3.f, Step * 2.f)[Body])
 		];
 	};
 	auto Card = [&](const FString& Title, TSharedRef<SWidget> Body)
 	{
-		CardWithHeader(SNew(STextBlock).Text(Txt(Title)).Font(Font(false, Value(&UWB_AIDebugStyleProfile::BodySize), TEXT("SemiBold"))).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextPrimary)), Body);
+		CardWithHeader(SNew(STextBlock).Text(Txt(Title)).Font(Font(false, Value(&UWB_ToolsStyleProfile::BodySize), TEXT("SemiBold"))).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextPrimary)), Body);
 	};
 
 	if (!LastMessage.IsEmpty())
 	{
 		CenterBox->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, Step * 3.f)
 		[
-			SNew(STextBlock).AutoWrapText(true).Text(Txt(LastMessage)).Font(Font(true, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::Link))
+			SNew(STextBlock).AutoWrapText(true).Text(Txt(LastMessage)).Font(Font(true, Small)).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::Link))
 		];
 	}
 
 	// Provoked situations: the same path as the real event.
-	TSharedRef<SWrapBox> Events = SNew(SWrapBox).UseAllottedSize(false).PreferredSize_Lambda([this]() { return WrapWidth(CenterBox, Value(&UWB_AIDebugStyleProfile::SpacingStep) * 6.f); }).InnerSlotPadding(FVector2D(Step * 2.f, Step * 2.f));
+	TSharedRef<SWrapBox> Events = SNew(SWrapBox).UseAllottedSize(false).PreferredSize_Lambda([this]() { return WrapWidth(CenterBox, Value(&UWB_ToolsStyleProfile::SpacingStep) * 6.f); }).InnerSlotPadding(FVector2D(Step * 2.f, Step * 2.f));
 	const TArray<EWB_AIDebugEvent> BotEvents = { EWB_AIDebugEvent::GiveBall, EWB_AIDebugEvent::PassToBot, EWB_AIDebugEvent::Stun, EWB_AIDebugEvent::EnergyEmpty,
 		EWB_AIDebugEvent::EnergyFull, EWB_AIDebugEvent::WallUnbreakable, EWB_AIDebugEvent::Go };
 	for (const EWB_AIDebugEvent Event : BotEvents)
@@ -2060,12 +2060,12 @@ void SWB_AIInspectorPanel::BuildTestsPage(UWB_AIDebugSubsystem* Debug)
 		}), bArmed)
 	];
 	// Header: the selected bot and the holder of the ball (the same player twice when the selected bot holds it), each with its team swatch.
-	const float Body = Value(&UWB_AIDebugStyleProfile::BodySize);
+	const float Body = Value(&UWB_ToolsStyleProfile::BodySize);
 	auto Swatch = [this, Step](TAttribute<FLinearColor> TeamFill, TAttribute<EVisibility> Shown)
 	{
 		return SNew(SBox).WidthOverride(Step * 2.5f).HeightOverride(Step * 2.5f).Visibility(Shown)
 			[
-				SNew(SBorder).BorderImage_Lambda([this, TeamFill]() { return Rounded(TeamFill.Get(), Value(&UWB_AIDebugStyleProfile::RingWidth)); })
+				SNew(SBorder).BorderImage_Lambda([this, TeamFill]() { return Rounded(TeamFill.Get(), Value(&UWB_ToolsStyleProfile::RingWidth)); })
 			];
 	};
 	auto HeaderRow = [&](const FString& Title, TSharedRef<SWidget> SwatchWidget, TAttribute<FText> Name)
@@ -2073,12 +2073,12 @@ void SWB_AIInspectorPanel::BuildTestsPage(UWB_AIDebugSubsystem* Debug)
 		return SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, Step * 2.f, 0.f)
 			[
-				SNew(STextBlock).Text(Txt(Title)).Font(Font(false, Body, TEXT("SemiBold"))).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextPrimary))
+				SNew(STextBlock).Text(Txt(Title)).Font(Font(false, Body, TEXT("SemiBold"))).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextPrimary))
 			]
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, Step * 2.f, 0.f)[SwatchWidget]
 			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
 			[
-				SNew(STextBlock).Text(Name).Font(Font(false, Body, TEXT("SemiBold"))).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextPrimary))
+				SNew(STextBlock).Text(Name).Font(Font(false, Body, TEXT("SemiBold"))).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextPrimary))
 			];
 	};
 	const int32 BotTeam = Bot ? UWB_TeamLibrary::GetTeamOf(Bot->GetPawn()) : -1;
@@ -2096,7 +2096,7 @@ void SWB_AIInspectorPanel::BuildTestsPage(UWB_AIDebugSubsystem* Debug)
 	};
 	// Ball holder: a card of its own, above the selected bot.
 	CardWithHeader(
-		SNew(STextBlock).Text(LOCTEXT("BallHolder", "Ball holder")).Font(Font(false, Body, TEXT("SemiBold"))).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextPrimary)),
+		SNew(STextBlock).Text(LOCTEXT("BallHolder", "Ball holder")).Font(Font(false, Body, TEXT("SemiBold"))).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextPrimary)),
 			HeaderRow(TEXT(""),
 				Swatch(TAttribute<FLinearColor>::CreateLambda([FindHolder]() { const APawn* Holder = FindHolder(); return Holder ? TeamColor(UWB_TeamLibrary::GetTeamOf(Holder)) : FLinearColor::Transparent; }),
 					TAttribute<EVisibility>::CreateLambda([FindHolder]() { return FindHolder() ? EVisibility::Visible : EVisibility::Collapsed; })),
@@ -2159,7 +2159,7 @@ void SWB_AIInspectorPanel::BuildTestsPage(UWB_AIDebugSubsystem* Debug)
 	const TArray<FString> Names = UWB_AIInspectorLibrary::GetPresetNames();
 	if (Names.IsEmpty())
 	{
-		Presets->AddSlot().AutoHeight()[SNew(STextBlock).Text(LOCTEXT("NoPreset", "No preset in the preset folder yet.")).Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))];
+		Presets->AddSlot().AutoHeight()[SNew(STextBlock).Text(LOCTEXT("NoPreset", "No preset in the preset folder yet.")).Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextSecondary))];
 	}
 	for (const FString& Name : Names)
 	{
@@ -2168,7 +2168,7 @@ void SWB_AIInspectorPanel::BuildTestsPage(UWB_AIDebugSubsystem* Debug)
 			SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
 			[
-				SNew(STextBlock).Text(Txt(Name)).Font(Font(true, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextPrimary))
+				SNew(STextBlock).Text(Txt(Name)).Font(Font(true, Small)).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextPrimary))
 			]
 			+ SHorizontalBox::Slot().AutoWidth()
 			[
@@ -2184,7 +2184,7 @@ void SWB_AIInspectorPanel::BuildTestsPage(UWB_AIDebugSubsystem* Debug)
 	Presets->AddSlot().AutoHeight().Padding(0.f, Step * 2.f, 0.f, 0.f)
 	[
 		SNew(STextBlock).AutoWrapText(true).Text(LOCTEXT("PresetGym", "A gym applies a preset when it starts: bApplyAIDebugPreset and AIDebugPreset on its DA_Gym_* (off by default)."))
-		.Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))
+		.Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextSecondary))
 	];
 	Card(TEXT("Presets"), Presets);
 }

@@ -11,7 +11,10 @@
 #include "Tools/Gym/WB_GymSelectorLibrary.h"
 #include "Tools/Menu/WB_ToolsMenu.h"
 #include "Tools/WB_ToolsStyle.h"
-#include "Tools/WB_ToolsToolset.h"
+#include "Tools/AIInspector/WB_AIInspectorLibrary.h"
+#include "Tools/Toolsets/WB_AIToolset.h"
+#include "Tools/Toolsets/WB_ContentToolset.h"
+#include "Tools/Toolsets/WB_LevelToolset.h"
 
 /** Editor module of Wrecking Ball: registers the project's MCP toolsets and the WB Tools editor menu. */
 class FWreckingBallEditorModule : public IModuleInterface
@@ -20,7 +23,10 @@ public:
 	virtual void StartupModule() override
 	{
 		UToolsetRegistry::RegisterToolsetClass(UWB_RetargetToolset::StaticClass());
-		UToolsetRegistry::RegisterToolsetClass(UWB_ToolsToolset::StaticClass());
+		// WB Tools by domain (devis systematisation-wb-tools, 1.5): a new domain = a new toolset here.
+		UToolsetRegistry::RegisterToolsetClass(UWB_LevelToolset::StaticClass());
+		UToolsetRegistry::RegisterToolsetClass(UWB_ContentToolset::StaticClass());
+		UToolsetRegistry::RegisterToolsetClass(UWB_AIToolset::StaticClass());
 		FWB_ToolsMenu::Register();
 		UWB_GymSelectorLibrary::ApplyPlayer1CameraPreference();
 		UWB_CollectionsLibrary::RegisterAssetRegistryTags();
@@ -37,7 +43,9 @@ public:
 		UWB_CollectionsLibrary::UnregisterAssetRegistryTags();
 		FWB_ToolsMenu::Unregister();
 		FWB_ToolsStyle::Shutdown();
-		UToolsetRegistry::UnregisterToolsetClass(UWB_ToolsToolset::StaticClass());
+		UToolsetRegistry::UnregisterToolsetClass(UWB_AIToolset::StaticClass());
+		UToolsetRegistry::UnregisterToolsetClass(UWB_ContentToolset::StaticClass());
+		UToolsetRegistry::UnregisterToolsetClass(UWB_LevelToolset::StaticClass());
 		UToolsetRegistry::UnregisterToolsetClass(UWB_RetargetToolset::StaticClass());
 	}
 };

@@ -51,7 +51,7 @@ namespace WBGymList
 			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
 			[
 				SNew(STextBlock).Text(FText::FromString(Name)).ToolTipText(FText::FromString(ToolTip)).Font(S.MonoFont(true))
-				.ColorAndOpacity(S.Color(&UWB_AIDebugStyleProfile::TextSecondary))
+				.ColorAndOpacity(S.Color(&UWB_ToolsStyleProfile::TextSecondary))
 			]
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 			[
@@ -68,7 +68,7 @@ namespace WBGymList
 			.Text(Text)
 			.ToolTipText(ToolTip)
 			.Font(S.BodyFont(bCurrent ? TEXT("SemiBold") : TEXT("Regular")))
-			.ColorAndOpacity(S.Color(bCurrent ? &UWB_AIDebugStyleProfile::Active : &UWB_AIDebugStyleProfile::TextPrimary)),
+			.ColorAndOpacity(S.Color(bCurrent ? &UWB_ToolsStyleProfile::Active : &UWB_ToolsStyleProfile::TextPrimary)),
 			bCurrent);
 	}
 
@@ -118,7 +118,7 @@ namespace WBGymList
 				return SNew(SBox).Padding(Cell)
 				[
 					SNew(STextBlock).Text(Item->Definition).ToolTipText(Item->Definition).Font(S.SmallFont())
-					.ColorAndOpacity(S.Color(&UWB_AIDebugStyleProfile::TextSecondary))
+					.ColorAndOpacity(S.Color(&UWB_ToolsStyleProfile::TextSecondary))
 				];
 			}
 			return SNew(SBox).Padding(Cell)
@@ -177,7 +177,7 @@ namespace WBLevelList
 					.Text(FText::FromString(Item->SubLevels.IsEmpty() ? TEXT("-") : Item->SubLevels))
 					.ToolTipText(FText::FromString(Item->SubLevels))
 					.Font(S.SmallFont())
-					.ColorAndOpacity(S.Color(&UWB_AIDebugStyleProfile::TextSecondary))
+					.ColorAndOpacity(S.Color(&UWB_ToolsStyleProfile::TextSecondary))
 				];
 			}
 			const FString MapPackage = Item->MapPackage;
@@ -210,7 +210,7 @@ void SWB_GymSelectorPanel::Construct(const FArguments& InArgs)
 			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, Step * 3.f)
 			[
 				SAssignNew(MapText, STextBlock).AutoWrapText(true).Font(S.MonoFont(true))
-				.ColorAndOpacity(S.Color(&UWB_AIDebugStyleProfile::TextSecondary))
+				.ColorAndOpacity(S.Color(&UWB_ToolsStyleProfile::TextSecondary))
 			]
 			+ SVerticalBox::Slot().AutoHeight()
 			[

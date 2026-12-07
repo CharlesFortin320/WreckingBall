@@ -91,7 +91,7 @@ Les faits du projet partagés avec l'équipe (ouvrir le projet, maps, nommage, a
 ## 7. Conventions de contenu
 
 ### Outils WB Tools
-Le menu **WB Tools** de l'éditeur regroupe les outils de l'équipe. Les mêmes outils sont exposés au MCP dans `WreckingBallEditor.WB_ToolsToolset` (retarget : `WreckingBallEditor.WB_RetargetToolset`). Ils travaillent sur la map ouverte dans l'éditeur. Leurs réglages sont dans Project Settings > Editor > WB Tools ; les préférences personnelles, dans Editor Preferences > WB Tools.
+Le menu **WB Tools** de l'éditeur regroupe les outils de l'équipe. Les mêmes outils sont exposés au MCP, un toolset par domaine : `WreckingBallEditor.WB_LevelToolset` (Create Level, Sort Level, Field Layout, Gym Mode), `WreckingBallEditor.WB_ContentToolset` (Collections, Debug Keys, scripts), `WreckingBallEditor.WB_AIToolset` (IA de champ, AI Inspector, vitesse de jeu) et `WreckingBallEditor.WB_RetargetToolset` (retarget). Ils travaillent sur la map ouverte dans l'éditeur. Leurs réglages sont dans Project Settings > Editor > WB Tools ; les préférences personnelles, dans Editor Preferences > WB Tools.
 
 | Outil (menu) | Ce qu'il fait | Outils MCP | Quand t'en servir |
 |---|---|---|---|

@@ -1,6 +1,6 @@
 """Build the level template of WB Tools > Level > Create Level (/Game/Level/Templates/Lv_Template) and tidy the lights of Bungalow.
 
-Run IN THE EDITOR (moving actors between levels needs it): MCP WB_ToolsToolset.RunWBToolsScript("build_level_template.py"),
+Run IN THE EDITOR (moving actors between levels needs it): MCP WB_ContentToolset.RunWBToolsScript("build_level_template.py"),
 or the console: py "<this file>". The template levels must exist (empty): they are filled, then saved alone.
 
 1. Bungalow: the lights of its persistent level move to SubLv_100_Bungalow_Light (saved).

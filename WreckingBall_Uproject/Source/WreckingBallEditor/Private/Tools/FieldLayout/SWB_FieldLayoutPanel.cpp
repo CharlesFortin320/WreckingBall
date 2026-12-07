@@ -65,7 +65,7 @@ void SWB_FieldLayoutPanel::Construct(const FArguments& InArgs)
 			+ SVerticalBox::Slot().AutoHeight()
 			[
 				SAssignNew(MessagesText, STextBlock).AutoWrapText(true).Font(S.SmallFont())
-				.ColorAndOpacity(S.Color(&UWB_AIDebugStyleProfile::TextSecondary))
+				.ColorAndOpacity(S.Color(&UWB_ToolsStyleProfile::TextSecondary))
 			]
 			+ SVerticalBox::Slot().FillHeight(1.f).Padding(0.f, Step * 2.f, 0.f, 0.f)
 			[

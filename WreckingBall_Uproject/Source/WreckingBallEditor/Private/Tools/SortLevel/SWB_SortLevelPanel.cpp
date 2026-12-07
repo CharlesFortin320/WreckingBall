@@ -47,17 +47,17 @@ namespace WBSortLevelPanel
 						S.MakeStatusLine(FText::FromString(Text), EWB_ToolsStatus::Warning, /*bWrap=*/false)
 					];
 				}
-				return SNew(SBox).Padding(CellPadding)[MakeText(Text, S.MonoFont(true), S.Color(&UWB_AIDebugStyleProfile::TextPrimary))];
+				return SNew(SBox).Padding(CellPadding)[MakeText(Text, S.MonoFont(true), S.Color(&UWB_ToolsStyleProfile::TextPrimary))];
 			}
 			if (ColumnName == ColumnFrom)
 			{
 				const FString Text = FString::Printf(TEXT("%s  |  %s"), Move.FromFolder.IsEmpty() ? TEXT("(root)") : *Move.FromFolder, *Move.FromLevel);
-				return SNew(SBox).Padding(CellPadding)[MakeText(Text, S.MonoFont(true), S.Color(&UWB_AIDebugStyleProfile::TextSecondary))];
+				return SNew(SBox).Padding(CellPadding)[MakeText(Text, S.MonoFont(true), S.Color(&UWB_ToolsStyleProfile::TextSecondary))];
 			}
 			if (ColumnName == ColumnTo)
 			{
 				const FString Text = FString::Printf(TEXT("%s  |  %s"), *Move.ToFolder, *Move.ToLevel);
-				return SNew(SBox).Padding(CellPadding)[MakeText(Text, S.MonoFont(true), S.Color(&UWB_AIDebugStyleProfile::TextPrimary))];
+				return SNew(SBox).Padding(CellPadding)[MakeText(Text, S.MonoFont(true), S.Color(&UWB_ToolsStyleProfile::TextPrimary))];
 			}
 			return SNew(SBox).Padding(CellPadding)[MakeText(Move.Warning, S.SmallFont(), S.StatusColor(EWB_ToolsStatus::Warning))];
 		}
@@ -131,7 +131,7 @@ void SWB_SortLevelPanel::Construct(const FArguments& InArgs)
 				+ SScrollBox::Slot()
 				[
 					SAssignNew(GroupsText, STextBlock).AutoWrapText(true).Font(S.MonoFont(true))
-					.ColorAndOpacity(S.Color(&UWB_AIDebugStyleProfile::TextSecondary))
+					.ColorAndOpacity(S.Color(&UWB_ToolsStyleProfile::TextSecondary))
 				]
 			])
 	];

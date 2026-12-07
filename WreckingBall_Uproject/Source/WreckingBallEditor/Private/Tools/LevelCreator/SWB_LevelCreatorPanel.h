@@ -3,13 +3,11 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Tools/Framework/SWB_ToolPanelBase.h"
 #include "Tools/LevelCreator/WB_LevelCreatorLibrary.h"
-#include "Widgets/SCompoundWidget.h"
-
-class STextBlock;
 
 /** WB Tools > Level > Create Level: a 3-character code and a name, a live check, and Create. */
-class SWB_LevelCreatorPanel : public SCompoundWidget
+class SWB_LevelCreatorPanel : public SWB_ToolPanelBase
 {
 public:
 	SLATE_BEGIN_ARGS(SWB_LevelCreatorPanel) {}
@@ -24,5 +22,4 @@ private:
 	FString Code;
 	FString Name;
 	FWB_NewLevelCheck Check;
-	TSharedPtr<STextBlock> ResultText;
 };

@@ -3,7 +3,8 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "AI/Debug/WB_AIDebugStyleProfile.h"
+#include "Tools/WB_ToolsStyleProfile.h"
+#include "Tools/Framework/WB_ToolResult.h"
 #include "Fonts/SlateFontInfo.h"
 #include "Input/Reply.h"
 #include "Layout/Margin.h"
@@ -15,24 +16,9 @@
 class STextBlock;
 struct FSlateBrush;
 
-/** State shown by the WB Tools (message, pill): the shape tells it as much as the color. */
-enum class EWB_ToolsStatus : uint8
-{
-	/** Nothing to report: dim disc, secondary text. */
-	Neutral,
-	/** Done, valid: green disc. */
-	Success,
-	/** To check, or a setting that cuts something: amber square. */
-	Warning,
-	/** Must not stay like this: red ring. */
-	Error,
-	/** Selected, chosen mode, current item: violet disc. */
-	Active
-};
-
 /**
  * Common look of the WB Tools panels (devis harmonisation-wb-tools). Every color, font and size comes from the WB Tools Style data asset
- * (UWB_AIDebugStyleProfile, Project Settings > Editor > WB Tools > Style), never from the code. One instance for the editor session: it keeps the
+ * (UWB_ToolsStyleProfile, Project Settings > Editor > WB Tools > Style), never from the code. One instance for the editor session: it keeps the
  * profile, its fonts, the brushes and the styles of the native widgets built from them, so a panel only asks for pieces.
  * Each panel calls Reload() when it is built: a change of the data asset shows when the panel is opened again.
  */
@@ -50,9 +36,12 @@ public:
 	/** True when the WB Tools Style setting is empty or broken: the class values of the profile are used (a panel may say so). */
 	bool IsProfileMissing() const { return bProfileMissing; }
 
+	/** The profile read (never null after Reload): for the values other than colors and floats (toast corner, counts). */
+	const UWB_ToolsStyleProfile* GetProfile() const { return Profile.Get(); }
+
 	// ---- Values ----
-	FLinearColor Color(FLinearColor UWB_AIDebugStyleProfile::* Member) const;
-	float Value(float UWB_AIDebugStyleProfile::* Member) const;
+	FLinearColor Color(FLinearColor UWB_ToolsStyleProfile::* Member) const;
+	float Value(float UWB_ToolsStyleProfile::* Member) const;
 	/** Smallest step of the spacing grid (paddings are multiples of it). */
 	float Step() const;
 	/** Font of the charter, Inter (bMono false) or JetBrains Mono, at a mockup size in pixels. */
@@ -103,6 +92,8 @@ public:
 		TOptional<FLinearColor> TextColor = TOptional<FLinearColor>(), const FText& ToolTip = FText::GetEmpty());
 	/** Small flat button with an editor icon (find in the Content Browser, open the asset). */
 	TSharedRef<SWidget> MakeIconButton(const FSlateBrush* Icon, FOnClicked OnClicked, const FText& ToolTip);
+	/** Makes any piece clickable (a toast, a message that selects its object): no border, no hover look of its own, hand cursor. */
+	TSharedRef<SWidget> MakeClickable(TSharedRef<SWidget> Content, FOnClicked OnClicked, const FText& ToolTip = FText::GetEmpty());
 	/** Text in the color of its state, with the shape of the state in front (hidden when Neutral). */
 	TSharedRef<SWidget> MakeStatusLine(TAttribute<FText> Text, TAttribute<EWB_ToolsStatus> Status, bool bWrap = true);
 	/**
@@ -135,7 +126,7 @@ private:
 	TSharedRef<SWidget> MakeGroupBand(TSharedRef<SWidget> Content);
 
 	/** The profile read (the class default object when the setting is missing). */
-	TStrongObjectPtr<UWB_AIDebugStyleProfile> Profile;
+	TStrongObjectPtr<UWB_ToolsStyleProfile> Profile;
 	/** Fonts kept loaded while the panels use them. */
 	TStrongObjectPtr<UObject> TextFontObject;
 	TStrongObjectPtr<UObject> MonoFontObject;

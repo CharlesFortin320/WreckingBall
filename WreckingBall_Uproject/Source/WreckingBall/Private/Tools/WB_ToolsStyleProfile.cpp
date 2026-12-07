@@ -1,6 +1,6 @@
-#include "AI/Debug/WB_AIDebugStyleProfile.h"
+#include "Tools/WB_ToolsStyleProfile.h"
 
-TMap<EWB_AIDebugLayer, FWB_AIDebugLayerStyle> UWB_AIDebugStyleProfile::MakeDefaultLayerStyles()
+TMap<EWB_AIDebugLayer, FWB_AIDebugLayerStyle> UWB_ToolsStyleProfile::MakeDefaultLayerStyles()
 {
 	auto Make = [](FColor Clear, FColor Blocked, float HeightOffset, float Thickness, float MarkSize)
 	{

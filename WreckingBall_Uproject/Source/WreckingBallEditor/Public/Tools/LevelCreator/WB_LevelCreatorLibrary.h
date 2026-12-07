@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Kismet/BlueprintFunctionLibrary.h"
+#include "Tools/Framework/WB_ToolResult.h"
 
 #include "WB_LevelCreatorLibrary.generated.h"
 
@@ -17,9 +18,9 @@ struct FWB_NewLevelCheck
 	UPROPERTY(BlueprintReadOnly, Category = "Create Level")
 	bool bValid = false;
 
-	/** Why the level cannot be created (empty when valid). */
+	/** Common result: Error and why the level cannot be created, or Success and what will be created (one message per sub-level). */
 	UPROPERTY(BlueprintReadOnly, Category = "Create Level")
-	FString Error;
+	FWB_ToolResult Result;
 
 	/** True: code of 3 letters, the level is a gym (gym folder, gym mode on). */
 	UPROPERTY(BlueprintReadOnly, Category = "Create Level")
@@ -54,8 +55,8 @@ public:
 	 * @param Code 3 digits (official level) or 3 letters (gym).
 	 * @param Name Level name, letters and digits, e.g. Bungalow or SoccerField.
 	 * @param bPromptSave True: ask to save the unsaved changes first (editor panel). False: the MCP agent saved them already.
-	 * @return Report of the creation, or why it failed.
+	 * @return Result of the creation (sent to the log and the toast too), or why it failed.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "WB Tools|Create Level")
-	static FString CreateLevel(const FString& Code, const FString& Name, bool bPromptSave = true);
+	static FWB_ToolResult CreateLevel(const FString& Code, const FString& Name, bool bPromptSave = true);
 };

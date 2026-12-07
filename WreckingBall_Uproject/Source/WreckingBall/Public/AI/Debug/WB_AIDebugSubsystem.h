@@ -16,7 +16,7 @@ class AWB_SoccerAIController_Base;
 class UBehaviorTree;
 class UBTNode;
 class UWB_AIDebugPreset;
-class UWB_AIDebugStyleProfile;
+class UWB_ToolsStyleProfile;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FWB_OnAIDecisionChanged, AController*, Bot);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FWB_OnAIGateChanged, FGameplayTag, Tag);
@@ -221,11 +221,11 @@ public:
 
 	// ---- Style (colors and sizes of the God View, labels and layers) ----
 
-	/** Visual charter of the debug tools (DA_AIDebugStyle_Default), given by the WB Tools at each PIE. The God View, labels and layers need it. */
-	void SetStyle(const UWB_AIDebugStyleProfile* InStyle);
+	/** Visual charter of the debug tools (DA_ToolsStyle_Default), given by the WB Tools at each PIE. The God View, labels and layers need it. */
+	void SetStyle(const UWB_ToolsStyleProfile* InStyle);
 
 	/** Visual charter given by SetStyle. None until the editor tools give it. */
-	const UWB_AIDebugStyleProfile* GetStyle() const { return Style.Get(); }
+	const UWB_ToolsStyleProfile* GetStyle() const { return Style.Get(); }
 
 	// ---- Selection (debug-tools devis, lot 3) ----
 
@@ -448,7 +448,7 @@ private:
 	TArray<FWB_AIGateOverride> Overrides;
 
 	UPROPERTY(Transient)
-	TObjectPtr<UWB_AIDebugStyleProfile> Style;
+	TObjectPtr<UWB_ToolsStyleProfile> Style;
 
 	UPROPERTY(Transient)
 	TObjectPtr<AWB_AIGodViewCamera> GodView;

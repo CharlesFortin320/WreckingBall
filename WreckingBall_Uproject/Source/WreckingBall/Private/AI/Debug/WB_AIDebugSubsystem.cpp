@@ -26,7 +26,7 @@
 #include "Match/WB_TeamLibrary.h"
 #include "Player/Command/WB_PlayerCommandComponent.h"
 #include "AI/Debug/WB_AIDebugPreset.h"
-#include "AI/Debug/WB_AIDebugStyleProfile.h"
+#include "Tools/WB_ToolsStyleProfile.h"
 #include "AI/Debug/WB_AIGodViewCamera.h"
 #include "Ball/Dribble/WB_BallDribbleComponent.h"
 #include "Ball/WB_BallPossessionSubsystem.h"
@@ -1231,9 +1231,9 @@ void UWB_AIDebugSubsystem::Deinitialize()
 	Super::Deinitialize();
 }
 
-void UWB_AIDebugSubsystem::SetStyle(const UWB_AIDebugStyleProfile* InStyle)
+void UWB_AIDebugSubsystem::SetStyle(const UWB_ToolsStyleProfile* InStyle)
 {
-	Style = const_cast<UWB_AIDebugStyleProfile*>(InStyle);
+	Style = const_cast<UWB_ToolsStyleProfile*>(InStyle);
 	bWarnedNoStyle = false;
 }
 
@@ -1719,7 +1719,7 @@ const FWB_AIDebugLayerStyle* UWB_AIDebugSubsystem::FindLayerStyle(EWB_AIDebugLay
 	{
 		// No silent fallback: the layer stays empty and says why once.
 		WarnedLayerStyles.Add(Layer);
-		UE_LOG(LogTemp, Warning, TEXT("AI debug: layer %s has no look in the AI Debug Style (LayerStyles of DA_AIDebugStyle_Default): not drawn."),
+		UE_LOG(LogTemp, Warning, TEXT("AI debug: layer %s has no look in the AI Debug Style (LayerStyles of DA_ToolsStyle_Default): not drawn."),
 			*UEnum::GetDisplayValueAsText(Layer).ToString());
 	}
 	return Found;

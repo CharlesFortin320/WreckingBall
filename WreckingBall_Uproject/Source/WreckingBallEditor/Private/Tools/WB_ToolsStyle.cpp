@@ -42,13 +42,13 @@ void FWB_ToolsStyle::Shutdown()
 
 void FWB_ToolsStyle::Reload()
 {
-	UWB_AIDebugStyleProfile* Loaded = GetDefault<UWB_ToolsDeveloperSettings>()->ToolsStyle.LoadSynchronous();
+	UWB_ToolsStyleProfile* Loaded = GetDefault<UWB_ToolsDeveloperSettings>()->ToolsStyle.LoadSynchronous();
 	bProfileMissing = Loaded == nullptr;
 	if (!Loaded)
 	{
 		// No silent fallback: the log warns (and the AI Inspector says it in its toolbar); the class values are the charter of the design.
 		UE_LOG(LogWBToolsStyle, Warning, TEXT("WB Tools: the WB Tools Style is not set (Project Settings > Editor > WB Tools > Style). The class values of the style are used."));
-		Loaded = GetMutableDefault<UWB_AIDebugStyleProfile>();
+		Loaded = GetMutableDefault<UWB_ToolsStyleProfile>();
 	}
 	Profile.Reset(Loaded);
 	TextFontObject.Reset(Loaded->TextFont.LoadSynchronous());
@@ -58,24 +58,24 @@ void FWB_ToolsStyle::Reload()
 
 // ---- Values ----
 
-FLinearColor FWB_ToolsStyle::Color(FLinearColor UWB_AIDebugStyleProfile::* Member) const
+FLinearColor FWB_ToolsStyle::Color(FLinearColor UWB_ToolsStyleProfile::* Member) const
 {
 	return Profile.IsValid() ? Profile.Get()->*Member : FLinearColor::White;
 }
 
-float FWB_ToolsStyle::Value(float UWB_AIDebugStyleProfile::* Member) const
+float FWB_ToolsStyle::Value(float UWB_ToolsStyleProfile::* Member) const
 {
 	return Profile.IsValid() ? Profile.Get()->*Member : 0.f;
 }
 
 float FWB_ToolsStyle::Step() const
 {
-	return Value(&UWB_AIDebugStyleProfile::SpacingStep);
+	return Value(&UWB_ToolsStyleProfile::SpacingStep);
 }
 
 FSlateFontInfo FWB_ToolsStyle::Font(bool bMono, float PixelSize, FName Typeface) const
 {
-	const int32 Size = FMath::Max(6, FMath::RoundToInt(PixelSize * Value(&UWB_AIDebugStyleProfile::PixelToFontSize)));
+	const int32 Size = FMath::Max(6, FMath::RoundToInt(PixelSize * Value(&UWB_ToolsStyleProfile::PixelToFontSize)));
 	if (UObject* FontObject = bMono ? MonoFontObject.Get() : TextFontObject.Get())
 	{
 		return FSlateFontInfo(FontObject, Size, Typeface);
@@ -89,28 +89,28 @@ FSlateFontInfo FWB_ToolsStyle::Font(bool bMono, float PixelSize, FName Typeface)
 
 FSlateFontInfo FWB_ToolsStyle::BodyFont(FName Typeface) const
 {
-	return Font(false, Value(&UWB_AIDebugStyleProfile::BodySize), Typeface);
+	return Font(false, Value(&UWB_ToolsStyleProfile::BodySize), Typeface);
 }
 
 FSlateFontInfo FWB_ToolsStyle::SmallFont(FName Typeface) const
 {
-	return Font(false, Value(&UWB_AIDebugStyleProfile::SmallSize), Typeface);
+	return Font(false, Value(&UWB_ToolsStyleProfile::SmallSize), Typeface);
 }
 
 FSlateFontInfo FWB_ToolsStyle::MonoFont(bool bSmall, FName Typeface) const
 {
-	return Font(true, Value(bSmall ? &UWB_AIDebugStyleProfile::SmallSize : &UWB_AIDebugStyleProfile::BodySize), Typeface);
+	return Font(true, Value(bSmall ? &UWB_ToolsStyleProfile::SmallSize : &UWB_ToolsStyleProfile::BodySize), Typeface);
 }
 
 FLinearColor FWB_ToolsStyle::StatusColor(EWB_ToolsStatus Status) const
 {
 	switch (Status)
 	{
-	case EWB_ToolsStatus::Success: return Color(&UWB_AIDebugStyleProfile::ConditionTrue);
-	case EWB_ToolsStatus::Warning: return Color(&UWB_AIDebugStyleProfile::Cut);
-	case EWB_ToolsStatus::Error:   return Color(&UWB_AIDebugStyleProfile::Error);
-	case EWB_ToolsStatus::Active:  return Color(&UWB_AIDebugStyleProfile::Active);
-	default:                       return Color(&UWB_AIDebugStyleProfile::TextSecondary);
+	case EWB_ToolsStatus::Success: return Color(&UWB_ToolsStyleProfile::ConditionTrue);
+	case EWB_ToolsStatus::Warning: return Color(&UWB_ToolsStyleProfile::Cut);
+	case EWB_ToolsStatus::Error:   return Color(&UWB_ToolsStyleProfile::Error);
+	case EWB_ToolsStatus::Active:  return Color(&UWB_ToolsStyleProfile::Active);
+	default:                       return Color(&UWB_ToolsStyleProfile::TextSecondary);
 	}
 }
 
@@ -131,7 +131,7 @@ const FSlateBrush* FWB_ToolsStyle::Rounded(const FLinearColor& Fill, float Radiu
 const FSlateBrush* FWB_ToolsStyle::StatusShape(EWB_ToolsStatus Status, float Size)
 {
 	const float Radius = Size * 0.5f;
-	const float Ring = Value(&UWB_AIDebugStyleProfile::RingWidth);
+	const float Ring = Value(&UWB_ToolsStyleProfile::RingWidth);
 	switch (Status)
 	{
 	case EWB_ToolsStatus::Warning:
@@ -140,7 +140,7 @@ const FSlateBrush* FWB_ToolsStyle::StatusShape(EWB_ToolsStatus Status, float Siz
 	case EWB_ToolsStatus::Error:
 		return Rounded(FLinearColor::Transparent, Radius, StatusColor(Status), Ring);
 	case EWB_ToolsStatus::Neutral:
-		return Rounded(Color(&UWB_AIDebugStyleProfile::NotEvaluated), Radius);
+		return Rounded(Color(&UWB_ToolsStyleProfile::NotEvaluated), Radius);
 	default:
 		return Rounded(StatusColor(Status), Radius);
 	}
@@ -166,8 +166,8 @@ const FSlateBrush* FWB_ToolsStyle::Solid(const FLinearColor& Fill, const FVector
 TSharedRef<SWidget> FWB_ToolsStyle::MakePanel(TSharedRef<SWidget> Content)
 {
 	return SNew(SBorder)
-		.BorderImage(Rounded(Color(&UWB_AIDebugStyleProfile::Background), 0.f))
-		.ForegroundColor(Color(&UWB_AIDebugStyleProfile::TextPrimary))
+		.BorderImage(Rounded(Color(&UWB_ToolsStyleProfile::Background), 0.f))
+		.ForegroundColor(Color(&UWB_ToolsStyleProfile::TextPrimary))
 		.Padding(Step() * 4.f)
 		[
 			Content
@@ -177,7 +177,7 @@ TSharedRef<SWidget> FWB_ToolsStyle::MakePanel(TSharedRef<SWidget> Content)
 TSharedRef<SWidget> FWB_ToolsStyle::MakeCard(TSharedRef<SWidget> Content, const FMargin& Padding)
 {
 	return SNew(SBorder)
-		.BorderImage(Rounded(Color(&UWB_AIDebugStyleProfile::Surface), Value(&UWB_AIDebugStyleProfile::CardRadius), Color(&UWB_AIDebugStyleProfile::Border), 1.f))
+		.BorderImage(Rounded(Color(&UWB_ToolsStyleProfile::Surface), Value(&UWB_ToolsStyleProfile::CardRadius), Color(&UWB_ToolsStyleProfile::Border), 1.f))
 		.Padding(Padding)
 		[
 			Content
@@ -188,13 +188,13 @@ TSharedRef<SWidget> FWB_ToolsStyle::MakeSectionTitle(const FText& Title)
 {
 	return SNew(STextBlock)
 		.Text(FText::FromString(Title.ToString().ToUpper()))
-		.Font(Font(false, Value(&UWB_AIDebugStyleProfile::SectionSize), TEXT("SemiBold")))
-		.ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary));
+		.Font(Font(false, Value(&UWB_ToolsStyleProfile::SectionSize), TEXT("SemiBold")))
+		.ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextSecondary));
 }
 
 const FWB_ToolsHeaderStyle& FWB_ToolsStyle::HeaderSettings(bool bGroup) const
 {
-	const UWB_AIDebugStyleProfile* Source = Profile.IsValid() ? Profile.Get() : GetDefault<UWB_AIDebugStyleProfile>();
+	const UWB_ToolsStyleProfile* Source = Profile.IsValid() ? Profile.Get() : GetDefault<UWB_ToolsStyleProfile>();
 	return bGroup ? Source->GroupHeader : Source->ToolSectionTitle;
 }
 
@@ -304,7 +304,7 @@ TSharedRef<SWidget> FWB_ToolsStyle::MakeHeaderLabel(const FText& Label)
 	return SNew(STextBlock)
 		.Text(Label)
 		.Font(SmallFont(TEXT("SemiBold")))
-		.ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary));
+		.ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextSecondary));
 }
 
 SHeaderRow::FColumn::FArguments FWB_ToolsStyle::MakeColumn(const FName& ColumnId, const FText& Label, float FillWidth)
@@ -331,7 +331,7 @@ TSharedRef<SWidget> FWB_ToolsStyle::MakeButton(const FText& Label, TAttribute<bo
 	// Filled once the button exists: the content is built before SAssignNew assigns Button, a direct capture would stay empty (no hover shown).
 	const TSharedRef<TWeakPtr<SButton>> ButtonHolder = MakeShared<TWeakPtr<SButton>>();
 	TSharedRef<SWidget> Result = SNew(SBox)
-		.MinDesiredHeight(Value(&UWB_AIDebugStyleProfile::MinClickHeight))
+		.MinDesiredHeight(Value(&UWB_ToolsStyleProfile::MinClickHeight))
 		.ToolTipText(ToolTip)
 		[
 			SAssignNew(Button, SButton)
@@ -348,11 +348,11 @@ TSharedRef<SWidget> FWB_ToolsStyle::MakeButton(const FText& Label, TAttribute<bo
 					const bool bLive = Pinned && Pinned->IsEnabled();
 					const bool bPressed = bLive && Pinned->IsPressed();
 					const bool bHovered = bLive && Pinned->IsHovered();
-					const FLinearColor Fill = bPressed ? Color(&UWB_AIDebugStyleProfile::ActiveBackground)
-						: bChosen ? Color(&UWB_AIDebugStyleProfile::Active)
-						: (bHovered ? Color(&UWB_AIDebugStyleProfile::ControlBorder) : Color(&UWB_AIDebugStyleProfile::SurfaceRaised));
-					return Rounded(Fill, Value(&UWB_AIDebugStyleProfile::ControlRadius),
-						(bHovered || bPressed) ? Color(&UWB_AIDebugStyleProfile::Active) : Color(&UWB_AIDebugStyleProfile::ControlBorder), bPressed ? 2.f : 1.f);
+					const FLinearColor Fill = bPressed ? Color(&UWB_ToolsStyleProfile::ActiveBackground)
+						: bChosen ? Color(&UWB_ToolsStyleProfile::Active)
+						: (bHovered ? Color(&UWB_ToolsStyleProfile::ControlBorder) : Color(&UWB_ToolsStyleProfile::SurfaceRaised));
+					return Rounded(Fill, Value(&UWB_ToolsStyleProfile::ControlRadius),
+						(bHovered || bPressed) ? Color(&UWB_ToolsStyleProfile::Active) : Color(&UWB_ToolsStyleProfile::ControlBorder), bPressed ? 2.f : 1.f);
 				})
 				.Padding(StepSize * 3.f, StepSize * 1.5f)
 				.VAlign(VAlign_Center)
@@ -367,8 +367,8 @@ TSharedRef<SWidget> FWB_ToolsStyle::MakeButton(const FText& Label, TAttribute<bo
 						const TSharedPtr<SButton> Pinned = ButtonHolder->Pin();
 						const bool bLive = Pinned && Pinned->IsEnabled();
 						const bool bPressed = bLive && Pinned->IsPressed();
-						return (bChosen && !bPressed) ? Color(&UWB_AIDebugStyleProfile::TextOnColor)
-							: (Pinned && !Pinned->IsEnabled() ? Color(&UWB_AIDebugStyleProfile::TextDim) : TextColor.Get(Color(&UWB_AIDebugStyleProfile::TextPrimary)));
+						return (bChosen && !bPressed) ? Color(&UWB_ToolsStyleProfile::TextOnColor)
+							: (Pinned && !Pinned->IsEnabled() ? Color(&UWB_ToolsStyleProfile::TextDim) : TextColor.Get(Color(&UWB_ToolsStyleProfile::TextPrimary)));
 					})
 				]
 			]
@@ -385,13 +385,27 @@ TSharedRef<SWidget> FWB_ToolsStyle::MakeIconButton(const FSlateBrush* Icon, FOnC
 		.ContentPadding(FMargin(Step() * 1.5f, Step() * 0.5f))
 		.OnClicked(OnClicked)
 		[
-			SNew(SImage).Image(Icon).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))
+			SNew(SImage).Image(Icon).ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextSecondary))
+		];
+}
+
+TSharedRef<SWidget> FWB_ToolsStyle::MakeClickable(TSharedRef<SWidget> Content, FOnClicked OnClicked, const FText& ToolTip)
+{
+	// No border and no padding: the content keeps its own look, the whole of it takes the click.
+	return SNew(SButton)
+		.ButtonStyle(FAppStyle::Get(), TEXT("NoBorder"))
+		.ContentPadding(FMargin(0.f))
+		.ToolTipText(ToolTip)
+		.Cursor(EMouseCursor::Hand)
+		.OnClicked(OnClicked)
+		[
+			Content
 		];
 }
 
 TSharedRef<SWidget> FWB_ToolsStyle::MakeStatusLine(TAttribute<FText> Text, TAttribute<EWB_ToolsStatus> Status, bool bWrap)
 {
-	const float Size = Value(&UWB_AIDebugStyleProfile::StateShapeSize);
+	const float Size = Value(&UWB_ToolsStyleProfile::StateShapeSize);
 	return SNew(SHorizontalBox)
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top).Padding(0.f, Step() * 0.5f, Step() * 2.f, 0.f)
 		[
@@ -413,7 +427,7 @@ TSharedRef<SWidget> FWB_ToolsStyle::MakeStatusLine(TAttribute<FText> Text, TAttr
 
 TSharedRef<SWidget> FWB_ToolsStyle::MakeStatusBlock(TSharedRef<STextBlock> Text, TAttribute<EWB_ToolsStatus> Status)
 {
-	const float Size = Value(&UWB_AIDebugStyleProfile::StateShapeSize);
+	const float Size = Value(&UWB_ToolsStyleProfile::StateShapeSize);
 	const TWeakPtr<STextBlock> WeakText = Text;
 	Text->SetFont(BodyFont());
 	Text->SetColorAndOpacity(TAttribute<FSlateColor>::CreateLambda([this, Status]() -> FSlateColor { return StatusColor(Status.Get()); }));
@@ -448,7 +462,7 @@ TSharedRef<SWidget> FWB_ToolsStyle::MakeEmptyMessage(TAttribute<FText> Text)
 			.AutoWrapText(true)
 			.Justification(ETextJustify::Center)
 			.Font(BodyFont())
-			.ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))
+			.ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextSecondary))
 		];
 }
 
@@ -458,14 +472,14 @@ TSharedRef<STextBlock> FWB_ToolsStyle::MakeSecondaryText(TAttribute<FText> Text,
 		.Text(Text)
 		.AutoWrapText(bWrap)
 		.Font(SmallFont())
-		.ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary));
+		.ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextSecondary));
 }
 
 TSharedRef<SWidget> FWB_ToolsStyle::MakeActiveFrame(TSharedRef<SWidget> Content, TAttribute<bool> bActive)
 {
-	const float Stripe = Value(&UWB_AIDebugStyleProfile::ActiveStripeWidth);
+	const float Stripe = Value(&UWB_ToolsStyleProfile::ActiveStripeWidth);
 	return SNew(SBorder)
-		.BorderImage_Lambda([this, bActive]() { return Rounded(bActive.Get() ? Color(&UWB_AIDebugStyleProfile::ActiveBackground) : FLinearColor::Transparent, 0.f); })
+		.BorderImage_Lambda([this, bActive]() { return Rounded(bActive.Get() ? Color(&UWB_ToolsStyleProfile::ActiveBackground) : FLinearColor::Transparent, 0.f); })
 		.Padding(0.f)
 		[
 			SNew(SHorizontalBox)
@@ -473,7 +487,7 @@ TSharedRef<SWidget> FWB_ToolsStyle::MakeActiveFrame(TSharedRef<SWidget> Content,
 			[
 				SNew(SImage).Image_Lambda([this, bActive, Stripe]()
 				{
-					return Solid(bActive.Get() ? Color(&UWB_AIDebugStyleProfile::Active) : FLinearColor::Transparent, FVector2D(Stripe, 1.f));
+					return Solid(bActive.Get() ? Color(&UWB_ToolsStyleProfile::Active) : FLinearColor::Transparent, FVector2D(Stripe, 1.f));
 				})
 			]
 			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center).Padding(Step() * 2.f, 0.f, 0.f, 0.f)
@@ -487,18 +501,18 @@ TSharedRef<SWidget> FWB_ToolsStyle::MakeActiveFrame(TSharedRef<SWidget> Content,
 
 void FWB_ToolsStyle::BuildWidgetStyles()
 {
-	const FLinearColor Background = Color(&UWB_AIDebugStyleProfile::Background);
-	const FLinearColor Surface = Color(&UWB_AIDebugStyleProfile::Surface);
-	const FLinearColor Raised = Color(&UWB_AIDebugStyleProfile::SurfaceRaised);
-	const FLinearColor Border = Color(&UWB_AIDebugStyleProfile::Border);
-	const FLinearColor ControlBorder = Color(&UWB_AIDebugStyleProfile::ControlBorder);
-	const FLinearColor Separator = Color(&UWB_AIDebugStyleProfile::RowSeparator);
-	const FLinearColor Active = Color(&UWB_AIDebugStyleProfile::Active);
-	const FLinearColor ActiveBackground = Color(&UWB_AIDebugStyleProfile::ActiveBackground);
-	const FLinearColor TextPrimary = Color(&UWB_AIDebugStyleProfile::TextPrimary);
-	const FLinearColor TextSecondary = Color(&UWB_AIDebugStyleProfile::TextSecondary);
-	const FLinearColor TextDim = Color(&UWB_AIDebugStyleProfile::TextDim);
-	const float ControlRadius = Value(&UWB_AIDebugStyleProfile::ControlRadius);
+	const FLinearColor Background = Color(&UWB_ToolsStyleProfile::Background);
+	const FLinearColor Surface = Color(&UWB_ToolsStyleProfile::Surface);
+	const FLinearColor Raised = Color(&UWB_ToolsStyleProfile::SurfaceRaised);
+	const FLinearColor Border = Color(&UWB_ToolsStyleProfile::Border);
+	const FLinearColor ControlBorder = Color(&UWB_ToolsStyleProfile::ControlBorder);
+	const FLinearColor Separator = Color(&UWB_ToolsStyleProfile::RowSeparator);
+	const FLinearColor Active = Color(&UWB_ToolsStyleProfile::Active);
+	const FLinearColor ActiveBackground = Color(&UWB_ToolsStyleProfile::ActiveBackground);
+	const FLinearColor TextPrimary = Color(&UWB_ToolsStyleProfile::TextPrimary);
+	const FLinearColor TextSecondary = Color(&UWB_ToolsStyleProfile::TextSecondary);
+	const FLinearColor TextDim = Color(&UWB_ToolsStyleProfile::TextDim);
+	const float ControlRadius = Value(&UWB_ToolsStyleProfile::ControlRadius);
 
 	// List rows: panel background, every other row on the separator color, hover on the raised surface, selection on the active background.
 	RowStyle = FAppStyle::Get().GetWidgetStyle<FTableRowStyle>("TableView.Row");
@@ -536,7 +550,20 @@ void FWB_ToolsStyle::BuildWidgetStyles()
 	CheckHovered.TintColor = Active;
 	FSlateBrush CheckPressed = CheckStyle.CheckedPressedImage;
 	CheckPressed.TintColor = Active;
+	// Unchecked: an empty outlined box of the check mark's size, so the box is always visible and reads as clickable.
+	auto MakeBox = [&Check](const FSlateBrush& Source)
+	{
+		FSlateBrush Box = Source;
+		Box.ImageSize = Check.ImageSize;
+		return Box;
+	};
+	const FSlateBrush Unchecked = MakeBox(*Rounded(Raised, ControlRadius, TextDim, 1.f));
+	const FSlateBrush UncheckedHovered = MakeBox(*Rounded(Raised, ControlRadius, Active, 1.f));
+	const FSlateBrush UncheckedPressed = MakeBox(*Rounded(ActiveBackground, ControlRadius, Active, 1.f));
 	CheckStyle
+		.SetUncheckedImage(Unchecked)
+		.SetUncheckedHoveredImage(UncheckedHovered)
+		.SetUncheckedPressedImage(UncheckedPressed)
 		.SetBackgroundImage(*Rounded(Raised, ControlRadius, ControlBorder, 1.f))
 		.SetBackgroundHoveredImage(*Rounded(Raised, ControlRadius, Active, 1.f))
 		.SetBackgroundPressedImage(*Rounded(ActiveBackground, ControlRadius, Active, 1.f))

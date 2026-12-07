@@ -1,0 +1,54 @@
+// Fill out your copyright notice in the Description page of Project Settings.
+
+#include "Tools/Toolsets/WB_ContentToolset.h"
+
+#include "Editor.h"
+#include "HAL/FileManager.h"
+#include "Misc/Paths.h"
+
+#include UE_INLINE_GENERATED_CPP_BY_NAME(WB_ContentToolset)
+
+FGameplayTagContainer UWB_ContentToolset::GetCollectionTags(UObject* Asset)
+{
+	return UWB_CollectionsLibrary::GetCollectionTags(Asset);
+}
+
+bool UWB_ContentToolset::SetCollectionTags(UObject* Asset, const FGameplayTagContainer& Tags)
+{
+	return UWB_CollectionsLibrary::SetCollectionTags(Asset, Tags);
+}
+
+FWB_CollectionsReport UWB_ContentToolset::PreviewCollections()
+{
+	return UWB_CollectionsLibrary::PreviewCollections();
+}
+
+FWB_CollectionsReport UWB_ContentToolset::UpdateCollections()
+{
+	return UWB_CollectionsLibrary::UpdateCollections();
+}
+
+TArray<FWB_DebugKeyEntry> UWB_ContentToolset::GetDebugKeys()
+{
+	return UWB_DebugKeysLibrary::ScanDebugKeys();
+}
+
+bool UWB_ContentToolset::SetDebugKeyDescription(const FString& Asset, FGuid NodeGuid, const FString& Description)
+{
+	return UWB_DebugKeysLibrary::SetDebugKeyDescription(Asset, NodeGuid, Description);
+}
+
+bool UWB_ContentToolset::RunWBToolsScript(const FString& ScriptName)
+{
+	// A bare file name of the project's WB Tools scripts folder: no path, no other folder.
+	if (ScriptName.IsEmpty() || ScriptName.Contains(TEXT("/")) || ScriptName.Contains(TEXT("\\")) || ScriptName.Contains(TEXT("..")) || !ScriptName.EndsWith(TEXT(".py")))
+	{
+		return false;
+	}
+	const FString Script = FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir() / TEXT("Python/WBTools") / ScriptName);
+	if (!GEditor || !IFileManager::Get().FileExists(*Script))
+	{
+		return false;
+	}
+	return GEditor->Exec(nullptr, *FString::Printf(TEXT("py \"%s\""), *Script));
+}

@@ -5,12 +5,12 @@
 #include "WB_AIGodViewCamera.generated.h"
 
 class UCameraComponent;
-class UWB_AIDebugStyleProfile;
+class UWB_ToolsStyleProfile;
 
 /**
  * God View of the AI debug tools (debug-tools devis, lot 3): a top view framed on the Field Layout, turned like the match camera.
  * Spawned and driven by UWB_AIDebugSubsystem (camera God View): orthographic or perspective, zoom and pan, back to the automatic framing.
- * Every setting comes from DA_AIDebugStyle_Default (God View section). Never placed in a map.
+ * Every setting comes from DA_ToolsStyle_Default (God View section). Never placed in a map.
  */
 UCLASS(NotPlaceable, Transient)
 class WRECKINGBALL_API AWB_AIGodViewCamera : public AActor
@@ -24,7 +24,7 @@ public:
 	 * Frames FieldBox seen from above, the top of the screen along Yaw (the yaw of the match camera). Resets the zoom and the pan.
 	 * @param bOrthographic Orthographic view, else perspective.
 	 */
-	void Frame(const FBox& FieldBox, float Yaw, const UWB_AIDebugStyleProfile* Style, bool bOrthographic);
+	void Frame(const FBox& FieldBox, float Yaw, const UWB_ToolsStyleProfile* Style, bool bOrthographic);
 
 	/** Back to the automatic framing (zoom 1, no pan). */
 	void ResetFraming();
@@ -48,7 +48,7 @@ private:
 	TObjectPtr<UCameraComponent> Camera;
 
 	UPROPERTY(Transient)
-	TObjectPtr<UWB_AIDebugStyleProfile> Style;
+	TObjectPtr<UWB_ToolsStyleProfile> Style;
 
 	FVector FieldCenter = FVector::ZeroVector;
 	float FieldTop = 0.f;

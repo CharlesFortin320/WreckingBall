@@ -3,7 +3,7 @@
 #include "Tools/AIInspector/WB_AIInspectorLibrary.h"
 
 #include "AI/Debug/WB_AIDebugPreset.h"
-#include "AI/Debug/WB_AIDebugStyleProfile.h"
+#include "Tools/WB_ToolsStyleProfile.h"
 #include "AI/Debug/WB_AIDebugSubsystem.h"
 #include "Debug/WB_DebugTextSubsystem.h"
 #include "Debug/WB_GameSpeedLibrary.h"
