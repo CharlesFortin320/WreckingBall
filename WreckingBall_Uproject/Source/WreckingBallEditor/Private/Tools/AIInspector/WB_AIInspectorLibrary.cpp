@@ -6,6 +6,7 @@
 #include "AI/Debug/WB_AIDebugStyleProfile.h"
 #include "AI/Debug/WB_AIDebugSubsystem.h"
 #include "Debug/WB_DebugTextSubsystem.h"
+#include "Debug/WB_GameSpeedLibrary.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Editor.h"
 #include "Misc/PackageName.h"
@@ -87,6 +88,14 @@ void UWB_AIInspectorLibrary::RegisterPIEHook()
 	{
 		GetPIEDebug();
 		ApplyHiddenOverheadChannels();
+		// The game speed of this developer (Editor Preferences > WB Tools): a new PIE world starts at 1.
+		const float DefaultSpeed = GetDefault<UWB_ToolsUserSettings>()->DefaultGameSpeed;
+		UWorld* World = GetPIEWorld();
+		if (World && !FMath::IsNearlyEqual(DefaultSpeed, 1.f))
+		{
+			const float Applied = UWB_GameSpeedLibrary::SetGameSpeed(World, DefaultSpeed);
+			UE_LOG(LogTemp, Display, TEXT("WB Tools: game speed %.2f (Editor Preferences > WB Tools > Default Game Speed)."), Applied);
+		}
 	});
 }
 

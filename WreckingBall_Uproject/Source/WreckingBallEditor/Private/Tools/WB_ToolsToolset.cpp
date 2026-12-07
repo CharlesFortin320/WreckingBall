@@ -3,7 +3,9 @@
 #include "Tools/WB_ToolsToolset.h"
 
 #include "AI/Debug/WB_AIDebugSubsystem.h"
+#include "Debug/WB_GameSpeedLibrary.h"
 #include "Editor.h"
+#include "Engine/World.h"
 #include "Tools/AIInspector/WB_AIInspectorLibrary.h"
 #include "Gym/WB_GymDefinition.h"
 #include "HAL/FileManager.h"
@@ -198,6 +200,17 @@ FString UWB_ToolsToolset::SetAIDebugLayer(const FString& Layer, bool bOn, int32 
 FString UWB_ToolsToolset::SetAILabels(const FString& Mode)
 {
 	return UWB_AIInspectorLibrary::SetLabels(Mode);
+}
+
+FString UWB_ToolsToolset::SetGameSpeed(float Speed)
+{
+	UWorld* World = UWB_AIInspectorLibrary::GetPIEWorld();
+	if (!World)
+	{
+		return TEXT("No PIE running: start PIE first.");
+	}
+	const float Applied = Speed < 0.f ? UWB_GameSpeedLibrary::GetGameSpeed(World) : UWB_GameSpeedLibrary::SetGameSpeed(World, Speed);
+	return FString::Printf(TEXT("Game speed %.2f."), Applied);
 }
 
 FString UWB_ToolsToolset::SetOverheadChannel(const FString& Channel, bool bHidden)

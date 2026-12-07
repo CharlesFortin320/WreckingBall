@@ -10,6 +10,7 @@
 #include "AIController.h"
 #include "BehaviorTree/BehaviorTree.h"
 #include "BehaviorTree/BehaviorTreeComponent.h"
+#include "BehaviorTree/BehaviorTreeManager.h"
 #include "BehaviorTree/BlackboardComponent.h"
 #include "BehaviorTree/BTCompositeNode.h"
 #include "AI/FieldPlayer/WB_FieldAIMeasureLibrary.h"
@@ -783,8 +784,14 @@ void UWB_AIDebugSubsystem::ReportActiveTask(AController* Bot, const UBTNode* Tas
 	// Before the active one: its real state (true conditions there mean no child could run). After it: not evaluated, with the values read now.
 	const AAIController* AIBot = Cast<AAIController>(Bot);
 	const UBehaviorTreeComponent* TreeComp = AIBot ? Cast<UBehaviorTreeComponent>(AIBot->GetBrainComponent()) : nullptr;
-	const UBehaviorTree* MainTree = Data->MainTree.Get();
-	const UBTCompositeNode* Root = MainTree ? MainTree->RootNode.Get() : nullptr;
+	// The template the tree runs on (loaded by the BT manager): the nodes of the asset itself are never initialized (keys unresolved).
+	UBehaviorTree* MainTree = const_cast<UBehaviorTree*>(Data->MainTree.Get());
+	UBTCompositeNode* Root = nullptr;
+	uint16 InstanceMemorySize = 0;
+	if (UBehaviorTreeManager* TreeManager = MainTree ? UBehaviorTreeManager::GetCurrent(GetWorld()) : nullptr)
+	{
+		TreeManager->LoadTree(*MainTree, Root, InstanceMemorySize);
+	}
 	for (int32 Index = 0; Index < Data->Snapshot.RootBranches.Num(); ++Index)
 	{
 		FWB_AIBranchState& Branch = Data->Snapshot.RootBranches[Index];

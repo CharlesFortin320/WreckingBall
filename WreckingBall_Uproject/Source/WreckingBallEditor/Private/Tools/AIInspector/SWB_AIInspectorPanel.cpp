@@ -14,6 +14,9 @@
 #include "Widgets/Notifications/SNotificationList.h"
 #include "Styling/AppStyle.h"
 #include "AI/Team/WB_TeamCoordinatorComponent.h"
+#include "Ball/WB_BallPossessionSubsystem.h"
+#include "Debug/WB_GameSpeedLibrary.h"
+#include "Widgets/Input/SSlider.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Engine/World.h"
 #include "GameFramework/Controller.h"
@@ -624,6 +627,8 @@ TSharedRef<SWidget> SWB_AIInspectorPanel::MakeButton(const FString& Label, bool 
 {
 	const float Step = Value(&UWB_AIDebugStyleProfile::SpacingStep);
 	TSharedPtr<SButton> Button;
+	// Filled once the button exists: the content is built before SAssignNew assigns Button, a direct capture would stay empty (no hover shown).
+	const TSharedRef<TWeakPtr<SButton>> ButtonHolder = MakeShared<TWeakPtr<SButton>>();
 	TSharedRef<SWidget> Result = SNew(SBox)
 		.MinDesiredHeight(Value(&UWB_AIDebugStyleProfile::MinClickHeight))
 		.ToolTipText(ToolTip.IsEmpty() ? FText::GetEmpty() : Txt(ToolTip))
@@ -635,15 +640,18 @@ TSharedRef<SWidget> SWB_AIInspectorPanel::MakeButton(const FString& Label, bool 
 			.ContentPadding(0.f)
 			[
 				SNew(SBorder)
-				.BorderImage_Lambda([this, bChosen, WeakButton = TWeakPtr<SButton>(Button)]()
+				.BorderImage_Lambda([this, bChosen, ButtonHolder]()
 				{
-					// Hovered: lighter fill and an outline in the active color, so the pointer shows which button it is on.
-					const TSharedPtr<SButton> Pinned = WeakButton.Pin();
-					const bool bHovered = Pinned && Pinned->IsHovered() && Pinned->IsEnabled();
-					const FLinearColor Fill = bChosen ? Color(&UWB_AIDebugStyleProfile::Active)
+					// Hovered: lighter fill and an outline in the active color, so the pointer shows which button it is on. Pressed: dark active fill.
+					const TSharedPtr<SButton> Pinned = ButtonHolder->Pin();
+					const bool bLive = Pinned && Pinned->IsEnabled();
+					const bool bPressed = bLive && Pinned->IsPressed();
+					const bool bHovered = bLive && Pinned->IsHovered();
+					const FLinearColor Fill = bPressed ? Color(&UWB_AIDebugStyleProfile::ActiveBackground)
+						: bChosen ? Color(&UWB_AIDebugStyleProfile::Active)
 						: (bHovered ? Color(&UWB_AIDebugStyleProfile::ControlBorder) : Color(&UWB_AIDebugStyleProfile::SurfaceRaised));
 					return Rounded(Fill, Value(&UWB_AIDebugStyleProfile::ControlRadius),
-						bHovered ? Color(&UWB_AIDebugStyleProfile::Active) : Color(&UWB_AIDebugStyleProfile::ControlBorder), 1.f);
+						(bHovered || bPressed) ? Color(&UWB_AIDebugStyleProfile::Active) : Color(&UWB_AIDebugStyleProfile::ControlBorder), bPressed ? 2.f : 1.f);
 				})
 				.Padding(Step * 3.f, Step * 1.5f)
 				.VAlign(VAlign_Center)
@@ -651,11 +659,18 @@ TSharedRef<SWidget> SWB_AIInspectorPanel::MakeButton(const FString& Label, bool 
 					SNew(STextBlock)
 					.Text(Txt(Label))
 					.Font(Font(false, Value(&UWB_AIDebugStyleProfile::SmallSize), bChosen ? TEXT("SemiBold") : TEXT("Regular")))
-					.ColorAndOpacity(bChosen ? Color(&UWB_AIDebugStyleProfile::TextOnColor)
-						: (!bEnabled ? Color(&UWB_AIDebugStyleProfile::TextDim) : TextColor.Get(Color(&UWB_AIDebugStyleProfile::TextPrimary))))
+					.ColorAndOpacity_Lambda([this, bChosen, bEnabled, TextColor, ButtonHolder]() -> FSlateColor
+					{
+						// On the dark pressed fill, a chosen button keeps a light text.
+						const TSharedPtr<SButton> Pinned = ButtonHolder->Pin();
+						const bool bPressed = Pinned && Pinned->IsEnabled() && Pinned->IsPressed();
+						return (bChosen && !bPressed) ? Color(&UWB_AIDebugStyleProfile::TextOnColor)
+							: (!bEnabled ? Color(&UWB_AIDebugStyleProfile::TextDim) : TextColor.Get(Color(&UWB_AIDebugStyleProfile::TextPrimary)));
+					})
 				]
 			]
 		];
+	*ButtonHolder = Button;
 	return Result;
 }
 
@@ -684,9 +699,11 @@ TSharedRef<SWidget> SWB_AIInspectorPanel::MakeSwitch(TAttribute<EWB_AIGateMode> 
 	{
 		const EWB_AIGateMode NewMode = Position.Key;
 		const FLinearColor Fill = Position.Value;
+		TSharedPtr<SButton> PositionButton;
+		const TSharedRef<TWeakPtr<SButton>> ButtonHolder = MakeShared<TWeakPtr<SButton>>();
 		Box->AddSlot().AutoWidth()
 		[
-			SNew(SButton)
+			SAssignNew(PositionButton, SButton)
 			.ButtonStyle(FCoreStyle::Get(), "NoBorder")
 			.ContentPadding(0.f)
 			// A switch acts at the scope chosen in the panel; without a selected bot, only the All scope can act.
@@ -698,7 +715,18 @@ TSharedRef<SWidget> SWB_AIInspectorPanel::MakeSwitch(TAttribute<EWB_AIGateMode> 
 			})
 			[
 				SNew(SBorder)
-				.BorderImage_Lambda([this, Mode, NewMode, Fill]() { return Rounded(Mode.Get() == NewMode ? Fill : FLinearColor::Transparent, 0.f); })
+				.BorderImage_Lambda([this, Mode, NewMode, Fill, ButtonHolder]()
+				{
+					// Hovered or pressed: an outline in the active color (pressed: the fill too, when this position is not the current one).
+					const TSharedPtr<SButton> Pinned = ButtonHolder->Pin();
+					const bool bLive = Pinned && Pinned->IsEnabled();
+					const bool bPressed = bLive && Pinned->IsPressed();
+					const bool bHovered = bLive && Pinned->IsHovered();
+					const bool bCurrent = Mode.Get() == NewMode;
+					const FLinearColor BrushFill = bCurrent ? Fill : (bPressed ? Color(&UWB_AIDebugStyleProfile::ActiveBackground)
+						: (bHovered ? Color(&UWB_AIDebugStyleProfile::ControlBorder) : FLinearColor::Transparent));
+					return Rounded(BrushFill, 0.f, (bHovered || bPressed) ? Color(&UWB_AIDebugStyleProfile::Active) : FLinearColor::Transparent, (bHovered || bPressed) ? 1.f : 0.f);
+				})
 				.Padding(Step * 2.f, Step)
 				[
 					SNew(STextBlock)
@@ -711,6 +739,7 @@ TSharedRef<SWidget> SWB_AIInspectorPanel::MakeSwitch(TAttribute<EWB_AIGateMode> 
 				]
 			]
 		];
+		*ButtonHolder = PositionButton;
 	}
 	return SNew(SBorder)
 		.BorderImage(Rounded(FLinearColor::Transparent, Value(&UWB_AIDebugStyleProfile::ControlRadius), Color(&UWB_AIDebugStyleProfile::ControlBorder), 1.f))
@@ -1222,6 +1251,75 @@ void SWB_AIInspectorPanel::BuildToolbar()
 			.Font(Font(true, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))
 		]
 	];
+
+	// Game speed: a section of its own (the whole match, not only the AI). Read and written at each frame, the toolbar is not rebuilt for it.
+	{
+		float SpeedMin = 1.f;
+		float SpeedMax = 1.f;
+		float SpeedStep = 0.f;
+		UWB_GameSpeedLibrary::GetGameSpeedRange(SpeedMin, SpeedMax, SpeedStep);
+		const float DefaultSpeed = GetDefault<UWB_ToolsUserSettings>()->DefaultGameSpeed;
+		Bar->AddSlot().VAlign(VAlign_Center)
+		[
+			SNew(SBorder)
+			.BorderImage(Rounded(FLinearColor::Transparent, Value(&UWB_AIDebugStyleProfile::ControlRadius), Color(&UWB_AIDebugStyleProfile::Border), 1.f))
+			.Padding(Step * 2.f, Step * 0.5f)
+			.ToolTipText(LOCTEXT("GameSpeedTip", "Game speed of the match (1 = normal, 0.5 = half speed). Same as the console command WB.Debug.GameSpeed. Each Play starts at Editor Preferences > WB Tools > Default Game Speed; limits in Project Settings > Game > WB Debug."))
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, Step * 2.f, 0.f)
+				[
+					SNew(STextBlock).Text(LOCTEXT("GameSpeed", "Game speed")).Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary))
+				]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+				[
+					SNew(SBox).WidthOverride(Step * 35.f)
+					[
+						SNew(SSlider)
+						.MinValue(SpeedMin)
+						.MaxValue(SpeedMax)
+						.StepSize(SpeedStep)
+						.MouseUsesStep(true)
+						.IsEnabled(bInPIE)
+						.Value_Lambda([]()
+						{
+							UWorld* World = UWB_AIInspectorLibrary::GetPIEWorld();
+							return World ? UWB_GameSpeedLibrary::GetGameSpeed(World) : 1.f;
+						})
+						.OnValueChanged_Lambda([](float NewSpeed)
+						{
+							if (UWorld* World = UWB_AIInspectorLibrary::GetPIEWorld())
+							{
+								UWB_GameSpeedLibrary::SetGameSpeed(World, NewSpeed);
+							}
+						})
+					]
+				]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(Step * 2.f, 0.f)
+				[
+					SNew(STextBlock)
+					.Text_Lambda([]()
+					{
+						UWorld* World = UWB_AIInspectorLibrary::GetPIEWorld();
+						return Txt(FString::Printf(TEXT("x%.2f"), World ? UWB_GameSpeedLibrary::GetGameSpeed(World) : 1.f));
+					})
+					.Font(Font(true, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextPrimary))
+				]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+				[
+					MakeButton(TEXT("Reset"), bInPIE, FOnClicked::CreateLambda([DefaultSpeed]()
+					{
+						if (UWorld* World = UWB_AIInspectorLibrary::GetPIEWorld())
+						{
+							UWB_GameSpeedLibrary::SetGameSpeed(World, DefaultSpeed);
+						}
+						return FReply::Handled();
+					}), false, TOptional<FLinearColor>(), FString::Printf(TEXT("Back to your default speed: x%.2f (Editor Preferences > WB Tools)."), DefaultSpeed))
+				]
+			]
+		];
+	}
+
 	if (!Configured)
 	{
 		Bar->AddSlot().VAlign(VAlign_Center)
@@ -1533,8 +1631,24 @@ void SWB_AIInspectorPanel::BuildBotList()
 				];
 			if (Bot.IsValid())
 			{
-				Content = SNew(SButton).ButtonStyle(FCoreStyle::Get(), "NoBorder").ContentPadding(0.f)
-					.OnClicked(FOnClicked::CreateSP(this, &SWB_AIInspectorPanel::OnSelectBot, Bot))[Content];
+						// Hovered row of the list: an outline in the active color (the row has no SButton fill of its own).
+				TSharedPtr<SButton> RowButton;
+				const TSharedRef<TWeakPtr<SButton>> RowHolder = MakeShared<TWeakPtr<SButton>>();
+				Content = SAssignNew(RowButton, SButton).ButtonStyle(FCoreStyle::Get(), "NoBorder").ContentPadding(0.f)
+					.OnClicked(FOnClicked::CreateSP(this, &SWB_AIInspectorPanel::OnSelectBot, Bot))
+					[
+						SNew(SBorder).Padding(0.f)
+						.BorderImage_Lambda([this, RowHolder]()
+						{
+							const TSharedPtr<SButton> Pinned = RowHolder->Pin();
+							const bool bHovered = Pinned && (Pinned->IsHovered() || Pinned->IsPressed());
+							return Rounded(FLinearColor::Transparent, 0.f, bHovered ? Color(&UWB_AIDebugStyleProfile::Active) : FLinearColor::Transparent, bHovered ? 1.f : 0.f);
+						})
+						[
+							Content
+						]
+					];
+				*RowHolder = RowButton;
 			}
 			Rows->AddSlot().AutoHeight()[Content];
 			Rows->AddSlot().AutoHeight()[SNew(SBox).HeightOverride(1.f)[SNew(SBorder).BorderImage(Rounded(Color(&UWB_AIDebugStyleProfile::RowSeparator), 0.f))]];
@@ -1973,19 +2087,20 @@ void SWB_AIInspectorPanel::BuildTestsPage(UWB_AIDebugSubsystem* Debug)
 	AController* Bot = SelectedBot.Get();
 	TWeakObjectPtr<AController> WeakBot = Bot;
 
-	auto Card = [&](const FString& Title, TSharedRef<SWidget> Body)
+	auto CardWithHeader = [&](TSharedRef<SWidget> HeaderWidget, TSharedRef<SWidget> Body)
 	{
 		CenterBox->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, Step * 3.f)
 		[
 			MakeCardFrame(
 				SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight().Padding(Step * 3.f, Step * 2.f)
-				[
-					SNew(STextBlock).Text(Txt(Title)).Font(Font(false, Value(&UWB_AIDebugStyleProfile::BodySize), TEXT("SemiBold"))).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextPrimary))
-				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(Step * 3.f, Step * 2.f)[HeaderWidget]
 				+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(1.f)[SNew(SBorder).BorderImage(Rounded(Color(&UWB_AIDebugStyleProfile::Border), 0.f))]]
 				+ SVerticalBox::Slot().AutoHeight().Padding(Step * 3.f, Step * 2.f)[Body])
 		];
+	};
+	auto Card = [&](const FString& Title, TSharedRef<SWidget> Body)
+	{
+		CardWithHeader(SNew(STextBlock).Text(Txt(Title)).Font(Font(false, Value(&UWB_AIDebugStyleProfile::BodySize), TEXT("SemiBold"))).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextPrimary)), Body);
 	};
 
 	if (!LastMessage.IsEmpty())
@@ -2028,7 +2143,58 @@ void SWB_AIInspectorPanel::BuildTestsPage(UWB_AIDebugSubsystem* Debug)
 			D.ArmFreeBallClick();
 		}), bArmed)
 	];
-	Card(Bot ? FString::Printf(TEXT("Provoke | %s"), *Debug->GetBotDisplayName(Bot)) : FString(TEXT("Provoke | no bot selected")), Events);
+	// Header: the selected bot and the holder of the ball (the same player twice when the selected bot holds it), each with its team swatch.
+	const float Body = Value(&UWB_AIDebugStyleProfile::BodySize);
+	auto Swatch = [this, Step](TAttribute<FLinearColor> TeamFill, TAttribute<EVisibility> Shown)
+	{
+		return SNew(SBox).WidthOverride(Step * 2.5f).HeightOverride(Step * 2.5f).Visibility(Shown)
+			[
+				SNew(SBorder).BorderImage_Lambda([this, TeamFill]() { return Rounded(TeamFill.Get(), Value(&UWB_AIDebugStyleProfile::RingWidth)); })
+			];
+	};
+	auto HeaderRow = [&](const FString& Title, TSharedRef<SWidget> SwatchWidget, TAttribute<FText> Name)
+	{
+		return SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, Step * 2.f, 0.f)
+			[
+				SNew(STextBlock).Text(Txt(Title)).Font(Font(false, Body, TEXT("SemiBold"))).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextPrimary))
+			]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, Step * 2.f, 0.f)[SwatchWidget]
+			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
+			[
+				SNew(STextBlock).Text(Name).Font(Font(false, Body, TEXT("SemiBold"))).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextPrimary))
+			];
+	};
+	const int32 BotTeam = Bot ? UWB_TeamLibrary::GetTeamOf(Bot->GetPawn()) : -1;
+	const FString BotName = Bot ? Debug->GetBotDisplayName(Bot) : FString(TEXT("no bot selected"));
+	// The holder changes during play: read at each frame, the page is not rebuilt for it.
+	auto FindHolder = []() -> APawn*
+	{
+		UWorld* World = UWB_AIInspectorLibrary::GetPIEWorld();
+		TArray<AActor*> Balls;
+		if (World)
+		{
+			UWB_BallPossessionSubsystem::GetRegisteredBalls(World, Balls);
+		}
+		return Balls.Num() > 0 ? Cast<APawn>(UWB_BallPossessionSubsystem::GetBallPossessor(World, Balls[0])) : nullptr;
+	};
+	// Ball holder: a card of its own, above the selected bot.
+	CardWithHeader(
+		SNew(STextBlock).Text(LOCTEXT("BallHolder", "Ball holder")).Font(Font(false, Body, TEXT("SemiBold"))).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextPrimary)),
+			HeaderRow(TEXT(""),
+				Swatch(TAttribute<FLinearColor>::CreateLambda([FindHolder]() { const APawn* Holder = FindHolder(); return Holder ? TeamColor(UWB_TeamLibrary::GetTeamOf(Holder)) : FLinearColor::Transparent; }),
+					TAttribute<EVisibility>::CreateLambda([FindHolder]() { return FindHolder() ? EVisibility::Visible : EVisibility::Collapsed; })),
+				TAttribute<FText>::CreateLambda([FindHolder]()
+				{
+					const APawn* Holder = FindHolder();
+					if (!Holder)
+					{
+						return Txt(TEXT("free ball"));
+					}
+					const UWB_AIDebugSubsystem* PIEDebug = UWB_AIInspectorLibrary::GetPIEDebug();
+					return Txt(PIEDebug && Holder->GetController() ? PIEDebug->GetBotDisplayName(Holder->GetController()) : Holder->GetName());
+				})));
+	CardWithHeader(HeaderRow(TEXT("Provoke |"), Swatch(TeamColor(BotTeam), Bot ? EVisibility::Visible : EVisibility::Collapsed), Txt(BotName)), Events);
 
 	// Seed of the draws.
 	Card(FString::Printf(TEXT("Seed of the draws | current %d"), Debug->GetSeed()),

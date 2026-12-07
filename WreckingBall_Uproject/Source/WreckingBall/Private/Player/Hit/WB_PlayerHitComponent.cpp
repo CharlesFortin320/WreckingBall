@@ -13,6 +13,7 @@
 #include "GameFramework/Pawn.h"
 #include "Grab/WB_GrabLibrary.h"
 #include "Grab/WB_GrabTags.h"
+#include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Player/Command/WB_PlayerCommandComponent.h"
 #include "Player/Feint/WB_PlayerFeintComponent.h"
@@ -23,6 +24,14 @@
 #include "Player/State/WB_PlayerStateTags.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogWBPlayerHit, Log, All);
+
+namespace
+{
+	TAutoConsoleVariable<int32> CVarHitLog(
+		TEXT("WB.Debug.HitLog"),
+		0,
+		TEXT("1: logs why a thrown object that touched a player did not stun it (speed, no thrower, cooldown, grace, friendly fire, feint, state). 0: off."));
+}
 
 UWB_PlayerHitComponent::UWB_PlayerHitComponent()
 {
@@ -138,29 +147,53 @@ void UWB_PlayerHitComponent::RegisterHit(AActor* Source)
 bool UWB_PlayerHitComponent::ReceiveThrownHit(AActor* Source, FVector ImpactVelocity, bool bSourceIsBall)
 {
 	const UWB_PlayerHitProfile* Profile = GetActiveHitProfile();
-	if (!Profile || (bSourceIsBall && !Profile->bBallCanStun))
+	// WB.Debug.HitLog 1: why a thrown object that touched the player did not stun it.
+	auto NoStun = [this, Source, &ImpactVelocity](const FString& Reason)
+	{
+		if (CVarHitLog.GetValueOnGameThread() != 0)
+		{
+			UE_LOG(LogWBPlayerHit, Display, TEXT("No stun: %s hit by %s at %.0f cm/s: %s"), *GetNameSafe(GetOwner()), *GetNameSafe(Source), ImpactVelocity.Size(), *Reason);
+		}
+		return false;
+	};
+	if (!Profile)
+	{
+		return NoStun(TEXT("no hit profile"));
+	}
+	if (bSourceIsBall && !Profile->bBallCanStun)
 	{
 		return false;
 	}
 	// Only an object sent by a player (throw, drop on hit, Dash push: SetResponsiblePawn) can stun.
 	// Debris, objects falling off a wall or pushed by other objects have no responsible player: no stun.
-	if (!bSourceIsBall && !UWB_FeedbackLibrary::GetResponsiblePawn(Source))
+	const APawn* Responsible = UWB_FeedbackLibrary::GetResponsiblePawn(Source);
+	if (!bSourceIsBall && !Responsible)
 	{
-		return false;
+		return NoStun(TEXT("no responsible player on the object (not thrown, or the throw did not record it)"));
 	}
-	if (ImpactVelocity.Size() < Profile->StunMinImpactSpeed || !CanBeHitBy(Source, Profile->bFriendlyFire))
+	if (ImpactVelocity.Size() < Profile->StunMinImpactSpeed)
 	{
-		return false;
+		return NoStun(FString::Printf(TEXT("slower than StunMinImpactSpeed (%.0f cm/s)"), Profile->StunMinImpactSpeed));
+	}
+	if (!CanBeHitBy(Source, Profile->bFriendlyFire))
+	{
+		const UWorld* World = GetWorld();
+		const double* LastTime = LastHitTimes.Find(Source);
+		const FString Reason = IsInPostDownGrace() ? TEXT("invulnerable (Down or grace after Down)")
+			: (World && LastTime && World->GetTimeSeconds() - *LastTime < Profile->HitCooldown) ? TEXT("same object within HitCooldown")
+			: (Responsible == GetOwner()) ? TEXT("own thrown object")
+			: TEXT("teammate's object, friendly fire off");
+		return NoStun(Reason);
 	}
 	// Feint (devis feinte): small objects ignored in the immunity window, Medium or bigger knock Down (same speed threshold, user decision 2026-11-29).
 	if (const int32 FeintResult = HandleThrownHitWhileFeinting(Source, ImpactVelocity); FeintResult >= 0)
 	{
-		return FeintResult > 0;
+		return FeintResult > 0 || NoStun(TEXT("ignored during the feint"));
 	}
 	// The get-up plays at the end of the state: the player stays Stunned (cannot move) until it is over.
 	if (!PlayerState->ChangePlayerStateForDuration(WBTags::Player_State_Stunned, Profile->StunDuration + GetAnimLength(Profile->StunGetUpAnim)))
 	{
-		return false;
+		return NoStun(FString::Printf(TEXT("its state %s cannot become Stunned"), *PlayerState->CurrentState.ToString()));
 	}
 	if (const UWorld* World = GetWorld())
 	{

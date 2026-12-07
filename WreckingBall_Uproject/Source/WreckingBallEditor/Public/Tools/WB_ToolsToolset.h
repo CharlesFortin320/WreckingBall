@@ -267,4 +267,11 @@ public:
 	/** Running PIE: active debug settings (switches, locks, Solo, Mute, pauses), one line each; also the presets of the preset folder. */
 	UFUNCTION(meta = (AICallable), Category = "WB Tools|AI")
 	static FString GetAIDebugSettings();
+
+	/**
+	 * Running PIE: game speed of the match (global time dilation), as WB.Debug.GameSpeed and the AI Inspector slider.
+	 * @param Speed 1 normal, 0.5 half speed; clamped to the limits of Project Settings > Game > WB Debug. Negative: only reads the current speed.
+	 */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|Debug")
+	static FString SetGameSpeed(float Speed);
 };

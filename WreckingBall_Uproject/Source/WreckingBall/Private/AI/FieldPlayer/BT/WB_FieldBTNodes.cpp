@@ -1081,7 +1081,8 @@ UBTTask_WBPass::UBTTask_WBPass()
 {
 	NodeName = TEXT("WB Pass");
 	bNotifyTick = false;
-	ReceiverKey.AddObjectFilter(this, GET_MEMBER_NAME_CHECKED(UBTTask_WBPass, ReceiverKey), APawn::StaticClass());
+	// Actor filter, as the Object keys of BB_FieldPlayer (base class Actor): a Pawn filter made the editor reset the key to None. The task casts to APawn.
+	ReceiverKey.AddObjectFilter(this, GET_MEMBER_NAME_CHECKED(UBTTask_WBPass, ReceiverKey), AActor::StaticClass());
 }
 
 void UBTTask_WBPass::InitializeFromAsset(UBehaviorTree& Asset)
@@ -1096,6 +1097,7 @@ EBTNodeResult::Type UBTTask_WBPass::StartFieldTask(UBehaviorTreeComponent& Owner
 	APawn* Receiver = Blackboard ? Cast<APawn>(Blackboard->GetValue<UBlackboardKeyType_Object>(ReceiverKey.GetSelectedKeyID())) : nullptr;
 	if (!Receiver)
 	{
+		LogBranch(OwnerComp, Bot, FString::Printf(TEXT("Pass: no receiver in the key %s"), *ReceiverKey.SelectedKeyName.ToString()));
 		return EBTNodeResult::Failed;
 	}
 	if (!Bot.GetCommands()->RequestPass(Receiver))

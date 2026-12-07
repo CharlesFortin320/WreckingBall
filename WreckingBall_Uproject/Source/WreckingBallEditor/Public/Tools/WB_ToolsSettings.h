@@ -174,6 +174,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "AI Inspector", meta = (Categories = "Debug.Overhead"))
 	FGameplayTagContainer HiddenOverheadChannels;
 
+	/** Game speed given to each Play In Editor (1 = normal, 0.5 = half speed), clamped to the limits of Project Settings > Game > WB Debug. Change it live with the AI Inspector slider or WB.Debug.GameSpeed. */
+	UPROPERTY(Config, EditAnywhere, Category = "Game Speed", meta = (ClampMin = "0.01", ClampMax = "20"))
+	float DefaultGameSpeed = 1.f;
+
 	virtual FName GetContainerName() const override { return TEXT("Editor"); }
 	virtual FName GetCategoryName() const override { return TEXT("General"); }
 };

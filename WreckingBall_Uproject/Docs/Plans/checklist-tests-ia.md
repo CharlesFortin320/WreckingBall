@@ -51,6 +51,8 @@ Coche chaque ligne au fur et à mesure. Note sous la ligne ce qui ne va pas (ce 
 ### 4. Agir (interrupteurs, verrous, table de mixage)
 - [X] Une **branche** en Off est sautée ; en Forcé, elle gagne (ou l'échelle dit pourquoi elle ne peut pas).
 - [?] Une **mesure** forcée change la décision attendue (ex. `WallAheadRatio` = 100 % → kick dans le mur).
+  - *Comment* : sélectionne un bot **porteur**. Page **Interrupteurs** : tape `1` dans la valeur de `AI.Measure.WallAheadRatio`, puis clique Forced. Fais pareil avec `AI.Draw.KickWallChoice` = `1` (sinon le tirage peut dire non).
+  - *Attendu* : dans l'Échelle, la condition `WallAheadRatio` lit 1 ✓ ; le journal dit « Kick into the wall (Forced) ». Il faut aussi qu'aucun ennemi ne soit à moins de 4 m et qu'aucune passe ne soit possible : sinon l'Échelle montre quelle autre condition est fausse.
 - [X] Un **tirage** forcé donne toujours son résultat.
 - [X] Les trois **portées** sont respectées : bot sélectionné, équipe, tous.
 - [X] **Verrous du coordinateur** avec valeur imposée :
@@ -72,87 +74,104 @@ Pour chaque couche : elle s'allume, s'éteint, et marche pour le bot sélectionn
 - [X] Bandes et zones (`WB.FieldLayout.Debug`)
 - [X] Grille du but (rayons vers le filet)
 - [X] Lignes de tir (libre / bloquée)
-- [?] Éventail « mur devant »
-- [?] Chemin NavMesh contre chemin à travers le mur
-- [?] Ligne de passe
-- [?] Cible de marquage
-- [?] Murs mémorisés indestructibles
-- [?] Jetons de destruction
+- [X] Éventail « mur devant »
+- [X] Chemin NavMesh contre chemin à travers le mur
+- [X] Ligne de passe
+- [X] Cible de marquage
+- [X] Murs mémorisés indestructibles
+- [X] Jetons de destruction
 - [X] Couleurs et épaisseur réglables dans `DA_AIDebugStyle_Default`.
 
 ### 6. Tests (provoquer des situations)
-- [ ] Donner le ballon au bot sélectionné.
-- [ ] Ballon libre à un point : armer le clic, puis cliquer dans la God View.
-- [ ] Passe vers un receveur.
-- [ ] GO (coup d'envoi).
-- [ ] Stun (un objet proche frappe le bot).
-- [ ] Énergie vide, puis pleine.
-- [ ] Mur déclaré indestructible.
-- [ ] Le message de retour sous les boutons dit ce qui s'est passé, ou pourquoi rien.
+- [X] Donner le ballon au bot sélectionné.
+- [X] Ballon libre à un point : armer le clic, puis cliquer dans la God View.
+- [X] Passe vers un receveur.
+- [X] GO (coup d'envoi).
+- [X] Stun (un objet proche frappe le bot).
+- [X] Énergie vide, puis pleine.
+- [X] Mur déclaré indestructible.
+- [X] Le message de retour sous les boutons dit ce qui s'est passé, ou pourquoi rien.
 
 ### 7. Graine et presets
-- [ ] **Même graine → même suite de tirages** sur deux PIE (comparer le journal).
-- [ ] **Save current as preset**, puis Reset all, puis **Apply preset** : on retrouve la même configuration (interrupteurs, verrous, Solo / Mute, graine, couches, étiquettes).
-- [ ] Le preset est rangé dans `/Game/Blueprint/Tools/AIDebugPresets`.
-- [ ] **Preset lié à un gym** : cocher `bApplyAIDebugPreset` dans une Gym Definition, choisir le preset, lancer le gym → la configuration est appliquée au démarrage.
-- [ ] Gym avec l'option cochée mais sans preset : avertissement dans le log, rien d'appliqué.
+
+**À quoi ça sert.**
+- **Graine** : tous les tirages des bots (choix du coup d'envoi, tir ou passe, feinte, charge…) viennent d'un générateur pseudo-aléatoire. Chaque bot a son propre flux, tiré de la graine. Même graine = mêmes tirages dans le même ordre. Sert à **rejouer un bug** : tu notes la graine (affichée « current N » dans la carte Seed), tu la remets au prochain PIE, et les bots refont les mêmes choix. Les positions peuvent quand même diverger un peu (physique, timing), donc on compare les tirages du journal, pas le match entier.
+- **Preset** : une photo de la configuration de debug (interrupteurs, verrous du coordinateur, Solo / Mute, graine, couches 3D, étiquettes, canaux masqués). Comme tout revient à Auto à chaque PIE, le preset évite de tout recliquer. Il est enregistré comme Data Asset `DA_AIDebugPreset_<nom>` dans `/Game/Blueprint/Tools/AIDebugPresets`.
+
+**Comment tester la graine.**
+1. PIE. Page **Tests**, carte *Seed of the draws* : tape `777`, **Apply**.
+2. Arrête le PIE, relance-le, remets `777` + **Apply** tout de suite (avant le GO).
+3. Sélectionne le même bot dans les deux PIE, filtre le journal sur **Draw**, **Copy as Markdown** : les premières lignes `AI.Draw.*` donnent les mêmes résultats et les mêmes nombres tirés (ex. `KickoffChoice -> Walk (0.37, …)`).
+
+**Comment tester un preset.**
+1. PIE. Règle quelques choses : une branche Off, un Solo, deux couches, étiquettes All, graine 777.
+2. Page **Tests**, carte *Presets* : tape un nom (ex. `Test`), **Entrée**, puis **Save current as preset**. Le message sous les boutons confirme.
+3. **Reset all to Auto** (compteur des réglages en haut) : tout est revenu à zéro.
+4. **Apply preset** sur la ligne `Test` : la configuration revient.
+5. Gym : ouvre un `DA_Gym_*`, coche `bApplyAIDebugPreset`, choisis le preset dans `AIDebugPreset`, choisis ce gym dans Gym Mode, lance le PIE : la configuration est là dès le départ. Décoche ensuite (ne commite pas un gym avec un preset de test).
+
+- [X] **Même graine → même suite de tirages** sur deux PIE (comparer le journal).
+- [X] **Save current as preset**, puis Reset all, puis **Apply preset** : on retrouve la même configuration (interrupteurs, verrous, Solo / Mute, graine, couches, étiquettes).
+- [X] Le preset est rangé dans `/Game/Blueprint/Tools/AIDebugPresets`.
+- [X] **Preset lié à un gym** : cocher `bApplyAIDebugPreset` dans une Gym Definition, choisir le preset, lancer le gym → la configuration est appliquée au démarrage.
+- [X] Gym avec l'option cochée mais sans preset : avertissement dans le log, rien d'appliqué.
 
 ### 8. Performance de l'outil
-- [ ] `stat unit` en 4v4, panneau fermé : noter Game / Frame ; aucun écart avec avant l'outil.
-- [ ] Panneau ouvert, couches éteintes : écart faible (noter le chiffre).
-- [ ] Panneau ouvert, toutes les couches pour tous les bots : noter le chiffre.
+- [X] `stat unit` en 4v4, panneau fermé : noter Game / Frame ; aucun écart avec avant l'outil.
+- [X] Panneau ouvert, couches éteintes : écart faible (noter le chiffre).
+- [X] Panneau ouvert, toutes les couches pour tous les bots : noter le chiffre.
 
 ---
 
 ## Partie B — Comportements de l'IA (devis IA champ)
 
 ### 9. Équipes et rôles
-- [ ] 4v4 avec **0** humain par équipe : bandes Haut / Centre / Bas tenues, aucun doublon durable.
-- [ ] Avec **1** humain par équipe : réattribution correcte.
-- [ ] Avec **2** humains par équipe : réattribution correcte.
-- [ ] Coup d'envoi, ballon libre, prise de possession : les rôles se mettent à jour sans clignotement.
+- [X] 4v4 avec **0** humain par équipe : bandes Haut / Centre / Bas tenues, aucun doublon durable.
+- [X] Avec **1** humain par équipe : réattribution correcte.
+- [X] Avec **2** humains par équipe : réattribution correcte.
+- [X] Coup d'envoi, ballon libre, prise de possession : les rôles se mettent à jour sans clignotement.
 
 ### 10. Situations (lot 4) et objets (lot 5)
-- [ ] Coup d'envoi : marcher / sprinter / dasher ; le Dash **contourne** le ballon, sans jamais le prendre (le bot a l'air vivant).
-- [ ] Ballon libre : le plus proche y va, les autres gardent leur bande.
-- [ ] Receveur : va au point de réception ; près du filet ennemi (≤ 12 m), se tourne vers le tir.
-- [ ] Gardien porteur : triangle selon la position du bot Centre, presseur adverse, attente puis relance (4,5 s max).
-- [ ] Objet en main : `BT_Lancer` ; cible par défaut en défense = ennemi le plus proche du porteur adverse ; retour dans sa ligne en sprint.
+- [X] Coup d'envoi : marcher / sprinter / dasher ; le Dash **contourne** le ballon, sans jamais le prendre (le bot a l'air vivant).
+- [X] Ballon libre : le plus proche y va, les autres gardent leur bande.
+- [X] Receveur : va au point de réception ; près du filet ennemi (≤ 12 m), se tourne vers le tir.
+- [X] Gardien porteur : triangle selon la position du bot Centre, presseur adverse, attente puis relance (4,5 s max).
+- [X] Objet en main : `BT_Lancer` ; cible par défaut en défense = ennemi le plus proche du porteur adverse ; retour dans sa ligne en sprint.
 
 ### 11. Porteur bot (lot 6)
-- [ ] Passe sous pression.
-- [ ] Sprint quand la pression vient de derrière.
-- [ ] Avance sans sprint + **feinte** quand elle vient de devant.
-- [ ] Kick dans le mur (feinte prioritaire si un ennemi est à moins de 4 m).
-- [ ] « Finir » en zone ennemie : s'approche à 8 m, tire, ou passe si la ligne de tir est bloquée.
-- [ ] Un défenseur peut rater son dash face à une feinte.
+- [X] Passe sous pression.
+- [X] Sprint quand la pression vient de derrière.
+- [X] Avance sans sprint + **feinte** quand elle vient de devant.
+- [X] Kick dans le mur (feinte prioritaire si un ennemi est à moins de 4 m).
+- [X] « Finir » en zone ennemie : s'approche à 8 m, tire, ou passe si la ligne de tir est bloquée.
+- [X] Un défenseur peut rater son dash face à une feinte.
 
 ### 12. Offensif (lot 7)
-- [ ] Éclaireur : but bouché à ≥ 40 % → prend un objet `Large` / `XLarge` et le dégage.
-- [ ] Éclaireur : harcèle tant que le porteur n'est pas en zone ennemie, puis va voir le but.
-- [ ] Support sous pression : dash sur les ennemis autour du porteur (énergie ≥ 40 %), puis ouverture.
-- [ ] Support sans pression : se place pour une passe vers l'avant.
-- [ ] P2 à P4 en zone ennemie : distance de 4 m, objet `Medium` pris sur la ligne de passe, angle mort du gardien.
+- [X] Éclaireur : but bouché à ≥ 40 % → prend un objet `Large` / `XLarge` et le dégage.
+- [X] Éclaireur : harcèle tant que le porteur n'est pas en zone ennemie, puis va voir le but.
+- [X] Support sous pression : dash sur les ennemis autour du porteur (énergie ≥ 40 %), puis ouverture.
+- [X] Support sans pression : se place pour une passe vers l'avant.
+- [X] P2 à P4 en zone ennemie : distance de 4 m, objet `Medium` pris sur la ligne de passe, angle mort du gardien.
 
 ### 13. Défensif (lot 8)
-- [ ] Sans ennemi dans sa ligne : se place entre le porteur et son filet.
-- [ ] Poursuite : sprint au-delà de 12 m, mur raccourci quand c'est plus court.
-- [ ] Épuisé : harcèlement 4 s.
-- [ ] Contact : dash sur le porteur, sinon coupe la passe.
-- [ ] Sentinelle : construit le bouclier, surveille le voleur, s'interrompt à 8 m du filet.
-- [ ] Bloqueurs : entrée de zone, ligne de passe, dash si la cible est le porteur.
+- [X] Sans ennemi dans sa ligne : se place entre le porteur et son filet.
+- [X] Poursuite : sprint au-delà de 12 m, mur raccourci quand c'est plus court.
+- [X] Épuisé : harcèlement 4 s.
+- [X] Contact : dash sur le porteur, sinon coupe la passe.
+- [X] Sentinelle : construit le bouclier, surveille le voleur, s'interrompt à 8 m du filet.
+- [X] Bloqueurs : entrée de zone, ligne de passe, dash si la cible est le porteur.
 
 ### 14. Déplacements (lot 9)
-- [ ] Chemin bloqué par des objets : dégage `Large`, `XLarge` puis `Medium`, lancés à l'opposé de la destination.
-- [ ] Mur qui résiste à plus de 3 dashs : mémorisé indestructible pour l'équipe (couche 3D), autre chemin.
-- [ ] Jamais plus de 2 jetons de destruction par équipe.
-- [ ] Dash raté : courte pause avant de réévaluer.
-- [ ] Aucun bot ne reste bloqué sur une tâche (durée maximale) ; le temps en pause ne compte pas.
+- [X] Chemin bloqué par des objets : dégage `Large`, `XLarge` puis `Medium`, lancés à l'opposé de la destination.
+- [X] Mur qui résiste à plus de 3 dashs : mémorisé indestructible pour l'équipe (couche 3D), autre chemin.
+- [X] Jamais plus de 2 jetons de destruction par équipe.
+- [X] Dash raté : courte pause avant de réévaluer.
+- [X] Aucun bot ne reste bloqué sur une tâche (durée maximale) ; le temps en pause ne compte pas.
 
 ### 15. Santé générale
-- [ ] PIE complet (un match) sans « Accessed None » ni erreur d'IA dans le log.
-- [ ] `stat unit` à 8 personnages, IA active : comparer à la mesure du devis 4v4.
-- [ ] Tout en Auto, debug fermé : aucun écart notable avec la mesure d'avant les points d'ancrage.
+- [X] PIE complet (un match) sans « Accessed None » ni erreur d'IA dans le log.
+- [X] `stat unit` à 8 personnages, IA active : comparer à la mesure du devis 4v4.
+- [X] Tout en Auto, debug fermé : aucun écart notable avec la mesure d'avant les points d'ancrage.
 
 ---
 

@@ -9,6 +9,8 @@
 #include "AI/WB_SoccerAIController_Base.h"
 #include "AI/WB_SoccerAIProfile.h"
 #include "Ball/WB_BallPossessionSubsystem.h"
+#include "AI/FieldPlayer/BT/WB_FieldBTNodes.h"
+#include "BehaviorTree/BehaviorTreeComponent.h"
 #include "BehaviorTree/BlackboardComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
@@ -1180,7 +1182,10 @@ void UWB_TeamCoordinatorComponent::WriteBotKeys(AWB_SoccerAIController_Base* Bot
 		}
 		Blackboard->SetValueAsInt(WBFieldKeys::BlockedShotLines, Blocked);
 		const EWB_ShotChoice Previous = static_cast<EWB_ShotChoice>(Blackboard->GetValueAsEnum(WBFieldKeys::ShotChoice));
-		if (Previous == EWB_ShotChoice::None || Blocked != PreviousLines)
+		// A shot being aimed or charged keeps its choice: a new draw would restart the branch (the bot turned and charged again without ever shooting).
+		const UBehaviorTreeComponent* TreeComp = Cast<UBehaviorTreeComponent>(Bot->GetBrainComponent());
+		const bool bShooting = TreeComp && Cast<UBTTask_WBShoot>(TreeComp->GetActiveNode()) != nullptr;
+		if (!bShooting && (Previous == EWB_ShotChoice::None || Blocked != PreviousLines))
 		{
 			const float ShootChance = Settings.ShootChanceByBlockedLines.IsEmpty() ? 0.f
 				: Settings.ShootChanceByBlockedLines[FMath::Clamp(Blocked, 0, Settings.ShootChanceByBlockedLines.Num() - 1)];
