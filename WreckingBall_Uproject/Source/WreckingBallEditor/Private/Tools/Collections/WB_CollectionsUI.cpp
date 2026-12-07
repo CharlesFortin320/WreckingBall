@@ -163,27 +163,33 @@ void FWB_CollectionsUI::OpenTagPicker(const TArray<UObject*>& Assets)
 		.SupportsMaximize(false)
 		.SupportsMinimize(false);
 
-	Window->SetContent(
+	FWB_ToolsStyle& S = FWB_ToolsStyle::Get();
+	S.Reload();
+	const float Step = S.Step();
+	Window->SetContent(S.MakePanel(
 		SNew(SVerticalBox)
-		+ SVerticalBox::Slot().AutoHeight().Padding(8.0f)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, Step * 2.f)
 		[
 			SNew(STextBlock)
 			.AutoWrapText(true)
+			.Font(S.BodyFont())
 			.Text(Assets.Num() > 1
 				? FText::Format(LOCTEXT("PickerHelpMany", "{0} assets: the tags checked here replace the tags of all of them. Several tags are allowed. Save the assets after."), Assets.Num())
 				: LOCTEXT("PickerHelp", "Check the collections of this asset (several allowed). An asset without its own tag inherits the tags of its class. Save the asset after."))
 		]
-		+ SVerticalBox::Slot().AutoHeight().Padding(8.0f, 0.0f, 8.0f, 8.0f)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, Step * 2.f)
 		[
 			SNew(STextBlock)
 			.AutoWrapText(true)
-			.ColorAndOpacity(WBToolsStyle::Dim)
+			.Font(S.SmallFont())
+			.ColorAndOpacity(S.Color(&UWB_AIDebugStyleProfile::TextSecondary))
 			.Text(Inherited.IsEmpty()
 				? LOCTEXT("NoInherited", "Inherited: none.")
 				: FText::Format(LOCTEXT("Inherited", "Inherited: {0}. An own tag replaces the inherited one of the same master tag (Design, Environment...)."), FText::FromString(Sources)))
 		]
-		+ SVerticalBox::Slot().FillHeight(1.0f).Padding(8.0f, 0.0f, 8.0f, 8.0f)
+		+ SVerticalBox::Slot().FillHeight(1.f)
 		[
+			// Native tag picker of Unreal: kept as is (devis harmonisation-wb-tools, native windows excluded).
 			SNew(SGameplayTagPicker)
 			.Filter(Root.IsValid() ? Root.ToString() : FString())
 			.MultiSelect(true)
@@ -200,7 +206,7 @@ void FWB_CollectionsUI::OpenTagPicker(const TArray<UObject*>& Assets)
 					}
 				}
 			})
-		]);
+		]));
 
 	FSlateApplication::Get().AddWindow(Window);
 }

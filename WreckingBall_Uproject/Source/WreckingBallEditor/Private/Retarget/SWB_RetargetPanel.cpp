@@ -129,7 +129,7 @@ void SWB_RetargetPanel::Construct(const FArguments& InArgs)
 	{
 		return SNew(STextBlock)
 			.AutoWrapText(true)
-			.ColorAndOpacity(WBToolsStyle::Warning)
+			.ColorAndOpacity(FWB_ToolsStyle::Get().StatusColor(EWB_ToolsStatus::Warning))
 			.Text_Lambda([this, bSource]() { return RootWarning(bSource); })
 			.Visibility_Lambda([this, bSource]() { return RootWarning(bSource).IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible; });
 	};
@@ -308,7 +308,7 @@ void SWB_RetargetPanel::Construct(const FArguments& InArgs)
 				+ SHorizontalBox::Slot().AutoWidth().Padding(8.0f, 0.0f).VAlign(VAlign_Center)
 				[
 					SNew(STextBlock)
-					.ColorAndOpacity(WBToolsStyle::Warning)
+					.ColorAndOpacity(FWB_ToolsStyle::Get().StatusColor(EWB_ToolsStatus::Warning))
 					.Visibility_Lambda([this]() { return bOverwrite ? EVisibility::Visible : EVisibility::Collapsed; })
 					.Text(LOCTEXT("OverwriteWarn", "erases manual touch-ups: the profile of step 4 redoes them. An Animation Blueprint is never overwritten (a copy ending with 1 is made)."))
 				]
@@ -535,7 +535,7 @@ void SWB_RetargetPanel::RebuildMapping()
 	{
 		MappingBox->AddSlot().AutoHeight()
 		[
-			SNew(STextBlock).ColorAndOpacity(WBToolsStyle::Dim).Text(LOCTEXT("NoMapping", "Pick the two characters and a retargeter to see the chain mapping."))
+			SNew(STextBlock).ColorAndOpacity(FWB_ToolsStyle::Get().Color(&UWB_AIDebugStyleProfile::TextSecondary)).Text(LOCTEXT("NoMapping", "Pick the two characters and a retargeter to see the chain mapping."))
 		];
 		return;
 	}

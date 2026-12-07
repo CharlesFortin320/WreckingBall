@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Tools/FieldLayout/WB_FieldLayoutLibrary.h"
+#include "Tools/WB_ToolsStyle.h"
 #include "Widgets/SCompoundWidget.h"
 #include "Widgets/Views/SListView.h"
 
@@ -32,4 +33,6 @@ private:
 	TSharedPtr<SListView<TSharedPtr<FWB_FieldLayoutIssue>>> ListView;
 	TSharedPtr<STextBlock> SummaryText;
 	TSharedPtr<STextBlock> MessagesText;
+	/** State of the last report: error (red ring), warning (amber square) or valid (green disc). */
+	EWB_ToolsStatus SummaryStatus = EWB_ToolsStatus::Neutral;
 };

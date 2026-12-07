@@ -89,7 +89,7 @@ private:
 	/** Row of the active root branch of the cached ladder, INDEX_NONE when none is active. */
 	int32 ActiveRootIndex() const;
 
-	// ---- Style ----
+	// ---- Style (forwarded to the common style of the WB Tools, FWB_ToolsStyle) ----
 	FSlateFontInfo Font(bool bMono, float PixelSize, FName Typeface = TEXT("Regular")) const;
 	const FSlateBrush* Rounded(const FLinearColor& Fill, float Radius, const FLinearColor& Outline = FLinearColor::Transparent, float OutlineWidth = 0.f);
 	const FSlateBrush* StatusBrush(EWB_AIBranchStatus Status, float Size);
@@ -109,8 +109,6 @@ private:
 	void ApplyGate(const FGameplayTag& GateTag, EWB_AIGateMode Mode);
 
 	TStrongObjectPtr<UWB_AIInspectorListener> Listener;
-	TStrongObjectPtr<UWB_AIDebugStyleProfile> Style;
-	TMap<FString, TSharedPtr<FSlateBrush>> Brushes;
 
 	TSharedPtr<SVerticalBox> ToolbarBox;
 	TSharedPtr<SVerticalBox> LeftBox;

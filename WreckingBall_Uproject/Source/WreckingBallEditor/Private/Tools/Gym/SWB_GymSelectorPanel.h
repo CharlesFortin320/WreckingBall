@@ -15,8 +15,10 @@ struct FWB_GymListItem
 {
 	/** The gym of the row. None for a group header. */
 	TWeakObjectPtr<UWB_GymDefinition> Gym;
-	/** Gym name (GymName), or the text of a group header. */
+	/** Gym name (GymName), or the title of a group header. */
 	FText Label;
+	/** Group header: number of gyms of the group, e.g. "(3)". */
+	FText Count;
 	/** Summary of the gym definition (UWB_GymSelectorLibrary::GetGymSummary). */
 	FText Definition;
 	/** Group header: the match format of the group (None: default format). */
@@ -31,8 +33,10 @@ struct FWB_LevelListItem
 {
 	/** Map package. Empty for a group header. */
 	FString MapPackage;
-	/** Text of a group header. */
+	/** Title of a group header. */
 	FText Header;
+	/** Group header: number of maps of the group, e.g. "(6)". */
+	FText Count;
 	/** Sub-levels of the map, short names joined (e.g. "Gameplay, Layout, Light"). */
 	FString SubLevels;
 	EWB_LevelCategory Category = EWB_LevelCategory::Unsorted;

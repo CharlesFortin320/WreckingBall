@@ -26,6 +26,7 @@
 #include "Match/WB_TeamLibrary.h"
 #include "Styling/CoreStyle.h"
 #include "Tools/AIInspector/WB_AIInspectorLibrary.h"
+#include "Tools/WB_ToolsStyle.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SCheckBox.h"
 #include "Widgets/Input/SEditableTextBox.h"
@@ -196,15 +197,8 @@ namespace
 
 void SWB_AIInspectorPanel::Construct(const FArguments& InArgs)
 {
-	const UWB_ToolsDeveloperSettings* Settings = GetDefault<UWB_ToolsDeveloperSettings>();
-	UWB_AIDebugStyleProfile* LoadedStyle = Settings->AIDebugStyle.LoadSynchronous();
-	if (!LoadedStyle)
-	{
-		// No silent fallback: the panel says it (see BuildToolbar) and the log warns; the class values are the charter of the design.
-		UE_LOG(LogTemp, Warning, TEXT("AI Inspector: AI Debug Style is not set (Project Settings > Editor > WB Tools > AI Inspector). The class values are used."));
-		LoadedStyle = GetMutableDefault<UWB_AIDebugStyleProfile>();
-	}
-	Style.Reset(LoadedStyle);
+	// The common style of the WB Tools reads the WB Tools Style setting (missing: the log warns, the toolbar says it, the class values are used).
+	FWB_ToolsStyle::Get().Reload();
 	Page = GetDefault<UWB_ToolsUserSettings>()->DefaultAIInspectorPage;
 
 	Listener.Reset(NewObject<UWB_AIInspectorListener>());
@@ -394,7 +388,7 @@ void SWB_AIInspectorPanel::UpdateCache(UWB_AIDebugSubsystem* Debug)
 FString SWB_AIInspectorPanel::MakeToolbarKey(UWB_AIDebugSubsystem* Debug) const
 {
 	FString Key = FString::Printf(TEXT("%d|%d%d%d%d|%d|"), Debug ? 1 : 0, static_cast<int32>(Page), bShowOverrides, bShowLayers, bShowOverhead,
-		GetDefault<UWB_ToolsDeveloperSettings>()->AIDebugStyle.Get() ? 1 : 0);
+		FWB_ToolsStyle::Get().IsProfileMissing() ? 0 : 1);
 	Key += GetDefault<UWB_ToolsUserSettings>()->HiddenOverheadChannels.ToStringSimple();
 	if (UWorld* World = UWB_AIInspectorLibrary::GetPIEWorld(); World && bShowOverhead)
 	{
@@ -509,41 +503,26 @@ FString SWB_AIInspectorPanel::MakeCardKey() const
 
 // ---- Style ----
 
+// The style of the panel is the common style of the WB Tools (FWB_ToolsStyle): these helpers only forward to it.
+
 FLinearColor SWB_AIInspectorPanel::Color(FLinearColor UWB_AIDebugStyleProfile::* Member) const
 {
-	return Style.IsValid() ? Style.Get()->*Member : FLinearColor::White;
+	return FWB_ToolsStyle::Get().Color(Member);
 }
 
 float SWB_AIInspectorPanel::Value(float UWB_AIDebugStyleProfile::* Member) const
 {
-	return Style.IsValid() ? Style.Get()->*Member : 0.f;
+	return FWB_ToolsStyle::Get().Value(Member);
 }
 
 FSlateFontInfo SWB_AIInspectorPanel::Font(bool bMono, float PixelSize, FName Typeface) const
 {
-	const int32 Size = FMath::Max(6, FMath::RoundToInt(PixelSize * Value(&UWB_AIDebugStyleProfile::PixelToFontSize)));
-	UObject* FontObject = Style.IsValid() ? (bMono ? Style->MonoFont : Style->TextFont).LoadSynchronous() : nullptr;
-	if (FontObject)
-	{
-		return FSlateFontInfo(FontObject, Size, Typeface);
-	}
-	if (bMono)
-	{
-		return FCoreStyle::GetDefaultFontStyle(TEXT("Mono"), Size);
-	}
-	return FCoreStyle::GetDefaultFontStyle(Typeface == TEXT("Regular") || Typeface == TEXT("Medium") ? TEXT("Regular") : TEXT("Bold"), Size);
+	return FWB_ToolsStyle::Get().Font(bMono, PixelSize, Typeface);
 }
 
 const FSlateBrush* SWB_AIInspectorPanel::Rounded(const FLinearColor& Fill, float Radius, const FLinearColor& Outline, float OutlineWidth)
 {
-	const FString Key = FString::Printf(TEXT("%s|%.1f|%s|%.1f"), *Fill.ToString(), Radius, *Outline.ToString(), OutlineWidth);
-	if (const TSharedPtr<FSlateBrush>* Found = Brushes.Find(Key))
-	{
-		return Found->Get();
-	}
-	TSharedPtr<FSlateBrush> Brush = MakeShared<FSlateRoundedBoxBrush>(Fill, Radius, Outline, OutlineWidth);
-	Brushes.Add(Key, Brush);
-	return Brush.Get();
+	return FWB_ToolsStyle::Get().Rounded(Fill, Radius, Outline, OutlineWidth);
 }
 
 const FSlateBrush* SWB_AIInspectorPanel::StatusBrush(EWB_AIBranchStatus Status, float Size)
@@ -565,17 +544,8 @@ const FSlateBrush* SWB_AIInspectorPanel::StatusBrush(EWB_AIBranchStatus Status, 
 
 const FSlateBrush* SWB_AIInspectorPanel::StrikeBrush()
 {
-	const FString Key = TEXT("Strike");
-	if (const TSharedPtr<FSlateBrush>* Found = Brushes.Find(Key))
-	{
-		return Found->Get();
-	}
-	TSharedPtr<FSlateBrush> Brush = MakeShared<FSlateBrush>();
-	Brush->DrawAs = ESlateBrushDrawType::Image;
-	Brush->ImageSize = FVector2D(Value(&UWB_AIDebugStyleProfile::RingWidth), Value(&UWB_AIDebugStyleProfile::RingWidth));
-	Brush->TintColor = Color(&UWB_AIDebugStyleProfile::Cut);
-	Brushes.Add(Key, Brush);
-	return Brush.Get();
+	const float Ring = Value(&UWB_AIDebugStyleProfile::RingWidth);
+	return FWB_ToolsStyle::Get().Solid(Color(&UWB_AIDebugStyleProfile::Cut), FVector2D(Ring, Ring));
 }
 
 // ---- Pieces ----
@@ -606,72 +576,18 @@ int32 SWB_AIInspectorPanel::ActiveRootIndex() const
 
 TSharedRef<SWidget> SWB_AIInspectorPanel::MakeSectionTitle(const FString& Title)
 {
-	return SNew(STextBlock)
-		.Text(Txt(Title.ToUpper()))
-		.Font(Font(false, Value(&UWB_AIDebugStyleProfile::SectionSize), TEXT("SemiBold")))
-		.ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::TextSecondary));
+	return FWB_ToolsStyle::Get().MakeSectionTitle(Txt(Title));
 }
 
 TSharedRef<SWidget> SWB_AIInspectorPanel::MakeCardFrame(TSharedRef<SWidget> Content)
 {
-	return SNew(SBorder)
-		.BorderImage(Rounded(Color(&UWB_AIDebugStyleProfile::Surface), Value(&UWB_AIDebugStyleProfile::CardRadius), Color(&UWB_AIDebugStyleProfile::Border), 1.f))
-		.Padding(0.f)
-		[
-			Content
-		];
+	return FWB_ToolsStyle::Get().MakeCard(Content);
 }
 
 TSharedRef<SWidget> SWB_AIInspectorPanel::MakeButton(const FString& Label, bool bEnabled, FOnClicked OnClicked, bool bChosen, TOptional<FLinearColor> TextColor,
 	const FString& ToolTip)
 {
-	const float Step = Value(&UWB_AIDebugStyleProfile::SpacingStep);
-	TSharedPtr<SButton> Button;
-	// Filled once the button exists: the content is built before SAssignNew assigns Button, a direct capture would stay empty (no hover shown).
-	const TSharedRef<TWeakPtr<SButton>> ButtonHolder = MakeShared<TWeakPtr<SButton>>();
-	TSharedRef<SWidget> Result = SNew(SBox)
-		.MinDesiredHeight(Value(&UWB_AIDebugStyleProfile::MinClickHeight))
-		.ToolTipText(ToolTip.IsEmpty() ? FText::GetEmpty() : Txt(ToolTip))
-		[
-			SAssignNew(Button, SButton)
-			.IsEnabled(bEnabled)
-			.ButtonStyle(FCoreStyle::Get(), "NoBorder")
-			.OnClicked(OnClicked)
-			.ContentPadding(0.f)
-			[
-				SNew(SBorder)
-				.BorderImage_Lambda([this, bChosen, ButtonHolder]()
-				{
-					// Hovered: lighter fill and an outline in the active color, so the pointer shows which button it is on. Pressed: dark active fill.
-					const TSharedPtr<SButton> Pinned = ButtonHolder->Pin();
-					const bool bLive = Pinned && Pinned->IsEnabled();
-					const bool bPressed = bLive && Pinned->IsPressed();
-					const bool bHovered = bLive && Pinned->IsHovered();
-					const FLinearColor Fill = bPressed ? Color(&UWB_AIDebugStyleProfile::ActiveBackground)
-						: bChosen ? Color(&UWB_AIDebugStyleProfile::Active)
-						: (bHovered ? Color(&UWB_AIDebugStyleProfile::ControlBorder) : Color(&UWB_AIDebugStyleProfile::SurfaceRaised));
-					return Rounded(Fill, Value(&UWB_AIDebugStyleProfile::ControlRadius),
-						(bHovered || bPressed) ? Color(&UWB_AIDebugStyleProfile::Active) : Color(&UWB_AIDebugStyleProfile::ControlBorder), bPressed ? 2.f : 1.f);
-				})
-				.Padding(Step * 3.f, Step * 1.5f)
-				.VAlign(VAlign_Center)
-				[
-					SNew(STextBlock)
-					.Text(Txt(Label))
-					.Font(Font(false, Value(&UWB_AIDebugStyleProfile::SmallSize), bChosen ? TEXT("SemiBold") : TEXT("Regular")))
-					.ColorAndOpacity_Lambda([this, bChosen, bEnabled, TextColor, ButtonHolder]() -> FSlateColor
-					{
-						// On the dark pressed fill, a chosen button keeps a light text.
-						const TSharedPtr<SButton> Pinned = ButtonHolder->Pin();
-						const bool bPressed = Pinned && Pinned->IsEnabled() && Pinned->IsPressed();
-						return (bChosen && !bPressed) ? Color(&UWB_AIDebugStyleProfile::TextOnColor)
-							: (!bEnabled ? Color(&UWB_AIDebugStyleProfile::TextDim) : TextColor.Get(Color(&UWB_AIDebugStyleProfile::TextPrimary)));
-					})
-				]
-			]
-		];
-	*ButtonHolder = Button;
-	return Result;
+	return FWB_ToolsStyle::Get().MakeButton(Txt(Label), bEnabled, OnClicked, bChosen, TextColor, Txt(ToolTip));
 }
 
 TSharedRef<SWidget> SWB_AIInspectorPanel::MakeStateShape(TAttribute<EWB_AIBranchStatus> Status, float Size)
@@ -1207,7 +1123,7 @@ void SWB_AIInspectorPanel::BuildToolbar()
 	const float Step = Value(&UWB_AIDebugStyleProfile::SpacingStep);
 	const float Small = Value(&UWB_AIDebugStyleProfile::SmallSize);
 	UWB_AIDebugSubsystem* Debug = UWB_AIInspectorLibrary::GetPIEDebug();
-	const UWB_AIDebugStyleProfile* Configured = GetDefault<UWB_ToolsDeveloperSettings>()->AIDebugStyle.Get();
+	const bool bStyleMissing = FWB_ToolsStyle::Get().IsProfileMissing();
 	const bool bInPIE = GEditor && GEditor->PlayWorld != nullptr;
 
 	TSharedRef<SWrapBox> Bar = SNew(SWrapBox).UseAllottedSize(false).PreferredSize_Lambda([this]() { return WrapWidth(ToolbarBox, Value(&UWB_AIDebugStyleProfile::SpacingStep) * 10.f); }).InnerSlotPadding(FVector2D(Step * 3.f, Step * 2.f));
@@ -1320,11 +1236,11 @@ void SWB_AIInspectorPanel::BuildToolbar()
 		];
 	}
 
-	if (!Configured)
+	if (bStyleMissing)
 	{
 		Bar->AddSlot().VAlign(VAlign_Center)
 		[
-			SNew(STextBlock).Text(LOCTEXT("NoStyle", "AI Debug Style not set (Project Settings > WB Tools): default charter"))
+			SNew(STextBlock).Text(LOCTEXT("NoStyle", "WB Tools Style not set (Project Settings > WB Tools > Style): default charter"))
 			.Font(Font(false, Small)).ColorAndOpacity(Color(&UWB_AIDebugStyleProfile::Cut))
 		];
 	}

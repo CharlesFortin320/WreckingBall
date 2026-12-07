@@ -5,8 +5,6 @@
 #include "HAL/IConsoleManager.h"
 #include "Match/FieldLayout/WB_FieldLayout.h"
 #include "Misc/MessageDialog.h"
-#include "Tools/WB_ToolsStyle.h"
-#include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SCheckBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Text/STextBlock.h"
@@ -15,62 +13,68 @@
 
 void SWB_FieldLayoutPanel::Construct(const FArguments& InArgs)
 {
-	auto MakeButton = [this](const FText& Label, const FText& Tip, FReply (SWB_FieldLayoutPanel::*Handler)()) -> TSharedRef<SWidget>
+	FWB_ToolsStyle& S = FWB_ToolsStyle::Get();
+	S.Reload();
+	const float Step = S.Step();
+
+	auto MakeButton = [this, &S](const FText& Label, const FText& Tip, FReply (SWB_FieldLayoutPanel::*Handler)()) -> TSharedRef<SWidget>
 	{
-		return SNew(SButton).Text(Label).ToolTipText(Tip).OnClicked(this, Handler);
+		return S.MakeButton(Label, true, FOnClicked::CreateSP(this, Handler), false, TOptional<FLinearColor>(), Tip);
 	};
 
 	ChildSlot
 	[
-		SNew(SVerticalBox)
-		+ SVerticalBox::Slot().AutoHeight().Padding(8.0f)
-		[
-			SNew(STextBlock)
-			.AutoWrapText(true)
-			.Text(LOCTEXT("Help", "Tactical layout of the open map (BP_FieldLayout): two boundary splines cut the field into Upper / Center / Lower bands, two zone boxes give each team its defensive half, the gap between them is neutral. Generate a default layout, adjust the splines and boxes by hand, then validate and save the map. Click a problem to select the actor at fault."))
-		]
-		+ SVerticalBox::Slot().AutoHeight().Padding(8.0f, 0.0f)
-		[
-			SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().AutoWidth().Padding(0.0f, 0.0f, 8.0f, 0.0f)
+		S.MakePanel(
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, Step * 3.f)
 			[
-				MakeButton(LOCTEXT("FindOrCreate", "Find or Create"), LOCTEXT("FindOrCreateTip", "Selects the field layout of the map, or creates one in the folder and sub-level given by the Sort Level rules."), &SWB_FieldLayoutPanel::OnFindOrCreateClicked)
+				S.MakeSecondaryText(LOCTEXT("Help", "Tactical layout of the open map (BP_FieldLayout): two boundary splines cut the field into Upper / Center / Lower bands, two zone boxes give each team its defensive half, the gap between them is neutral. Generate a default layout, adjust the splines and boxes by hand, then validate and save the map. Click a problem to select the actor at fault."))
 			]
-			+ SHorizontalBox::Slot().AutoWidth().Padding(0.0f, 0.0f, 8.0f, 0.0f)
+			+ SVerticalBox::Slot().AutoHeight()
 			[
-				MakeButton(LOCTEXT("Generate", "Generate Default Layout"), LOCTEXT("GenerateTip", "Bands in equal thirds between the two goals, one zone box per half with a neutral space. Asks before replacing an existing layout. Can be undone."), &SWB_FieldLayoutPanel::OnGenerateClicked)
-			]
-			+ SHorizontalBox::Slot().AutoWidth().Padding(0.0f, 0.0f, 16.0f, 0.0f)
-			[
-				MakeButton(LOCTEXT("Validate", "Validate"), LOCTEXT("ValidateTip", "Checks the layout: one per map, splines that do not cross and reach the NavMesh ends, band widths, boxes, goals, spawn points."), &SWB_FieldLayoutPanel::OnValidateClicked)
-			]
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-			[
-				SNew(SCheckBox)
-				.ToolTipText(LOCTEXT("DebugTip", "Console variable WB.FieldLayout.Debug: during Play, band ribbons on the floor and the band / zone of every character above its head."))
-				.IsChecked(this, &SWB_FieldLayoutPanel::GetDebugState)
-				.OnCheckStateChanged(this, &SWB_FieldLayoutPanel::OnDebugChanged)
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, Step * 2.f, 0.f)
 				[
-					SNew(STextBlock).Text(LOCTEXT("Debug", "Debug in Play"))
+					MakeButton(LOCTEXT("FindOrCreate", "Find or Create"), LOCTEXT("FindOrCreateTip", "Selects the field layout of the map, or creates one in the folder and sub-level given by the Sort Level rules."), &SWB_FieldLayoutPanel::OnFindOrCreateClicked)
+				]
+				+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, Step * 2.f, 0.f)
+				[
+					MakeButton(LOCTEXT("Generate", "Generate Default Layout"), LOCTEXT("GenerateTip", "Bands in equal thirds between the two goals, one zone box per half with a neutral space. Asks before replacing an existing layout. Can be undone."), &SWB_FieldLayoutPanel::OnGenerateClicked)
+				]
+				+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, Step * 4.f, 0.f)
+				[
+					MakeButton(LOCTEXT("Validate", "Validate"), LOCTEXT("ValidateTip", "Checks the layout: one per map, splines that do not cross and reach the NavMesh ends, band widths, boxes, goals, spawn points."), &SWB_FieldLayoutPanel::OnValidateClicked)
+				]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+				[
+					SNew(SCheckBox)
+					.Style(&S.CheckBoxStyle())
+					.ToolTipText(LOCTEXT("DebugTip", "Console variable WB.FieldLayout.Debug: during Play, band ribbons on the floor and the band / zone of every character above its head."))
+					.IsChecked(this, &SWB_FieldLayoutPanel::GetDebugState)
+					.OnCheckStateChanged(this, &SWB_FieldLayoutPanel::OnDebugChanged)
+					[
+						SNew(STextBlock).Text(LOCTEXT("Debug", "Debug in Play")).Font(S.BodyFont())
+					]
 				]
 			]
-		]
-		+ SVerticalBox::Slot().AutoHeight().Padding(8.0f)
-		[
-			SAssignNew(SummaryText, STextBlock).AutoWrapText(true)
-		]
-		+ SVerticalBox::Slot().AutoHeight().Padding(8.0f, 0.0f)
-		[
-			SAssignNew(MessagesText, STextBlock).AutoWrapText(true).ColorAndOpacity(WBToolsStyle::Dim)
-		]
-		+ SVerticalBox::Slot().FillHeight(1.0f).Padding(8.0f)
-		[
-			SAssignNew(ListView, SListView<TSharedPtr<FWB_FieldLayoutIssue>>)
-			.ListItemsSource(&Rows)
-			.SelectionMode(ESelectionMode::Single)
-			.OnGenerateRow(this, &SWB_FieldLayoutPanel::OnGenerateRow)
-			.OnSelectionChanged(this, &SWB_FieldLayoutPanel::OnIssueSelected)
-		]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, Step * 3.f, 0.f, Step * 2.f)
+			[
+				S.MakeStatusBlock(SAssignNew(SummaryText, STextBlock).AutoWrapText(true),
+					TAttribute<EWB_ToolsStatus>::CreateLambda([this]() { return SummaryStatus; }))
+			]
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				SAssignNew(MessagesText, STextBlock).AutoWrapText(true).Font(S.SmallFont())
+				.ColorAndOpacity(S.Color(&UWB_AIDebugStyleProfile::TextSecondary))
+			]
+			+ SVerticalBox::Slot().FillHeight(1.f).Padding(0.f, Step * 2.f, 0.f, 0.f)
+			[
+				SAssignNew(ListView, SListView<TSharedPtr<FWB_FieldLayoutIssue>>)
+				.ListItemsSource(&Rows)
+				.SelectionMode(ESelectionMode::Single)
+				.OnGenerateRow(this, &SWB_FieldLayoutPanel::OnGenerateRow)
+				.OnSelectionChanged(this, &SWB_FieldLayoutPanel::OnIssueSelected)
+			])
 	];
 	ShowReport(UWB_FieldLayoutLibrary::GetFieldLayoutState());
 }
@@ -128,28 +132,29 @@ void SWB_FieldLayoutPanel::ShowReport(const FWB_FieldLayoutReport& Report)
 	if (!Report.Layout)
 	{
 		SummaryText->SetText(LOCTEXT("NoLayout", "No field layout in the open map: click Find or Create, then Generate Default Layout."));
-		SummaryText->SetColorAndOpacity(WBToolsStyle::Warning);
+		SummaryStatus = EWB_ToolsStatus::Warning;
 	}
 	else
 	{
 		SummaryText->SetText(FText::Format(LOCTEXT("Summary", "{0} (in {1}): {2} error(s), {3} warning(s)."),
 			FText::FromString(Report.Layout->GetActorLabel()), FText::FromString(Report.LevelName), Report.NumErrors, Report.NumWarnings));
-		SummaryText->SetColorAndOpacity(Report.NumErrors > 0 ? FSlateColor(WBToolsStyle::Error) : (Report.NumWarnings > 0 ? FSlateColor(WBToolsStyle::Warning) : FSlateColor::UseForeground()));
+		SummaryStatus = Report.NumErrors > 0 ? EWB_ToolsStatus::Error : (Report.NumWarnings > 0 ? EWB_ToolsStatus::Warning : EWB_ToolsStatus::Success);
 	}
 	MessagesText->SetText(FText::FromString(FString::Join(Report.Messages, TEXT("\n"))));
 }
 
 TSharedRef<ITableRow> SWB_FieldLayoutPanel::OnGenerateRow(TSharedPtr<FWB_FieldLayoutIssue> Item, const TSharedRef<STableViewBase>& OwnerTable)
 {
+	FWB_ToolsStyle& S = FWB_ToolsStyle::Get();
 	const FString ActorLabel = Item->Actor ? Item->Actor->GetActorLabel() : FString(TEXT("-"));
 	const FString Text = FString::Printf(TEXT("%s  [%s]  %s"), Item->bIsError ? TEXT("Error") : TEXT("Warning"), *ActorLabel, *Item->Message);
 	return SNew(STableRow<TSharedPtr<FWB_FieldLayoutIssue>>, OwnerTable)
-	[
-		SNew(STextBlock)
-		.Text(FText::FromString(Text))
+		.Style(&S.ListRowStyle())
+		.Padding(FMargin(S.Step() * 2.f, S.Step()))
 		.ToolTipText(FText::FromString(Text))
-		.ColorAndOpacity(Item->bIsError ? WBToolsStyle::Error : WBToolsStyle::Warning)
-	];
+		[
+			S.MakeStatusLine(FText::FromString(Text), Item->bIsError ? EWB_ToolsStatus::Error : EWB_ToolsStatus::Warning, /*bWrap=*/false)
+		];
 }
 
 void SWB_FieldLayoutPanel::OnIssueSelected(TSharedPtr<FWB_FieldLayoutIssue> Item, ESelectInfo::Type SelectInfo)

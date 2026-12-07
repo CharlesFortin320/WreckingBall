@@ -4,8 +4,7 @@
 
 #include "Misc/MessageDialog.h"
 #include "Tools/WB_ToolsStyle.h"
-#include "Widgets/Input/SButton.h"
-#include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Text/STextBlock.h"
@@ -29,37 +28,46 @@ namespace WBSortLevelPanel
 		void Construct(const FArguments& InArgs, const TSharedRef<STableViewBase>& OwnerTable, TSharedPtr<FWB_SortLevelMove> InItem)
 		{
 			Item = InItem;
-			SMultiColumnTableRow::Construct(FSuperRowType::FArguments(), OwnerTable);
+			SMultiColumnTableRow::Construct(FSuperRowType::FArguments().Style(&FWB_ToolsStyle::Get().ListRowStyle()), OwnerTable);
 		}
 
 		virtual TSharedRef<SWidget> GenerateWidgetForColumn(const FName& ColumnName) override
 		{
+			FWB_ToolsStyle& S = FWB_ToolsStyle::Get();
 			const FWB_SortLevelMove& Move = *Item;
-			FString Text;
-			FSlateColor Color = FSlateColor::UseForeground();
+			const FMargin CellPadding = S.CellPadding();
 			if (ColumnName == ColumnActor)
 			{
-				Text = FString::Printf(TEXT("%s  (%s)"), *Move.ActorLabel, *Move.ActorClass);
-				Color = Move.bUnsorted ? FSlateColor(WBToolsStyle::Warning) : Color;
+				// An actor without rule (to 99_Unsorted) is a warning: amber square and amber text.
+				const FString Text = FString::Printf(TEXT("%s  (%s)"), *Move.ActorLabel, *Move.ActorClass);
+				if (Move.bUnsorted)
+				{
+					return SNew(SBox).Padding(CellPadding).ToolTipText(FText::FromString(Text))
+					[
+						S.MakeStatusLine(FText::FromString(Text), EWB_ToolsStatus::Warning, /*bWrap=*/false)
+					];
+				}
+				return SNew(SBox).Padding(CellPadding)[MakeText(Text, S.MonoFont(true), S.Color(&UWB_AIDebugStyleProfile::TextPrimary))];
 			}
-			else if (ColumnName == ColumnFrom)
+			if (ColumnName == ColumnFrom)
 			{
-				Text = FString::Printf(TEXT("%s  |  %s"), Move.FromFolder.IsEmpty() ? TEXT("(root)") : *Move.FromFolder, *Move.FromLevel);
-				Color = FSlateColor(WBToolsStyle::Dim);
+				const FString Text = FString::Printf(TEXT("%s  |  %s"), Move.FromFolder.IsEmpty() ? TEXT("(root)") : *Move.FromFolder, *Move.FromLevel);
+				return SNew(SBox).Padding(CellPadding)[MakeText(Text, S.MonoFont(true), S.Color(&UWB_AIDebugStyleProfile::TextSecondary))];
 			}
-			else if (ColumnName == ColumnTo)
+			if (ColumnName == ColumnTo)
 			{
-				Text = FString::Printf(TEXT("%s  |  %s"), *Move.ToFolder, *Move.ToLevel);
+				const FString Text = FString::Printf(TEXT("%s  |  %s"), *Move.ToFolder, *Move.ToLevel);
+				return SNew(SBox).Padding(CellPadding)[MakeText(Text, S.MonoFont(true), S.Color(&UWB_AIDebugStyleProfile::TextPrimary))];
 			}
-			else
-			{
-				Text = Move.Warning;
-				Color = FSlateColor(WBToolsStyle::Warning);
-			}
-			return SNew(STextBlock).Text(FText::FromString(Text)).ColorAndOpacity(Color).ToolTipText(FText::FromString(Text));
+			return SNew(SBox).Padding(CellPadding)[MakeText(Move.Warning, S.SmallFont(), S.StatusColor(EWB_ToolsStatus::Warning))];
 		}
 
 	private:
+		static TSharedRef<SWidget> MakeText(const FString& Text, const FSlateFontInfo& Font, const FLinearColor& Color)
+		{
+			return SNew(STextBlock).Text(FText::FromString(Text)).Font(Font).ColorAndOpacity(Color).ToolTipText(FText::FromString(Text));
+		}
+
 		TSharedPtr<FWB_SortLevelMove> Item;
 	};
 }
@@ -67,65 +75,65 @@ namespace WBSortLevelPanel
 void SWB_SortLevelPanel::Construct(const FArguments& InArgs)
 {
 	using namespace WBSortLevelPanel;
+	FWB_ToolsStyle& S = FWB_ToolsStyle::Get();
+	S.Reload();
+	const float Step = S.Step();
 
 	ChildSlot
 	[
-		SNew(SVerticalBox)
-		+ SVerticalBox::Slot().AutoHeight().Padding(8.0f)
-		[
-			SNew(STextBlock)
-			.AutoWrapText(true)
-			.Text(LOCTEXT("Help", "Puts every actor of the open map in its Outliner folder and sub-level (rules: Project Settings > Editor > WB Tools > Sort Level Rules). Grouped and attached actors are never moved. Preview first, then Apply, then save the map."))
-		]
-		+ SVerticalBox::Slot().AutoHeight().Padding(8.0f, 0.0f)
-		[
-			SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().AutoWidth().Padding(0.0f, 0.0f, 8.0f, 0.0f)
+		S.MakePanel(
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, Step * 3.f)
 			[
-				SNew(SButton)
-				.Text(LOCTEXT("Preview", "Preview"))
-				.ToolTipText(LOCTEXT("PreviewTip", "Lists what would move, without changing the map."))
-				.OnClicked(this, &SWB_SortLevelPanel::OnPreviewClicked)
+				S.MakeSecondaryText(LOCTEXT("Help", "Puts every actor of the open map in its Outliner folder and sub-level (rules: Project Settings > Editor > WB Tools > Sort Level Rules). Grouped and attached actors are never moved. Preview first, then Apply, then save the map."))
 			]
-			+ SHorizontalBox::Slot().AutoWidth()
+			+ SVerticalBox::Slot().AutoHeight()
 			[
-				SNew(SButton)
-				.Text(LOCTEXT("Apply", "Apply"))
-				.ToolTipText(LOCTEXT("ApplyTip", "Moves the actors listed by the preview."))
-				.IsEnabled_Lambda([this]() { return bHasPreview; })
-				.OnClicked(this, &SWB_SortLevelPanel::OnApplyClicked)
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, Step * 2.f, 0.f)
+				[
+					S.MakeButton(LOCTEXT("Preview", "Preview"), true, FOnClicked::CreateSP(this, &SWB_SortLevelPanel::OnPreviewClicked), false,
+						TOptional<FLinearColor>(), LOCTEXT("PreviewTip", "Lists what would move, without changing the map."))
+				]
+				+ SHorizontalBox::Slot().AutoWidth()
+				[
+					S.MakeButton(LOCTEXT("Apply", "Apply"), TAttribute<bool>::CreateLambda([this]() { return bHasPreview; }),
+						FOnClicked::CreateSP(this, &SWB_SortLevelPanel::OnApplyClicked), false,
+						TOptional<FLinearColor>(), LOCTEXT("ApplyTip", "Moves the actors listed by the preview."))
+				]
 			]
-		]
-		+ SVerticalBox::Slot().AutoHeight().Padding(8.0f)
-		[
-			SAssignNew(SummaryText, STextBlock).AutoWrapText(true)
-		]
-		+ SVerticalBox::Slot().AutoHeight().Padding(8.0f, 0.0f)
-		[
-			SAssignNew(WarningsText, STextBlock).AutoWrapText(true).ColorAndOpacity(WBToolsStyle::Warning)
-		]
-		+ SVerticalBox::Slot().FillHeight(1.0f).Padding(8.0f)
-		[
-			SAssignNew(ListView, SListView<TSharedPtr<FWB_SortLevelMove>>)
-			.ListItemsSource(&Rows)
-			.OnGenerateRow(this, &SWB_SortLevelPanel::OnGenerateRow)
-			.HeaderRow
-			(
-				SNew(SHeaderRow)
-				+ SHeaderRow::Column(ColumnActor).DefaultLabel(LOCTEXT("ColActor", "Actor")).FillWidth(0.25f)
-				+ SHeaderRow::Column(ColumnFrom).DefaultLabel(LOCTEXT("ColFrom", "From (folder | level)")).FillWidth(0.25f)
-				+ SHeaderRow::Column(ColumnTo).DefaultLabel(LOCTEXT("ColTo", "To (folder | level)")).FillWidth(0.25f)
-				+ SHeaderRow::Column(ColumnWarning).DefaultLabel(LOCTEXT("ColWarning", "To check")).FillWidth(0.25f)
-			)
-		]
-		+ SVerticalBox::Slot().AutoHeight().MaxHeight(160.0f).Padding(8.0f)
-		[
-			SNew(SScrollBox)
-			+ SScrollBox::Slot()
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, Step * 3.f, 0.f, Step * 2.f)
 			[
-				SAssignNew(GroupsText, STextBlock).AutoWrapText(true).ColorAndOpacity(WBToolsStyle::Dim)
+				SAssignNew(SummaryText, STextBlock).AutoWrapText(true).Font(S.BodyFont())
 			]
-		]
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				S.MakeStatusBlock(SAssignNew(WarningsText, STextBlock).AutoWrapText(true), EWB_ToolsStatus::Warning)
+			]
+			+ SVerticalBox::Slot().FillHeight(1.f).Padding(0.f, Step * 2.f)
+			[
+				SAssignNew(ListView, SListView<TSharedPtr<FWB_SortLevelMove>>)
+				.ListItemsSource(&Rows)
+				.OnGenerateRow(this, &SWB_SortLevelPanel::OnGenerateRow)
+				.HeaderRow
+				(
+					SNew(SHeaderRow)
+					.Style(&S.ListHeaderStyle())
+					+ S.MakeColumn(ColumnActor, LOCTEXT("ColActor", "Actor"), 0.25f)
+					+ S.MakeColumn(ColumnFrom, LOCTEXT("ColFrom", "From (folder | level)"), 0.25f)
+					+ S.MakeColumn(ColumnTo, LOCTEXT("ColTo", "To (folder | level)"), 0.25f)
+					+ S.MakeColumn(ColumnWarning, LOCTEXT("ColWarning", "To check"), 0.25f)
+				)
+			]
+			+ SVerticalBox::Slot().AutoHeight().MaxHeight(Step * 40.f)
+			[
+				SNew(SScrollBox)
+				+ SScrollBox::Slot()
+				[
+					SAssignNew(GroupsText, STextBlock).AutoWrapText(true).Font(S.MonoFont(true))
+					.ColorAndOpacity(S.Color(&UWB_AIDebugStyleProfile::TextSecondary))
+				]
+			])
 	];
 	SummaryText->SetText(LOCTEXT("NoPreview", "Click Preview to read the map."));
 }

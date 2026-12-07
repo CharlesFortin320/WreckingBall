@@ -10,6 +10,7 @@
 #include "Tools/FieldLayout/WB_FieldLayoutLibrary.h"
 #include "Tools/Gym/WB_GymSelectorLibrary.h"
 #include "Tools/Menu/WB_ToolsMenu.h"
+#include "Tools/WB_ToolsStyle.h"
 #include "Tools/WB_ToolsToolset.h"
 
 /** Editor module of Wrecking Ball: registers the project's MCP toolsets and the WB Tools editor menu. */
@@ -35,6 +36,7 @@ public:
 		FWB_CollectionsUI::Unregister();
 		UWB_CollectionsLibrary::UnregisterAssetRegistryTags();
 		FWB_ToolsMenu::Unregister();
+		FWB_ToolsStyle::Shutdown();
 		UToolsetRegistry::UnregisterToolsetClass(UWB_ToolsToolset::StaticClass());
 		UToolsetRegistry::UnregisterToolsetClass(UWB_RetargetToolset::StaticClass());
 	}

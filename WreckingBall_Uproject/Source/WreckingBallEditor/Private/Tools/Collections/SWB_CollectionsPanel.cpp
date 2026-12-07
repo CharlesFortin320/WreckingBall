@@ -3,10 +3,9 @@
 #include "Tools/Collections/SWB_CollectionsPanel.h"
 
 #include "Misc/Paths.h"
-#include "Styling/AppStyle.h"
 #include "Tools/WB_ToolsStyle.h"
-#include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SCheckBox.h"
+#include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Text/STextBlock.h"
@@ -29,23 +28,34 @@ namespace WBCollectionsPanel
 		void Construct(const FArguments& InArgs, const TSharedRef<STableViewBase>& OwnerTable, TSharedPtr<FWB_CollectionChange> InItem)
 		{
 			Item = InItem;
-			SMultiColumnTableRow::Construct(FSuperRowType::FArguments(), OwnerTable);
+			SMultiColumnTableRow::Construct(FSuperRowType::FArguments().Style(&FWB_ToolsStyle::Get().ListRowStyle()), OwnerTable);
 		}
 
 		virtual TSharedRef<SWidget> GenerateWidgetForColumn(const FName& ColumnName) override
 		{
+			FWB_ToolsStyle& S = FWB_ToolsStyle::Get();
 			if (ColumnName == ColumnChange)
 			{
-				return SNew(STextBlock)
-					.Text(Item->bAdded ? LOCTEXT("Added", "+ add") : LOCTEXT("Removed", "- remove"))
-					.ColorAndOpacity(Item->bAdded ? FSlateColor::UseForeground() : FSlateColor(WBToolsStyle::Warning));
+				// Added: green disc. Removed: amber square (the asset leaves a collection).
+				return SNew(SBox).Padding(S.CellPadding())
+				[
+					S.MakeStatusLine(Item->bAdded ? LOCTEXT("Added", "+ add") : LOCTEXT("Removed", "- remove"),
+						Item->bAdded ? EWB_ToolsStatus::Success : EWB_ToolsStatus::Warning, /*bWrap=*/false)
+				];
 			}
 			if (ColumnName == ColumnCollection)
 			{
-				return SNew(STextBlock).Text(FText::FromString(Item->Collection));
+				return SNew(SBox).Padding(S.CellPadding())
+				[
+					SNew(STextBlock).Text(FText::FromString(Item->Collection)).Font(S.MonoFont(true))
+				];
 			}
 			const FString Name = FPaths::GetBaseFilename(Item->Asset);
-			return SNew(STextBlock).Text(FText::FromString(Name)).ToolTipText(FText::FromString(Item->Asset)).ColorAndOpacity(WBToolsStyle::Dim);
+			return SNew(SBox).Padding(S.CellPadding())
+			[
+				SNew(STextBlock).Text(FText::FromString(Name)).ToolTipText(FText::FromString(Item->Asset)).Font(S.MonoFont(true))
+				.ColorAndOpacity(S.Color(&UWB_AIDebugStyleProfile::TextSecondary))
+			];
 		}
 
 	private:
@@ -56,67 +66,68 @@ namespace WBCollectionsPanel
 void SWB_CollectionsPanel::Construct(const FArguments& InArgs)
 {
 	using namespace WBCollectionsPanel;
+	FWB_ToolsStyle& S = FWB_ToolsStyle::Get();
+	S.Reload();
+	const float Step = S.Step();
 
 	ChildSlot
 	[
-		SNew(SVerticalBox)
-		+ SVerticalBox::Slot().AutoHeight().Padding(8.0f)
-		[
-			SNew(STextBlock)
-			.AutoWrapText(true)
-			.Text(LOCTEXT("Help", "Builds your local collections from the collection tags (Collection.*). Check the master tags you want to see: unchecked ones are removed from your collections. Tag a Blueprint or a Data Asset with the Collections button of its editor, or right-click > Collection Tags... in the Content Browser."))
-		]
-		+ SVerticalBox::Slot().AutoHeight().Padding(8.0f, 0.0f)
-		[
-			SNew(STextBlock).Font(FAppStyle::GetFontStyle(TEXT("HeadingExtraSmall"))).Text(LOCTEXT("Masters", "Master tags"))
-		]
-		+ SVerticalBox::Slot().AutoHeight().Padding(16.0f, 4.0f, 8.0f, 8.0f)
-		[
-			SAssignNew(MasterTagsBox, SVerticalBox)
-		]
-		+ SVerticalBox::Slot().AutoHeight().Padding(8.0f, 0.0f)
-		[
-			SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().AutoWidth().Padding(0.0f, 0.0f, 8.0f, 0.0f)
+		S.MakePanel(
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, Step * 3.f)
 			[
-				SNew(SButton)
-				.Text(LOCTEXT("Preview", "Preview"))
-				.ToolTipText(LOCTEXT("PreviewTip", "Lists what the update would change, without changing your collections."))
-				.OnClicked_Lambda([this]() { ShowReport(UWB_CollectionsLibrary::PreviewCollections()); return FReply::Handled(); })
+				S.MakeSecondaryText(LOCTEXT("Help", "Builds your local collections from the collection tags (Collection.*). Check the master tags you want to see: unchecked ones are removed from your collections. Tag a Blueprint or a Data Asset with the Collections button of its editor, or right-click > Collection Tags... in the Content Browser."))
 			]
-			+ SHorizontalBox::Slot().AutoWidth()
+			+ SVerticalBox::Slot().AutoHeight()
 			[
-				SNew(SButton)
-				.Text(LOCTEXT("Update", "Update Collections"))
-				.ToolTipText(LOCTEXT("UpdateTip", "Builds your local collections from the tags."))
-				.OnClicked_Lambda([this]() { ShowReport(UWB_CollectionsLibrary::UpdateCollections()); return FReply::Handled(); })
+				S.MakeToolSectionTitle(LOCTEXT("Masters", "Master tags"))
 			]
-		]
-		+ SVerticalBox::Slot().AutoHeight().Padding(8.0f)
-		[
-			SAssignNew(SummaryText, STextBlock).AutoWrapText(true)
-		]
-		+ SVerticalBox::Slot().AutoHeight().MaxHeight(140.0f).Padding(8.0f, 0.0f)
-		[
-			SNew(SScrollBox)
-			+ SScrollBox::Slot()
+			+ SVerticalBox::Slot().AutoHeight().Padding(Step * 2.f, Step, 0.f, Step * 3.f)
 			[
-				SAssignNew(WarningsText, STextBlock).AutoWrapText(true).ColorAndOpacity(WBToolsStyle::Warning)
+				SAssignNew(MasterTagsBox, SVerticalBox)
 			]
-		]
-		+ SVerticalBox::Slot().FillHeight(1.0f).Padding(8.0f)
-		[
-			SAssignNew(ListView, SListView<TSharedPtr<FWB_CollectionChange>>)
-			.ListItemsSource(&Rows)
-			.OnGenerateRow(this, &SWB_CollectionsPanel::OnGenerateRow)
-			.HeaderRow
-			(
-				SNew(SHeaderRow)
-				+ SHeaderRow::Column(ColumnChange).DefaultLabel(LOCTEXT("ColChange", "Change")).FillWidth(0.12f)
-				+ SHeaderRow::Column(ColumnCollection).DefaultLabel(LOCTEXT("ColCollection", "Collection")).FillWidth(0.25f)
-				+ SHeaderRow::Column(ColumnAsset).DefaultLabel(LOCTEXT("ColAsset", "Asset")).FillWidth(0.63f)
-			)
-		]
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, Step * 2.f, 0.f)
+				[
+					S.MakeButton(LOCTEXT("Preview", "Preview"), true,
+						FOnClicked::CreateLambda([this]() { ShowReport(UWB_CollectionsLibrary::PreviewCollections()); return FReply::Handled(); }), false,
+						TOptional<FLinearColor>(), LOCTEXT("PreviewTip", "Lists what the update would change, without changing your collections."))
+				]
+				+ SHorizontalBox::Slot().AutoWidth()
+				[
+					S.MakeButton(LOCTEXT("Update", "Update Collections"), true,
+						FOnClicked::CreateLambda([this]() { ShowReport(UWB_CollectionsLibrary::UpdateCollections()); return FReply::Handled(); }), false,
+						TOptional<FLinearColor>(), LOCTEXT("UpdateTip", "Builds your local collections from the tags."))
+				]
+			]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, Step * 3.f, 0.f, Step * 2.f)
+			[
+				SAssignNew(SummaryText, STextBlock).AutoWrapText(true).Font(S.BodyFont())
+			]
+			+ SVerticalBox::Slot().AutoHeight().MaxHeight(Step * 35.f)
+			[
+				SNew(SScrollBox)
+				+ SScrollBox::Slot()
+				[
+					S.MakeStatusBlock(SAssignNew(WarningsText, STextBlock).AutoWrapText(true), EWB_ToolsStatus::Warning)
+				]
+			]
+			+ SVerticalBox::Slot().FillHeight(1.f).Padding(0.f, Step * 2.f, 0.f, 0.f)
+			[
+				SAssignNew(ListView, SListView<TSharedPtr<FWB_CollectionChange>>)
+				.ListItemsSource(&Rows)
+				.OnGenerateRow(this, &SWB_CollectionsPanel::OnGenerateRow)
+				.HeaderRow
+				(
+					SNew(SHeaderRow)
+					.Style(&S.ListHeaderStyle())
+					+ S.MakeColumn(ColumnChange, LOCTEXT("ColChange", "Change"), 0.12f)
+					+ S.MakeColumn(ColumnCollection, LOCTEXT("ColCollection", "Collection"), 0.25f)
+					+ S.MakeColumn(ColumnAsset, LOCTEXT("ColAsset", "Asset"), 0.63f)
+				)
+			])
 	];
 	RebuildMasterTags();
 	SummaryText->SetText(LOCTEXT("NoPreview", "Check the master tags, then Preview or Update Collections."));
@@ -124,25 +135,27 @@ void SWB_CollectionsPanel::Construct(const FArguments& InArgs)
 
 void SWB_CollectionsPanel::RebuildMasterTags()
 {
+	FWB_ToolsStyle& S = FWB_ToolsStyle::Get();
 	MasterTagsBox->ClearChildren();
 	const TArray<FGameplayTag> Masters = UWB_CollectionsLibrary::GetMasterTags();
 	if (Masters.Num() == 0)
 	{
 		MasterTagsBox->AddSlot().AutoHeight()
 		[
-			SNew(STextBlock).ColorAndOpacity(WBToolsStyle::Warning).Text(LOCTEXT("NoMasters", "No master tag: add children to the collection root tag (Project Settings > Gameplay Tags)."))
+			S.MakeStatusLine(LOCTEXT("NoMasters", "No master tag: add children to the collection root tag (Project Settings > Gameplay Tags)."), EWB_ToolsStatus::Warning)
 		];
 		return;
 	}
 	for (const FGameplayTag& Master : Masters)
 	{
-		MasterTagsBox->AddSlot().AutoHeight().Padding(0.0f, 1.0f)
+		MasterTagsBox->AddSlot().AutoHeight().Padding(0.f, S.Step() * 0.5f)
 		[
 			SNew(SCheckBox)
+			.Style(&S.CheckBoxStyle())
 			.IsChecked_Lambda([Master]() { return UWB_CollectionsLibrary::IsMasterTagEnabled(Master) ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
 			.OnCheckStateChanged_Lambda([Master](ECheckBoxState State) { UWB_CollectionsLibrary::SetMasterTagEnabled(Master, State == ECheckBoxState::Checked); })
 			[
-				SNew(STextBlock).Text(FText::FromString(Master.ToString()))
+				SNew(STextBlock).Text(FText::FromString(Master.ToString())).Font(S.MonoFont())
 			]
 		];
 	}

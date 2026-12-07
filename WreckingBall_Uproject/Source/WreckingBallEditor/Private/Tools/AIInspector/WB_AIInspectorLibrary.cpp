@@ -46,7 +46,7 @@ UWB_AIDebugSubsystem* UWB_AIInspectorLibrary::GetPIEDebug()
 	if (Debug && !Debug->GetStyle())
 	{
 		// The runtime features of the tools read the charter of the WB Tools settings (missing: they stay off and warn, see the subsystem).
-		Debug->SetStyle(GetDefault<UWB_ToolsDeveloperSettings>()->AIDebugStyle.LoadSynchronous());
+		Debug->SetStyle(GetDefault<UWB_ToolsDeveloperSettings>()->ToolsStyle.LoadSynchronous());
 	}
 	return Debug;
 }

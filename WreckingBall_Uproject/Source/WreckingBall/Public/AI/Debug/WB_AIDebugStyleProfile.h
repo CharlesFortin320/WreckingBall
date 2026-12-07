@@ -6,8 +6,110 @@
 #include "WB_AIDebugStyleProfile.generated.h"
 
 /**
- * Visual charter of the AI debug tools (design-outils-debug-ia.md, validated 2026-11-29): colors, fonts, text sizes, radii and spacings of the
- * WB Tools AI Inspector panel and of the future in-game overlay. One asset (DA_AIDebugStyle_Default) read by both: never a color in a widget.
+ * Look of one level of header in the WB Tools panels (not the AI Inspector): section titles (LEVELS, DEBUG KEYS...) and group headers of
+ * the lists (OFFICIAL LEVELS (6), a command category...). Sizes in pixels of the mockup at 100 %.
+ */
+USTRUCT(BlueprintType)
+struct WRECKINGBALL_API FWB_ToolsHeaderStyle
+{
+	GENERATED_BODY()
+
+	/** Text size. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Header", meta = (ClampMin = "6"))
+	float Size = 13.f;
+
+	/** Typeface of the font: Regular, Medium, SemiBold or Bold (Inter); Regular or Medium with the mono font. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Header")
+	FName Typeface = TEXT("Bold");
+
+	/** Use the mono font (JetBrains Mono) instead of the text font (Inter). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Header")
+	bool bMono = false;
+
+	/** Color of the text. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Header")
+	FLinearColor TextColor = FLinearColor::White;
+
+	/** Color of the count after the title of a group header, e.g. the (6) of OFFICIAL LEVELS (6). Not used by the section titles. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Header")
+	FLinearColor CountColor = FLinearColor::Gray;
+
+	/** Color of the accent stripe at the left of the header. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Header")
+	FLinearColor AccentColor = FLinearColor::Transparent;
+
+	/** Width of the accent stripe (0: no stripe). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Header", meta = (ClampMin = "0"))
+	float AccentWidth = 0.f;
+
+	/** Background band behind the whole header row (alpha 0: no band). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Header")
+	FLinearColor BandColor = FLinearColor::Transparent;
+
+	/** Write the title in capitals. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Header")
+	bool bUpperCase = true;
+
+	/** Extra space between the letters, in thousandths of the font size (0: normal). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Header")
+	int32 LetterSpacing = 0;
+
+	/** Space above the header, to separate it from what comes before. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Header", meta = (ClampMin = "0"))
+	float MarginTop = 8.f;
+
+	/** Space under the header. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Header", meta = (ClampMin = "0"))
+	float MarginBottom = 4.f;
+
+	/** Vertical padding inside the band (around the text). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Header", meta = (ClampMin = "0"))
+	float PaddingV = 4.f;
+
+	/** Space between the accent stripe (or the left edge) and the text. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Header", meta = (ClampMin = "0"))
+	float PaddingH = 8.f;
+
+	/** Class defaults of the section titles: large, bold, primary text, violet accent stripe. */
+	static FWB_ToolsHeaderStyle MakeSectionTitleDefaults()
+	{
+		FWB_ToolsHeaderStyle Style;
+		Style.Size = 16.f;
+		Style.Typeface = TEXT("Bold");
+		Style.TextColor = FLinearColor(FColor(0xE6, 0xE8, 0xEB));
+		Style.CountColor = FLinearColor(FColor(0x9A, 0xA1, 0xAB));
+		Style.AccentColor = FLinearColor(FColor(0xA7, 0x8B, 0xFA));
+		Style.AccentWidth = 3.f;
+		Style.LetterSpacing = 60;
+		Style.MarginTop = 12.f;
+		Style.MarginBottom = 4.f;
+		Style.PaddingV = 2.f;
+		Style.PaddingH = 8.f;
+		return Style;
+	}
+
+	/** Class defaults of the group headers of the lists: bold violet text on a raised band, count in grey. */
+	static FWB_ToolsHeaderStyle MakeGroupHeaderDefaults()
+	{
+		FWB_ToolsHeaderStyle Style;
+		Style.Size = 13.f;
+		Style.Typeface = TEXT("Bold");
+		Style.TextColor = FLinearColor(FColor(0xA7, 0x8B, 0xFA));
+		Style.CountColor = FLinearColor(FColor(0x9A, 0xA1, 0xAB));
+		Style.BandColor = FLinearColor(FColor(0x26, 0x2A, 0x31));
+		Style.LetterSpacing = 40;
+		Style.MarginTop = 8.f;
+		Style.MarginBottom = 0.f;
+		Style.PaddingV = 4.f;
+		Style.PaddingH = 8.f;
+		return Style;
+	}
+};
+
+/**
+ * Visual charter of the WB Tools (design-outils-debug-ia.md, validated 2026-11-29; devis harmonisation-wb-tools): colors, fonts, text sizes, radii
+ * and spacings of every WB Tools panel and of the future in-game overlay, plus the settings of the AI debug tools (God View, labels, 3D layers).
+ * One asset (DA_AIDebugStyle_Default, Project Settings > Editor > WB Tools > Style) read by all of them: never a color in a widget.
  * Sizes in pixels of the mockup at 100 %.
  */
 UCLASS(BlueprintType, meta = (WBCollection = "Collection.Tools"))
@@ -78,11 +180,15 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Colors|States")
 	FLinearColor ActiveBackground = FLinearColor(FColor(0x24, 0x1D, 0x3D));
 
-	/** Cut by the debug: square, Off position, struck title. */
+	/** Cut by the debug (square, Off position, struck title); in the other WB Tools, a warning or a setting that cuts something. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Colors|States")
 	FLinearColor Cut = FLinearColor(FColor(0xF5, 0xC5, 0x24));
 
-	/** Condition true (check mark of the hover). */
+	/** Must not stay like this: invalid input, key in conflict, layout error, map committed in gym mode (ring shape). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Colors|States")
+	FLinearColor Error = FLinearColor(FColor(0xF8, 0x71, 0x71));
+
+	/** Condition true (check mark of the hover); in the other WB Tools, a success or a valid state. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Colors|States")
 	FLinearColor ConditionTrue = FLinearColor(FColor(0x7E, 0xE2, 0xA8));
 
@@ -131,6 +237,16 @@ public:
 	/** Slate font size of one pixel of the mockup (Slate sizes are points: 0.75 at 96 dpi). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fonts|Sizes", meta = (ClampMin = "0.1"))
 	float PixelToFontSize = 0.75f;
+
+	// ---- WB Tools headers (amendment of the devis harmonisation-wb-tools; the AI Inspector keeps SectionSize) ----
+
+	/** Section titles of the WB Tools panels (LEVELS, DEBUG KEYS, GYM, MASTER TAGS...). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "WB Tools Headers")
+	FWB_ToolsHeaderStyle ToolSectionTitle = FWB_ToolsHeaderStyle::MakeSectionTitleDefaults();
+
+	/** Group headers inside the lists of the WB Tools panels (OFFICIAL LEVELS (6), GYMS, a command category...). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "WB Tools Headers")
+	FWB_ToolsHeaderStyle GroupHeader = FWB_ToolsHeaderStyle::MakeGroupHeaderDefaults();
 
 	// ---- Shapes and spacing ----
 
