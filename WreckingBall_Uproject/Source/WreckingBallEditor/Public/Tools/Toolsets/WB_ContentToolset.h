@@ -15,7 +15,7 @@
 /**
  * WB Tools of the project content for the MCP agent (devis systematisation-wb-tools): collection tags and local collections, debug keys and
  * WB.* commands, the WB Tools Python scripts (Content/Python/WBTools), the same tools as the WB Tools > Content and Debug menus, and the
- * interfaces and the function signatures of a Blueprint (no menu entry: the MCP Blueprint tools cannot do it).
+ * interfaces, the function signatures and the enums of a Blueprint (no menu entry: the MCP Blueprint tools cannot do it).
  */
 UCLASS(BlueprintType, Hidden)
 class UWB_ContentToolset : public UToolsetDefinition
@@ -106,4 +106,16 @@ public:
 	 */
 	UFUNCTION(meta = (AICallable), Category = "WB Tools|Blueprint Signatures")
 	static FWB_ToolResult RefreshAllNodes(UBlueprint* Blueprint);
+
+	/**
+	 * Replaces a Blueprint enum with another enum (e.g. a C++ UENUM) everywhere in a Blueprint: variables, parameters, pins, Switch and
+	 * Select nodes. Values are matched by display name, never by index; links and default values are kept. Then refreshes and compiles.
+	 * Run it on every Blueprint that references the old enum, declaring Blueprints first. Save after.
+	 * @param Blueprint The Blueprint asset to update.
+	 * @param OldEnum The enum to replace, e.g. /Game/Blueprint/Impact/E_Wallside.E_Wallside.
+	 * @param NewEnum The new enum, e.g. /Script/WreckingBall.EWB_WallSide.
+	 * @return Success with the counts, Warning when the compile has errors, or Error (a value has no match: nothing changed).
+	 */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|Blueprint Signatures")
+	static FWB_ToolResult ReplaceEnum(UBlueprint* Blueprint, UEnum* OldEnum, UEnum* NewEnum);
 };

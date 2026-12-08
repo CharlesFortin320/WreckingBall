@@ -72,3 +72,8 @@ FWB_ToolResult UWB_ContentToolset::RefreshAllNodes(UBlueprint* Blueprint)
 {
 	return UWB_BlueprintSignatureLibrary::RefreshAllNodes(Blueprint);
 }
+
+FWB_ToolResult UWB_ContentToolset::ReplaceEnum(UBlueprint* Blueprint, UEnum* OldEnum, UEnum* NewEnum)
+{
+	return UWB_BlueprintSignatureLibrary::ReplaceEnum(Blueprint, OldEnum, NewEnum);
+}

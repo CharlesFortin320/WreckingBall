@@ -281,3 +281,25 @@ La partie 1 couvre la struct, les types d'impact, l'interface de réception et l
 - **PIE** sur `Lv_000_Soccerfield` : aucune erreur.
 - **Le lead a testé en jeu** : le Dash et le kick cassent les murs et agissent sur un personnage comme avant, et le tir du ballon casse le décor.
 - **Décision du lead** : le scan du ballon garde la vitesse le long de la normale (un tir qui frôle casse peu).
+
+## Lot D3 — Données d'impact et dégâts, partie 2 : enums (2026-12-08)
+
+### C++ (module `WreckingBallEditor`, une compilation éditeur fermé : réussie)
+- Nouvel outil MCP `ReplaceEnum` dans `WB_ContentToolset`, avec sa logique dans `UWB_BlueprintSignatureLibrary`. Il remplace un enum par un autre partout dans un Blueprint :
+  - variables membres et locales, paramètres de fonctions, d'events et de dispatchers, et tout pin typé avec l'ancien enum ;
+  - nodes construits sur l'enum (Switch, Select, littéraux…) : leurs pins de valeur sont renommés, donc les liens restent ;
+  - les valeurs sont associées **par nom affiché, jamais par index** (l'ordre interne d'un enum Blueprint peut différer, voir lot 0) ;
+  - si une valeur n'a pas d'équivalent, rien ne change.
+
+### Blueprints et assets
+- `E_DestructibleState` → `EWB_DestructibleState` dans `BP_Destructible_Base` (variable `CurrentState`, paramètre `NewState`, `GetStateForHealth`, 2 Switch, NotEqual), `BP_Destructible_Glass` et `BP_GenericCharacter` (`TryDashRecoil`).
+- `E_Wallside` → `EWB_WallSide` dans `BP_Destructible_Wall_Base` (variable `LastHitSide`, `GetImpactSide`, Switch de `BreakSideAtImpact`).
+- **Supprimés** : `E_DestructibleState` et `E_Wallside` (aucun référenceur).
+- Deux corrections après le passage de l'outil :
+  - `BP_Destructible_Glass.ShatterFromParentDestroyed` : la valeur littérale de l'appel `SetDestructibleState` a été remise à `Intact` quand la base a été recompilée avant Glass. Elle est remise à `Destroyed` ;
+  - les valeurs par défaut des variables retypées étaient `EWB_MAX` dans les CDO, parce que la compilation recopie l'ancienne valeur, qui n'existe pas dans le nouvel enum. Elles sont remises à `Intact` et `None`. Aucun enfant ni aucune map ne stockait sa propre valeur.
+
+### Vérifié
+- **Compilation** : les 18 Blueprints de destruction, `BP_GenericCharacter`, `BP_SoccerPlayer` et les 7 `BP_GRP_*` compilent sans erreur.
+- **PIE** sur `Lv_000_Soccerfield` (gym 7, destruction activée, environ 60 s avec bots) : aucune erreur.
+- **À tester par le lead** : un mur, une vitre, une colonne et une porte passent bien d'Intact à Damaged puis à Destroyed, la vitre casse avec son parent, et les fissures d'un mur apparaissent du bon côté.
