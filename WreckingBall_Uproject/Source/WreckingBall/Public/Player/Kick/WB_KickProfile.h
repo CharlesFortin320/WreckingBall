@@ -4,6 +4,9 @@
 #include "Engine/DataAsset.h"
 #include "WB_KickProfile.generated.h"
 
+class UWB_PhysicsProfile;
+class UWB_DestructibleProfile_Base;
+
 /**
  * Kick and throw charge settings of the player (DA_Kick_Default, set on the UWB_PlayerCommandComponent of BP_GenericCharacter).
  * Read by BPC_HeldObjectActions: the charge rises from the weak kick (tap) to the full kick (held KickChargeTime), and the kick impulse is
@@ -42,11 +45,11 @@ public:
 
 	/** Simulation input, never read by the game: ball kicked in the preview (a DA_BallPhysics_*: mass, KickImpulse, MaxKickSpeed, loft, damage). */
 	UPROPERTY(EditAnywhere, Category = "Kick|Preview|1 - Simulation Inputs")
-	TObjectPtr<UPrimaryDataAsset> SimulatedBallPhysics;
+	TObjectPtr<UWB_PhysicsProfile> SimulatedBallPhysics;
 
 	/** Simulation input, never read by the game: wall hit head-on by the kicked ball (a destructible profile: MaxHealth, MinDamagePerHit, energy curve). */
 	UPROPERTY(EditAnywhere, Category = "Kick|Preview|1 - Simulation Inputs")
-	TObjectPtr<UPrimaryDataAsset> SimulatedWall;
+	TObjectPtr<UWB_DestructibleProfile_Base> SimulatedWall;
 
 	/** Mass in kg read from SimulatedBallPhysics. Read-only, refreshed on each edit of this asset (or when it opens). */
 	UPROPERTY(VisibleAnywhere, Transient, Category = "Kick|Preview|2 - Read From the Simulated Assets")

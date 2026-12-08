@@ -1,9 +1,9 @@
 #include "Player/Pass/WB_PassProfile.h"
 
-#include "Data/WB_DataReadLibrary.h"
+#include "Impact/Interface/WB_ImpactSourceInterface.h"
+#include "Impact/Profile/WB_PhysicsProfile.h"
 #include "Player/Charge/WB_ChargeLibrary.h"
 #include "GameFramework/Actor.h"
-#include "UObject/UnrealType.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogWBPass, Log, All);
 
@@ -93,53 +93,13 @@ FVector UWB_PassProfile::ApplyPassLoft(FVector FlatVelocity, float Charge) const
 bool UWB_PassProfile::ReadBallMaxKickSpeed(const AActor* Ball, float& OutMaxKickSpeed) const
 {
 	OutMaxKickSpeed = 0.f;
-	UFunction* Function = Ball ? Ball->FindFunction(PhysicsProfileFunction) : nullptr;
-	if (!Function)
-	{
-		UE_LOG(LogWBPass, Warning, TEXT("%s: %s has no function '%s' (PhysicsProfileFunction). Pass refused."), *GetName(), *GetNameSafe(Ball), *PhysicsProfileFunction.ToString());
-		return false;
-	}
-
-	// Calls the Blueprint function and reads its first object output (the profile).
-	uint8* Params = static_cast<uint8*>(FMemory_Alloca(FMath::Max<int32>(Function->ParmsSize, 1)));
-	FMemory::Memzero(Params, Function->ParmsSize);
-	for (TFieldIterator<FProperty> It(Function); It && It->HasAnyPropertyFlags(CPF_Parm); ++It)
-	{
-		It->InitializeValue_InContainer(Params);
-	}
-	const_cast<AActor*>(Ball)->ProcessEvent(Function, Params);
-
-	UObject* Profile = nullptr;
-	for (TFieldIterator<FProperty> It(Function); It && It->HasAnyPropertyFlags(CPF_Parm); ++It)
-	{
-		if (const FObjectPropertyBase* ObjectProperty = CastField<FObjectPropertyBase>(*It))
-		{
-			if (!Profile && ObjectProperty->HasAnyPropertyFlags(CPF_OutParm | CPF_ReturnParm))
-			{
-				Profile = ObjectProperty->GetObjectPropertyValue_InContainer(Params);
-			}
-		}
-	}
-	for (TFieldIterator<FProperty> It(Function); It && It->HasAnyPropertyFlags(CPF_Parm); ++It)
-	{
-		It->DestroyValue_InContainer(Params);
-	}
-
+	const UWB_PhysicsProfile* Profile = IWB_ImpactSourceInterface::GetProfileOf(const_cast<AActor*>(Ball));
 	if (!Profile)
 	{
-		UE_LOG(LogWBPass, Warning, TEXT("%s: %s returned no physics profile. Pass refused."), *GetName(), *GetNameSafe(Ball));
+		UE_LOG(LogWBPass, Warning, TEXT("%s: %s is not an impact source with a physics profile (UWB_ImpactSourceInterface). Pass refused."), *GetName(), *GetNameSafe(Ball));
 		return false;
 	}
-	const FNumericProperty* Property = FindFProperty<FNumericProperty>(Profile->GetClass(), MaxKickSpeedVariable);
-	if (!Property)
-	{
-		UE_LOG(LogWBPass, Warning, TEXT("%s: no number variable '%s' on %s (MaxKickSpeedVariable). Pass refused."), *GetName(), *MaxKickSpeedVariable.ToString(), *Profile->GetName());
-		return false;
-	}
-	const void* Value = Property->ContainerPtrToValuePtr<void>(Profile);
-	OutMaxKickSpeed = Property->IsFloatingPoint()
-		? static_cast<float>(Property->GetFloatingPointPropertyValue(Value))
-		: static_cast<float>(Property->GetSignedIntPropertyValue(Value));
+	OutMaxKickSpeed = static_cast<float>(Profile->MaxKickSpeed);
 	return true;
 }
 
@@ -183,8 +143,7 @@ void UWB_PassProfile::ComputeTravel(float Speed, float Distance, float& OutTime,
 
 void UWB_PassProfile::RefreshPreview()
 {
-	PreviewBallMaxKickSpeed = 0.f;
-	UWB_DataReadLibrary::ReadNumber(SimulatedBallPhysics, MaxKickSpeedVariable, PreviewBallMaxKickSpeed);
+	PreviewBallMaxKickSpeed = SimulatedBallPhysics ? static_cast<float>(SimulatedBallPhysics->MaxKickSpeed) : 0.f;
 
 	const float FullMultiplier = bUseChargedPass ? PassFullChargeSpeedMultiplier : 1.f;
 	PreviewWeakPassSpeed = GetPassSpeed(SimulatedPassDistance, PreviewBallMaxKickSpeed, 1.f);

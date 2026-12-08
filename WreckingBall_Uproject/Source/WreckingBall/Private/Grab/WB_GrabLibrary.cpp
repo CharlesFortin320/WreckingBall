@@ -3,9 +3,10 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/PrimitiveComponent.h"
 #include "Components/SkeletalMeshComponent.h"
-#include "Data/WB_DataReadLibrary.h"
 #include "GameFramework/Actor.h"
 #include "Grab/WB_GrabTags.h"
+#include "Impact/Interface/WB_ImpactSourceInterface.h"
+#include "Impact/Profile/WB_PhysicsProfile.h"
 
 bool UWB_GrabLibrary::IsLargeHeldObject(const UPrimitiveComponent* Held, float MinBoundsRadius)
 {
@@ -102,14 +103,10 @@ bool UWB_GrabLibrary::IsGrabExcluded(const AActor* Actor, FName NoGrabTag)
 	return !IsValid(Actor) || Actor->ActorHasTag(NoGrabTag);
 }
 
-FGameplayTag UWB_GrabLibrary::GetObjectSizeTag(AActor* Actor, FName ProfileFunction, FName SizeVariable)
+FGameplayTag UWB_GrabLibrary::GetObjectSizeTag(AActor* Actor)
 {
-	FGameplayTag Size;
-	if (IsValid(Actor))
-	{
-		UWB_DataReadLibrary::ReadGameplayTag(UWB_DataReadLibrary::CallObjectGetter(Actor, ProfileFunction), SizeVariable, Size);
-	}
-	return Size;
+	const UWB_PhysicsProfile* Profile = IWB_ImpactSourceInterface::GetProfileOf(Actor);
+	return Profile ? Profile->SizeTag : FGameplayTag();
 }
 
 int32 UWB_GrabLibrary::GetObjectSizeRank(FGameplayTag SizeTag)

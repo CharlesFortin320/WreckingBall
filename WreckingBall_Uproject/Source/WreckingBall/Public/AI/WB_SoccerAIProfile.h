@@ -591,14 +591,6 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SoccerAI|Sight", meta = (ClampMin = "0", Units = "Seconds"))
 	float ObjectMemoryDuration = 60.f;
 
-	/** Seen objects: names of the getter (Blueprint interface of the impact sources) and of the Gameplay Tag variable of its PDA_PhysicsProfile. Technical. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SoccerAI|Sight")
-	FName PhysicsProfileFunction = TEXT("GetPhysicsProfile");
-
-	/** See PhysicsProfileFunction. Technical. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SoccerAI|Sight")
-	FName SizeTagVariable = TEXT("SizeTag");
-
 	/** Actor tag of the objects nobody may grab (BPC_HeldObjectActions refuses them). Checked before the size: such an object is ignored. Technical. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SoccerAI|Sight")
 	FName NoGrabTag = TEXT("NoGrab");

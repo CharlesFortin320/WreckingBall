@@ -4,6 +4,8 @@
 
 #include "CoreMinimal.h"
 #include "GameplayTagContainer.h"
+#include "Tools/BlueprintInterfaces/WB_BlueprintInterfaceLibrary.h"
+#include "Tools/BlueprintSignatures/WB_BlueprintSignatureLibrary.h"
 #include "Tools/Collections/WB_CollectionsLibrary.h"
 #include "Tools/DebugKeys/WB_DebugKeysLibrary.h"
 #include "ToolsetRegistry/ToolsetDefinition.h"
@@ -12,7 +14,8 @@
 
 /**
  * WB Tools of the project content for the MCP agent (devis systematisation-wb-tools): collection tags and local collections, debug keys and
- * WB.* commands, and the WB Tools Python scripts (Content/Python/WBTools), the same tools as the WB Tools > Content and Debug menus.
+ * WB.* commands, the WB Tools Python scripts (Content/Python/WBTools), the same tools as the WB Tools > Content and Debug menus, and the
+ * interfaces and the function signatures of a Blueprint (no menu entry: the MCP Blueprint tools cannot do it).
  */
 UCLASS(BlueprintType, Hidden)
 class UWB_ContentToolset : public UToolsetDefinition
@@ -61,4 +64,46 @@ public:
 	 */
 	UFUNCTION(meta = (AICallable), Category = "WB Tools|Scripts")
 	static bool RunWBToolsScript(const FString& ScriptName);
+
+	/**
+	 * Makes a Blueprint implement an interface (C++ like WB_ImpactSourceInterface, or Blueprint), as Class Settings > Interfaces does.
+	 * Its functions with outputs get a function graph to fill (write_graph_dsl); the others are events. Save the Blueprint after.
+	 * @param Blueprint The Blueprint asset.
+	 * @param Interface The interface class, e.g. /Script/WreckingBall.WB_ImpactSourceInterface.
+	 * @return Success, Neutral when it is already implemented, or Error (e.g. a function with the same name exists: rename or remove it first).
+	 */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|Blueprint Interfaces")
+	static FWB_ToolResult ImplementInterface(UBlueprint* Blueprint, UClass* Interface);
+
+	/**
+	 * Removes an interface from a Blueprint (the ones it lists itself, not those of its parent). Save the Blueprint after.
+	 * @param Blueprint The Blueprint asset.
+	 * @param Interface The interface class, e.g. /Game/Blueprint/Interfaces/BPI_ImpactSource.BPI_ImpactSource_C.
+	 * @param bKeepFunctions True: the implemented graphs stay as ordinary functions; false: they are deleted.
+	 * @return Success, Neutral when the Blueprint does not list it, or Error.
+	 */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|Blueprint Interfaces")
+	static FWB_ToolResult RemoveInterface(UBlueprint* Blueprint, UClass* Interface, bool bKeepFunctions);
+
+	/**
+	 * Changes the type of a function parameter to a struct in place, as the Details panel does, keeping its links: input of the entry node
+	 * or output of the return nodes. Works on functions, event dispatchers (their signature graph) and Blueprint interface functions.
+	 * Then call RefreshAllNodes on this Blueprint and on every Blueprint that calls or overrides the function. Save after.
+	 * @param Blueprint The Blueprint asset that declares the function.
+	 * @param FunctionName The function (graph) name, e.g. SetDestructibleState or OnDamaged.
+	 * @param ParamName The parameter name, e.g. ImpactData.
+	 * @param NewStruct The new struct, e.g. /Script/WreckingBall.WB_ImpactData.
+	 * @return Success with the number of nodes changed, or Error (graph or parameter not found).
+	 */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|Blueprint Signatures")
+	static FWB_ToolResult SetFunctionParamType(UBlueprint* Blueprint, FName FunctionName, FName ParamName, UScriptStruct* NewStruct);
+
+	/**
+	 * Rebuilds every node of a Blueprint from the current definitions (Refresh All Nodes: call nodes, overrides, dispatcher calls), then compiles it.
+	 * Use it after SetFunctionParamType. Links whose pin names still exist are kept. Save after.
+	 * @param Blueprint The Blueprint asset.
+	 * @return Success, or Warning when the compile has errors.
+	 */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|Blueprint Signatures")
+	static FWB_ToolResult RefreshAllNodes(UBlueprint* Blueprint);
 };

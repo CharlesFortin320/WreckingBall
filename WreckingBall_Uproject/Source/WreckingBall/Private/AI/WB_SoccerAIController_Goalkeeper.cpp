@@ -1266,7 +1266,7 @@ int32 AWB_SoccerAIController_Base::GetCachedSizeRank(AActor* Actor) const
 	// NoGrab first: an excluded object is never even sized.
 	if (Profile && !UWB_GrabLibrary::IsGrabExcluded(Actor, Profile->NoGrabTag))
 	{
-		Rank = UWB_GrabLibrary::GetObjectSizeRank(UWB_GrabLibrary::GetObjectSizeTag(Actor, Profile->PhysicsProfileFunction, Profile->SizeTagVariable));
+		Rank = UWB_GrabLibrary::GetObjectSizeRank(UWB_GrabLibrary::GetObjectSizeTag(Actor));
 	}
 	SizeRankCache.Add(Actor, Rank);
 	return Rank;

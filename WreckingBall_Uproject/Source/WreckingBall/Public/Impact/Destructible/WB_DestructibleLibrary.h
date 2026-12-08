@@ -3,8 +3,10 @@
 #include "CoreMinimal.h"
 #include "Kismet/BlueprintFunctionLibrary.h"
 #include "Chaos/ChaosEngineInterface.h"
+#include "Impact/WB_ImpactTypes.h"
 #include "WB_DestructibleLibrary.generated.h"
 
+class UCurveFloat;
 class UGeometryCollectionComponent;
 class UMaterialInterface;
 class UMeshComponent;
@@ -53,6 +55,15 @@ public:
 	 */
 	UFUNCTION(BlueprintPure, Category = "Destructible|Health")
 	static bool GetDestructibleHealth(const AActor* Actor, float& OutCurrentHealth, float& OutMaxHealth);
+
+	/**
+	 * Damage and energy of one impact (devis nettoyage-doublons, lot D3; replaces BPFL_Destruction.ComputeImpactDamage, same math).
+	 * Speed = |Velocity| for an Impact.Type.Dash impact, else |Velocity . Normal|. Energy = 0.5 * MassKg * (Speed / 100)^2 (joules, m/s).
+	 * Damage = EnergyToDamageCurve(Energy) * DamageMultiplier when the curve is set and Speed >= MinImpactSpeed, else 0.
+	 * The tuning values come from the profiles: MassKg, DamageMultiplier and MinImpactSpeed from the source's physics profile, the curve from the destructible profile.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Destructible|Impact")
+	static void ComputeImpactDamage(const FWB_ImpactData& ImpactData, float MassKg, float DamageMultiplier, float MinImpactSpeed, const UCurveFloat* EnergyToDamageCurve, float& Damage, float& Energy);
 
 	/** True while the destructibles of this world take damage (UWB_DestructionSwitchSubsystem, on by default). Off in the gyms: BP_Destructible_Base refuses every impact. */
 	UFUNCTION(BlueprintPure, Category = "Destructible|Switch", meta = (WorldContext = "WorldContextObject"))

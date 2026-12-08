@@ -4,6 +4,8 @@
 #include "Impact/Destructible/Door/WB_HingedDoorProfile.h"
 
 #include "Components/MeshComponent.h"
+#include "Curves/CurveFloat.h"
+#include "Impact/WB_ImpactTags.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Actor.h"
@@ -270,4 +272,19 @@ bool UWB_DestructibleLibrary::GetDestructibleHealth(const AActor* Actor, float& 
 	OutCurrentHealth = Current;
 	OutMaxHealth = FMath::Max(Max, Current);
 	return true;
+}
+
+void UWB_DestructibleLibrary::ComputeImpactDamage(const FWB_ImpactData& ImpactData, float MassKg, float DamageMultiplier, float MinImpactSpeed, const UCurveFloat* EnergyToDamageCurve, float& Damage, float& Energy)
+{
+	// Same math as BPFL_Destruction.ComputeImpactDamage: a Dash takes the whole speed, other impacts the speed along the normal.
+	const float Speed = ImpactData.ImpactType.MatchesTagExact(WBTags::Impact_Type_Dash)
+		? ImpactData.Velocity.Size()
+		: FMath::Abs(FVector::DotProduct(ImpactData.Velocity, ImpactData.Normal.GetSafeNormal()));
+
+	const float SpeedMetersPerSecond = Speed / 100.f;
+	Energy = 0.5f * MassKg * SpeedMetersPerSecond * SpeedMetersPerSecond;
+
+	Damage = (IsValid(EnergyToDamageCurve) && Speed >= MinImpactSpeed)
+		? EnergyToDamageCurve->GetFloatValue(Energy) * DamageMultiplier
+		: 0.f;
 }

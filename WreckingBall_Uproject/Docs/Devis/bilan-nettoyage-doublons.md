@@ -59,7 +59,8 @@ Devis : `devis-nettoyage-doublons.md`. Bilan tenu lot par lot.
     - `BP_GenericCharacter.ApplyDashImpact` ;
     - l'EventGraph (Event Hit) de `_Column`, `_HingedDoor_Base` et `_Wall_Base` (`_Glass` appelle sa propre fonction).
 - **`BPFL_Destruction.ComputeImpactDamage`** (appelée seulement par `BP_Destructible_Base`) :
-  - vitesse = |V| si le type est PredictiveScan, sinon |V · N| ;
+  - vitesse = |V| pour un Dash, sinon |V · N| ;
+  - correction (2026-12-08) : l'enum `E_ImpactType` avait ses libellés inversés. La valeur affichée « PredictiveScan » était envoyée par le Dash et traitée comme un Dash ; la valeur « Dash » était envoyée par le scan du ballon. Le comportement était juste. Les tags `Impact.Type.*` portent maintenant les bons noms : le ballon envoie `PredictiveScan`, le Dash envoie `Dash`, et c'est `Dash` qui prend la vitesse entière ;
   - E = ½ · m · (vitesse / 100)² ;
   - dégâts = `Curve(E)` × `DamageMultiplier` si la courbe est valide et que vitesse ≥ `MinImpactSpeed`, sinon 0 ;
   - deux sorties : Damage et Energy.
@@ -221,3 +222,62 @@ Devis : `devis-nettoyage-doublons.md`. Bilan tenu lot par lot.
 - **Valeurs** : les 37 DA de l'export du lot 0 ont été comparés après un redémarrage de l'éditeur, donc relus depuis le disque. Sur 658 valeurs, il y a 0 écart.
 - **Compilation** : les 89 Blueprints qui dépendent de ces profils compilent sans erreur.
 - **PIE** sur `Lv_000_Soccerfield` : aucune erreur. Le seul avertissement, `BuildRoster: no Player place left for player 1`, était déjà dans les logs du lot C.
+
+## Lot D2 — Interface de source d'impact en C++ (2026-12-08)
+
+### C++ (une compilation éditeur fermé : réussie)
+- **Module `WreckingBall`** :
+  - nouvelle interface `UWB_ImpactSourceInterface` (`Public/Impact/Interface/`) : `GetPhysicsProfile` (renvoie un `UWB_PhysicsProfile`) et `CanDealImpactDamage`, en `BlueprintNativeEvent`. L'aide statique `GetProfileOf(Actor)` lit le profil d'un acteur, qu'il implémente l'interface ou non ;
+  - `UWB_GrabLibrary::GetObjectSizeTag` lit `SizeTag` par l'interface. Le gardien l'appelle directement ;
+  - `UWB_SoccerAIProfile` : les réglages `PhysicsProfileFunction` et `SizeTagVariable` sont retirés ;
+  - `UWB_PassProfile` et `UWB_KickProfile` : la lecture par nom est remplacée par les propriétés typées. Les réglages `PhysicsProfileFunction` et `MaxKickSpeedVariable` sont retirés. `SimulatedBallPhysics` est typé `UWB_PhysicsProfile` et `SimulatedWall` est typé `UWB_DestructibleProfile_Base`.
+- **Module `WreckingBallEditor`** : deux nouveaux outils MCP dans `WB_ContentToolset`, `ImplementInterface` et `RemoveInterface`, avec leur logique dans `UWB_BlueprintInterfaceLibrary`. Ils comblent une limite des outils MCP : ajouter ou retirer une interface d'un Blueprint.
+
+### Blueprints et assets
+- **Implémenteurs** : `BP_M_PhysicObject` et `BP_GenericCharacter` retirent `BPI_ImpactSource` et implémentent l'interface C++. Le corps des deux fonctions est repris tel quel.
+- **Appelants** : les appels passent à l'interface C++ (nodes Message, cible `self` explicite) :
+  - `BP_M_PhysicObject` : `HandleParentDamaged`, `HandleAttachedHit`, `DetachFromDestructible` (×2), `RollShakeDetach` ;
+  - `BPC_HeldObjectActions` : `PickUpSoccerBall`, `ThrowPhysicActor`, `ApplyKickProfile`, `ConfigureGrabFromProfile` ;
+  - `BP_GenericCharacter` : `HandleThrownObjectHit` ;
+  - `BP_PO_Master_Ball_01` : `InitializeBallTrail`.
+- **`BP_Destructible_Base.GetSourceProfile`** :
+  - le test d'interface vise l'interface C++ ;
+  - la sortie `SourceProfile` est retapée en `UWB_PhysicsProfile`. Les 2 appels, dans `ApplyImpact` et `PrintImpactDebug`, sont recréés.
+  - Dans `ApplyImpact`, la variable locale `SourceProfile` n'est plus lue : les 5 lecteurs prennent la sortie du node. Les outils MCP ne savent pas changer le type d'une variable locale. Elle reste déclarée, inutilisée ; elle disparaîtra avec la refonte d'`ApplyImpact` au lot D3.
+- Le retrait de l'interface a corrigé les références fantômes des 64 enfants de `BP_M_PhysicObject` et du ballon : ils sont resauvés.
+- **`BPI_ImpactSource` est supprimé** : aucun référenceur, ni en mémoire ni sur disque.
+- **Déplacé au lot D3** : `UWB_ImpactReceiverInterface` et la suppression de `BPI_ImpactReceiver`. Sa signature dépend de `FWB_ImpactData`, qui naît au lot D3.
+
+### Vérifié
+- **Compilation** : les Blueprints modifiés, `BP_SoccerPlayer` et les 7 `BP_GRP_*` compilent sans erreur.
+- **PIE** sur `Lv_000_Soccerfield` (gym 7, 4 bots, environ 30 s) : aucune erreur.
+  - Au premier essai, il y avait des « Accessed None » dans `ApplyPhysicsPreset`, sur les acteurs créés par les Child Actors de `BP_GRP_TireStack_01` et `BP_GRP_TrashCan_01`. Leurs gabarits étaient périmés en mémoire après la recompilation des 64 enfants. Recompiler les `BP_GRP_*` a réglé le problème. Rien n'est changé dans ces assets.
+
+## Lot D3 — Données d'impact et dégâts, partie 1 (2026-12-08)
+
+La partie 1 couvre la struct, les types d'impact, l'interface de réception et le calcul des dégâts. Reste en partie 2 : `E_DestructibleState` et `E_Wallside` vers les enums C++.
+
+### C++ (compilation complète, éditeur fermé : réussie)
+- **Module `WreckingBall`** :
+  - `FWB_ImpactData` (`Public/Impact/WB_ImpactTypes.h`) remplace `STR_ImpactData` : Location, Normal, Velocity, Source, Instigator, ImpactType, SurfaceType ;
+  - tags natifs `Impact.Type.Contact`, `Impact.Type.PredictiveScan`, `Impact.Type.Dash` (`WB_ImpactTags`) : ils remplacent l'enum `E_ImpactType` ;
+  - interface `UWB_ImpactReceiverInterface` (`ApplyImpact(FWB_ImpactData) → Accepted`) : elle remplace `BPI_ImpactReceiver` ;
+  - `UWB_DestructibleLibrary::ComputeImpactDamage` (pure) remplace `BPFL_Destruction.ComputeImpactDamage`. Même calcul : vitesse entière pour un Dash, vitesse le long de la normale sinon ;
+  - `EWB_DestructibleState` et `EWB_WallSide` (`WB_DestructibleTypes.h`) : créés, pas encore utilisés (partie 2).
+- **Module `WreckingBallEditor`** : deux nouveaux outils MCP dans `WB_ContentToolset`, `SetFunctionParamType` (change le type struct d'un paramètre de fonction ou de dispatcher) et `RefreshAllNodes`, avec leur logique dans `UWB_BlueprintSignatureLibrary`.
+
+### Blueprints et assets
+- `BP_GenericCharacter` et `BP_Destructible_Base` implémentent l'interface C++. Leur `ApplyImpact` appelle `HandleImpact`, l'ancienne fonction de l'interface Blueprint renommée, avec le paramètre `FWB_ImpactData`.
+- Les Make, Break, appels d'interface et calculs de dégâts passent à la struct et à la bibliothèque C++ : ballon (`ApplyScanImpact`), `ApplyDashImpact`, Event Hit de `_Column`, `_HingedDoor_Base`, `_Wall_Base` et `_Glass`, fonctions et dispatchers (`OnStateChanged`, `OnDamaged`, `OnBroken`) de `BP_Destructible_Base` et de ses enfants.
+- **Types d'impact** : l'enum `E_ImpactType` avait ses libellés inversés (voir lot 0). Le ballon envoie maintenant `PredictiveScan` et le Dash envoie `Dash`. Le comportement ne change pas.
+- **Supprimés** : `STR_ImpactData`, `E_ImpactType`, `BPFL_Destruction`, `BPI_ImpactReceiver`. Le dossier `Blueprint/Interfaces` est vide.
+- La variable locale `SourceProfile` de `HandleImpact` reste déclarée et inutilisée (voir lot D2).
+
+### Incident
+- Une compilation Live Coding faite après une modification de `.h` a régénéré `FWB_ImpactData` en mémoire. Les pins de 7 Blueprints ne la reconnaissaient plus, et `BP_Destructible_Base`, sauvegardé à ce moment-là, ne se rechargeait plus correctement. J'ai réparé les signatures avec `SetFunctionParamType` et `RefreshAllNodes`, puis fait une compilation complète. Règle retenue : après une modification de `.h`, toujours une compilation complète, éditeur fermé.
+
+### Vérifié
+- **Compilation** : les Blueprints modifiés, `BP_SoccerPlayer`, `BP_M_PhysicObject` et les 7 `BP_GRP_*` compilent sans erreur.
+- **PIE** sur `Lv_000_Soccerfield` : aucune erreur.
+- **Le lead a testé en jeu** : le Dash et le kick cassent les murs et agissent sur un personnage comme avant, et le tir du ballon casse le décor.
+- **Décision du lead** : le scan du ballon garde la vitesse le long de la normale (un tir qui frôle casse peu).

@@ -1,22 +1,8 @@
 #include "Player/Kick/WB_KickProfile.h"
 
 #include "Curves/CurveFloat.h"
-#include "Data/WB_DataReadLibrary.h"
-
-namespace WBKickPreview
-{
-	// Variable names of PDA_PhysicsProfile (balls) and PDA_DestructibleProfile (walls), read by reflection for the preview. Technical.
-	static const FName MassKg(TEXT("MassKg"));
-	static const FName KickImpulse(TEXT("KickImpulse"));
-	static const FName MaxKickSpeed(TEXT("MaxKickSpeed"));
-	static const FName KickMaxLoftAngle(TEXT("KickMaxLoftAngle"));
-	static const FName DamageMultiplier(TEXT("DamageMultiplier"));
-	static const FName MinImpactSpeed(TEXT("MinImpactSpeed"));
-	static const FName MaxStatesPerHit(TEXT("MaxStatesPerHit"));
-	static const FName MaxHealth(TEXT("MaxHealth"));
-	static const FName MinDamagePerHit(TEXT("MinDamagePerHit"));
-	static const FName EnergyToDamageCurve(TEXT("EnergyToDamageCurve"));
-}
+#include "Impact/Profile/WB_DestructibleProfile_Base.h"
+#include "Impact/Profile/WB_PhysicsProfile.h"
 
 float UWB_KickProfile::GetStrengthForCharge(float Charge) const
 {
@@ -53,11 +39,9 @@ float UWB_KickProfile::ComputeWallDamage(float Speed, float& OutEnergy) const
 {
 	// BPFL_Destruction::ComputeImpactDamage: energy = 0.5 x mass x (speed in m/s)^2, then the wall's curve x the ball's DamageMultiplier.
 	OutEnergy = 0.5f * PreviewBallMassKg * FMath::Square(Speed / 100.f);
-	float DamageMultiplier = 1.f;
-	float MinImpactSpeed = 0.f;
-	UWB_DataReadLibrary::ReadNumber(SimulatedBallPhysics, WBKickPreview::DamageMultiplier, DamageMultiplier);
-	UWB_DataReadLibrary::ReadNumber(SimulatedBallPhysics, WBKickPreview::MinImpactSpeed, MinImpactSpeed);
-	const UCurveFloat* Curve = Cast<UCurveFloat>(UWB_DataReadLibrary::ReadObject(SimulatedWall, WBKickPreview::EnergyToDamageCurve));
+	const float DamageMultiplier = SimulatedBallPhysics ? static_cast<float>(SimulatedBallPhysics->DamageMultiplier) : 1.f;
+	const float MinImpactSpeed = SimulatedBallPhysics ? static_cast<float>(SimulatedBallPhysics->MinImpactSpeed) : 0.f;
+	const UCurveFloat* Curve = SimulatedWall ? SimulatedWall->EnergyToDamageCurve.Get() : nullptr;
 	if (!Curve || Speed < MinImpactSpeed)
 	{
 		return 0.f;
@@ -73,9 +57,8 @@ int32 UWB_KickProfile::ComputeHits(float Damage) const
 	{
 		return 0;
 	}
-	float MaxStates = 1.f;
-	UWB_DataReadLibrary::ReadNumber(SimulatedBallPhysics, WBKickPreview::MaxStatesPerHit, MaxStates);
-	if (MaxStates >= 2.f)
+	const int32 MaxStates = SimulatedBallPhysics ? SimulatedBallPhysics->MaxStatesPerHit : 1;
+	if (MaxStates >= 2)
 	{
 		return FMath::CeilToInt(PreviewWallHealth / Damage);
 	}
@@ -87,12 +70,18 @@ void UWB_KickProfile::RefreshPreview()
 {
 	PreviewBallMassKg = PreviewBallKickImpulse = PreviewBallMaxKickSpeed = PreviewMaxLoftAngle = 0.f;
 	PreviewWallHealth = PreviewWallMinDamage = 0.f;
-	UWB_DataReadLibrary::ReadNumber(SimulatedBallPhysics, WBKickPreview::MassKg, PreviewBallMassKg);
-	UWB_DataReadLibrary::ReadNumber(SimulatedBallPhysics, WBKickPreview::KickImpulse, PreviewBallKickImpulse);
-	UWB_DataReadLibrary::ReadNumber(SimulatedBallPhysics, WBKickPreview::MaxKickSpeed, PreviewBallMaxKickSpeed);
-	UWB_DataReadLibrary::ReadNumber(SimulatedBallPhysics, WBKickPreview::KickMaxLoftAngle, PreviewMaxLoftAngle);
-	UWB_DataReadLibrary::ReadNumber(SimulatedWall, WBKickPreview::MaxHealth, PreviewWallHealth);
-	UWB_DataReadLibrary::ReadNumber(SimulatedWall, WBKickPreview::MinDamagePerHit, PreviewWallMinDamage);
+	if (SimulatedBallPhysics)
+	{
+		PreviewBallMassKg = static_cast<float>(SimulatedBallPhysics->MassKg);
+		PreviewBallKickImpulse = static_cast<float>(SimulatedBallPhysics->KickImpulse);
+		PreviewBallMaxKickSpeed = static_cast<float>(SimulatedBallPhysics->MaxKickSpeed);
+		PreviewMaxLoftAngle = static_cast<float>(SimulatedBallPhysics->KickMaxLoftAngle);
+	}
+	if (SimulatedWall)
+	{
+		PreviewWallHealth = static_cast<float>(SimulatedWall->MaxHealth);
+		PreviewWallMinDamage = static_cast<float>(SimulatedWall->MinDamagePerHit);
+	}
 
 	float Uncapped = 0.f;
 	PreviewWeakKickSpeed = ComputeKickSpeed(KickWeakStrength, Uncapped);

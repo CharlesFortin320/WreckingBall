@@ -4,6 +4,8 @@
 #include "Engine/DataAsset.h"
 #include "WB_PassProfile.generated.h"
 
+class UWB_PhysicsProfile;
+
 /** Where a pass is aimed. Fixed choice of the pass computation (devis match 3v3, lot A). */
 UENUM(BlueprintType)
 enum class EWB_PassAimMode : uint8
@@ -104,13 +106,13 @@ public:
 
 	/** Simulation input, never read by the game: ball whose max kick speed caps the simulated passes (a DA_BallPhysics_*). Empty: no cap. */
 	UPROPERTY(EditAnywhere, Category = "Pass|Preview|1 - Simulation Inputs")
-	TObjectPtr<UPrimaryDataAsset> SimulatedBallPhysics;
+	TObjectPtr<UWB_PhysicsProfile> SimulatedBallPhysics;
 
 	/** Simulation input, never read by the game: distance in cm from the ball to the simulated receiver. */
 	UPROPERTY(EditAnywhere, Category = "Pass|Preview|1 - Simulation Inputs", meta = (ClampMin = "0", Units = "Centimeters"))
 	float SimulatedPassDistance = 800.f;
 
-	/** Max kick speed read from SimulatedBallPhysics (MaxKickSpeedVariable). 0: no cap, and PassMinShareOfMaxKickSpeed has no effect. Read-only. */
+	/** Max kick speed read from SimulatedBallPhysics (MaxKickSpeed). 0: no cap, and PassMinShareOfMaxKickSpeed has no effect. Read-only. */
 	UPROPERTY(VisibleAnywhere, Transient, Category = "Pass|Preview|2 - Speed", meta = (Units = "CentimetersPerSecond"))
 	float PreviewBallMaxKickSpeed = 0.f;
 
@@ -171,14 +173,6 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Pass|Charge")
 	FVector ApplyPassLoft(FVector FlatVelocity, float Charge) const;
 
-	/** Ball function (Blueprint interface) that returns its physics profile (PDA_PhysicsProfile). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Pass|Readout")
-	FName PhysicsProfileFunction = TEXT("GetPhysicsProfile");
-
-	/** Number variable of the physics profile holding the max kick speed in cm/s. 0 or less: no cap. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Pass|Readout")
-	FName MaxKickSpeedVariable = TEXT("MaxKickSpeed");
-
 	/**
 	 * Flat ball velocity (cm/s) of a pass from BallLocation to a receiver at ReceiverLocation moving at ReceiverVelocity.
 	 * MaxKickSpeed: max kick speed of the ball (0 or less: no cap, and no minimum share). SpeedMultiplier: charged pass (GetChargeSpeedMultiplier), 1 for a plain pass.
@@ -191,7 +185,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Pass", meta = (ReturnDisplayName = "Valid"))
 	bool ComputeFreePassVelocity(FVector Direction, float MaxKickSpeed, FVector& OutVelocity, float SpeedMultiplier = 1.f) const;
 
-	/** Max kick speed of Ball, read from its physics profile (PhysicsProfileFunction, MaxKickSpeedVariable). Returns false, with a warning, when it cannot be read. */
+	/** Max kick speed of Ball (MaxKickSpeed of its physics profile, read through UWB_ImpactSourceInterface). Returns false, with a warning, when it cannot be read. */
 	UFUNCTION(BlueprintPure, Category = "Pass", meta = (ReturnDisplayName = "Found"))
 	bool ReadBallMaxKickSpeed(const AActor* Ball, float& OutMaxKickSpeed) const;
 

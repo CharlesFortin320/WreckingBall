@@ -52,3 +52,23 @@ bool UWB_ContentToolset::RunWBToolsScript(const FString& ScriptName)
 	}
 	return GEditor->Exec(nullptr, *FString::Printf(TEXT("py \"%s\""), *Script));
 }
+
+FWB_ToolResult UWB_ContentToolset::ImplementInterface(UBlueprint* Blueprint, UClass* Interface)
+{
+	return UWB_BlueprintInterfaceLibrary::ImplementInterface(Blueprint, Interface);
+}
+
+FWB_ToolResult UWB_ContentToolset::RemoveInterface(UBlueprint* Blueprint, UClass* Interface, bool bKeepFunctions)
+{
+	return UWB_BlueprintInterfaceLibrary::RemoveInterface(Blueprint, Interface, bKeepFunctions);
+}
+
+FWB_ToolResult UWB_ContentToolset::SetFunctionParamType(UBlueprint* Blueprint, FName FunctionName, FName ParamName, UScriptStruct* NewStruct)
+{
+	return UWB_BlueprintSignatureLibrary::SetFunctionParamType(Blueprint, FunctionName, ParamName, NewStruct);
+}
+
+FWB_ToolResult UWB_ContentToolset::RefreshAllNodes(UBlueprint* Blueprint)
+{
+	return UWB_BlueprintSignatureLibrary::RefreshAllNodes(Blueprint);
+}

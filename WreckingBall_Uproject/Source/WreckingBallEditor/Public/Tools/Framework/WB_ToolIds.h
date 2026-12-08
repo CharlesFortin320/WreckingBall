@@ -18,4 +18,8 @@ namespace WBToolIds
 	inline const FName GymMode(TEXT("WBTools_Gym"));
 	inline const FName DebugKeys(TEXT("WBTools_DebugKeys"));
 	inline const FName AIInspector(TEXT("WBTools_AIInspector"));
+	/** MCP-only tool (no panel): add or remove an interface on a Blueprint. */
+	inline const FName BlueprintInterfaces(TEXT("WBTools_BlueprintInterfaces"));
+	/** MCP-only tool (no panel): change a function parameter type in place, refresh all the nodes of a Blueprint. */
+	inline const FName BlueprintSignatures(TEXT("WBTools_BlueprintSignatures"));
 }

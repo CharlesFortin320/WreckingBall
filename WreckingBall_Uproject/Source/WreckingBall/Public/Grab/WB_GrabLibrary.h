@@ -13,7 +13,7 @@ class USkeletalMeshComponent;
 /**
  * Helpers for held objects (BPC_GrabObject): during a throw windup, a large object follows the point between the hands of the
  * thrower along an arc instead of staying at its carry position.
- * Object size (devis gardien): the size class (Object.Size.*) of a physics object, read from the SizeTag of its PDA_PhysicsProfile, and the NoGrab exclusion.
+ * Object size (devis gardien): the size class (Object.Size.*) of a physics object, read from the SizeTag of its physics profile (UWB_PhysicsProfile), and the NoGrab exclusion.
  */
 UCLASS()
 class WRECKINGBALL_API UWB_GrabLibrary : public UBlueprintFunctionLibrary
@@ -62,12 +62,11 @@ public:
 	static bool IsGrabExcluded(const AActor* Actor, FName NoGrabTag = "NoGrab");
 
 	/**
-	 * Size class (Object.Size.*) of a physics object: the Gameplay Tag SizeVariable of the profile returned by its ProfileFunction
-	 * (GetPhysicsProfile, Blueprint interface of the impact sources). Empty tag when the actor, the function, the profile or the variable is missing,
-	 * or when the size is not set in the profile.
+	 * Size class (Object.Size.*) of a physics object: the SizeTag of the physics profile returned by its impact source interface
+	 * (UWB_ImpactSourceInterface::GetPhysicsProfile). Empty tag when the actor is not an impact source, has no profile, or no size in it.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Grab|Size")
-	static FGameplayTag GetObjectSizeTag(AActor* Actor, FName ProfileFunction = "GetPhysicsProfile", FName SizeVariable = "SizeTag");
+	static FGameplayTag GetObjectSizeTag(AActor* Actor);
 
 	/** Rank of a size class: Tiny 0, Small 1, Medium 2, Large 3, XLarge 4. -1 for an empty or unknown tag. */
 	UFUNCTION(BlueprintPure, Category = "Grab|Size")
