@@ -302,4 +302,4 @@ La partie 1 couvre la struct, les types d'impact, l'interface de réception et l
 ### Vérifié
 - **Compilation** : les 18 Blueprints de destruction, `BP_GenericCharacter`, `BP_SoccerPlayer` et les 7 `BP_GRP_*` compilent sans erreur.
 - **PIE** sur `Lv_000_Soccerfield` (gym 7, destruction activée, environ 60 s avec bots) : aucune erreur.
-- **À tester par le lead** : un mur, une vitre, une colonne et une porte passent bien d'Intact à Damaged puis à Destroyed, la vitre casse avec son parent, et les fissures d'un mur apparaissent du bon côté.
+- **Testé par le lead (2026-12-08), validé** : les états des murs, vitres, colonnes et portes, la vitre qui casse avec son parent, et les fissures du côté frappé.
