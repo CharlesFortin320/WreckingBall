@@ -31,6 +31,9 @@ public class WreckingBall : ModuleRules
 		PublicDependencyModuleNames.AddRange(new string[] { "AIModule", "GameplayTasks" });
 		PrivateDependencyModuleNames.AddRange(new string[] { "NavigationSystem", "ApplicationCore" });
 
+		// Shared match camera: AWB_SoccerCamera_Base derives from AGameplayCameraActorBase (public header).
+		PublicDependencyModuleNames.Add("GameplayCameras");
+
 		// Uncomment if you are using online features
 		// PrivateDependencyModuleNames.Add("OnlineSubsystem");
 

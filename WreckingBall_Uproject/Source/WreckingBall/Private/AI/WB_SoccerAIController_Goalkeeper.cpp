@@ -24,6 +24,7 @@
 #include "Match/WB_GoalkeeperZoneComponent.h"
 #include "Match/WB_TeamGoalComponent.h"
 #include "Match/WB_TeamLibrary.h"
+#include "Match/FieldLayout/WB_FieldLayout.h"
 #include "Match/WB_TeamZoneComponent.h"
 #include "Perception/AIPerceptionComponent.h"
 #include "Perception/AISenseConfig_Sight.h"
@@ -44,6 +45,16 @@ namespace
 	constexpr float MinShotApproachSpeed = 100.f;    // cm/s toward the goal under which a kicked ball is no shot.
 	constexpr float ViewTraceSlack = 50.f;           // cm short of the point a view trace may stop and still see it.
 	constexpr float DropSweepDepth = 2000.f;         // cm below the held object searched for its landing.
+
+namespace
+{
+	/** Defensive zone of TeamIndex, read from the map's field layout (BP_FieldLayout). None without a layout. */
+	const UWB_TeamZoneComponent* FindOwnTeamZone(const UObject* WorldContextObject, int32 TeamIndex)
+	{
+		const AWB_FieldLayout* Layout = AWB_FieldLayout::GetFieldLayout(WorldContextObject);
+		return Layout ? Layout->GetTeamZone(TeamIndex) : nullptr;
+	}
+}
 
 	bool IsHoldingBallState(const UWB_PlayerStateComponent* State)
 	{
@@ -326,13 +337,13 @@ APawn* AWB_SoccerAIController_Base::FindRelaunchTarget(const ACharacter* Me, boo
 bool AWB_SoccerAIController_Base::ComputeThreat()
 {
 	const UWB_SoccerAIProfile* Profile = GetActiveProfile();
-	const UWB_TeamZoneComponent* Zone = UWB_TeamZoneComponent::FindZoneForTeam(this, GetTeamIndex());
+	const UWB_TeamZoneComponent* Zone = FindOwnTeamZone(this, GetTeamIndex());
 	if (!Profile || !Zone)
 	{
 		if (!bWarnedNoTeamZone)
 		{
 			bWarnedNoTeamZone = true;
-			UE_LOG(LogTemp, Warning, TEXT("%s: no UWB_TeamZoneComponent for team %d in the level (BP_TeamZone expected). The Goalkeeper always sees a threat and stays in its goal."),
+			UE_LOG(LogTemp, Warning, TEXT("%s: no team zone for team %d: no BP_FieldLayout in the map (WB Tools > Level > Field Layout). The Goalkeeper always sees a threat and stays in its goal."),
 				*GetName(), GetTeamIndex());
 		}
 		return true;
@@ -569,7 +580,7 @@ void AWB_SoccerAIController_Base::UpdateKeeperLook(ACharacter* Me, float DeltaSe
 		{
 			LookAt = Ball->GetActorLocation();
 		}
-		else if (const UWB_TeamZoneComponent* Zone = UWB_TeamZoneComponent::FindZoneForTeam(this, GetTeamIndex()))
+		else if (const UWB_TeamZoneComponent* Zone = FindOwnTeamZone(this, GetTeamIndex()))
 		{
 			// Free ball far from the net: the nearest opponent of the zone.
 			double BestDistSq = TNumericLimits<double>::Max();
@@ -1330,7 +1341,7 @@ void AWB_SoccerAIController_Base::DrawGoalkeeperDebug(const ACharacter* Me) cons
 		FMath::RoundToInt(ShieldCoverage * 100.f), bShieldCertified ? TEXT(" OK") : TEXT(""));
 	UWB_DebugTextSubsystem::DrawChannelText(World, WBTags::Debug_Overhead_Goalkeeper, Me, FVector(0.f, 0.f, 190.f), Text, bKeeperThreat ? FColor::Red : FColor::Cyan);
 
-	if (const UWB_TeamZoneComponent* Zone = UWB_TeamZoneComponent::FindZoneForTeam(this, GetTeamIndex()))
+	if (const UWB_TeamZoneComponent* Zone = FindOwnTeamZone(this, GetTeamIndex()))
 	{
 		DrawDebugBox(World, Zone->GetComponentLocation(), Zone->GetScaledBoxExtent(), Zone->GetComponentQuat(), bKeeperThreat ? FColor::Red : FColor::Blue, false, -1.f, 0, 3.f);
 	}

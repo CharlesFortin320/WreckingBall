@@ -101,7 +101,7 @@ public:
 
 	/**
 	 * Actors whose bounds outline the field (BP_PlayAreaVolume): a generated field layout covers the union of their bounds.
-	 * Used when the map has no old team zone (BP_TeamZone); with neither, the NavMesh bounds are used.
+	 * Without any of them in the map, the NavMesh bounds are used.
 	 */
 	UPROPERTY(Config, EditAnywhere, Category = "Field Layout")
 	TArray<TSoftClassPtr<AActor>> FieldLimitClasses;

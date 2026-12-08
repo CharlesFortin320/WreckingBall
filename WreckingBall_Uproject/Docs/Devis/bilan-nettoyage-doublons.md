@@ -1,0 +1,193 @@
+# Bilan — Nettoyage des doublons Blueprint / C++
+
+Devis : `devis-nettoyage-doublons.md`. Bilan tenu lot par lot.
+
+## Décisions du lead déjà prises (2026-12-07)
+- Tirage du ballon et `PDA_BallType` en C++ **dans ce chantier**. `BP_SpawnManager` n'est pas reparenté : on le débranche, puis on le supprime.
+- `BP_Shelf_01` remplacé par un `BP_PO_WoodenFurniture_*` (même mesh).
+- `Lv_Test_TopView` supprimée au lot A.
+- Caméra : parent `AGameplayCameraActorBase` gardé.
+
+## Lot 0 — État des lieux (2026-12-07, lecture seule)
+
+### Ballon (lot B)
+- **`BP_SpawnManager`** (4 fonctions, 3 variables : `DefaultBallType`, `DebugBallTypes`, `DebugBallIndex`) :
+  - `GetMatchBallType` : cast vers `GI_Core`, puis `PickWeightedBallType`, sinon `DefaultBallType` ;
+  - `SpawnMatchBall` : charge `BallClass` du type, apparaît à `GetKickoffBallLocation(-1)`, `PlaceOnFloor`, puis `RegisterSpawnedBall`. Si le cast vers `BP_PO_Master_Ball_01` échoue, repli sur `BP_PO_SoccerBall_01` codé en dur ;
+  - `RegisterSpawnedBall` : cast vers `BP_SoccerGamemode`, puis `SetActiveBall` ;
+  - `DebugCycleBall` : détruit les ballons (et force le lâcher si un joueur le tient), fait apparaître le type suivant, puis `Print String` ;
+  - BeginPlay : cast vers le GameMode, puis `SetSpawnManager(self)`. Les events `StartSpawn` et `GoalSpawn` appellent tous deux `SpawnMatchBall`.
+- **Instances posées** : `SubLv_Template_Gameplay` et les sous-niveaux Gameplay de 000, 100, 200, 300, 400 et AAA, plus un acteur externe de `/Game/Level/Art/Lvl_Floor_Gym`. Ça fait 8 maps ou sous-niveaux, sans compter la règle de `DA_SortLevelRules`.
+- **Appelants** :
+  - `BP_SoccerGamemode` : variable `SpawnManager`, `StartSpawn`, `GoalSpawn` (dans `ResetPlayersForKickoff`), `DebugCycleActiveBall` ;
+  - `BP_TP_SoccerPlayerController.DebugCycleBall` : passe par `GameMode.GetSpawnManager`.
+- **Le tirage n'est pas pondéré.** `GI_Core.PickWeightedBallType` prend au hasard, à chances égales, un des types choisis par les joueurs (`SlotBallTypes`). Si personne n'a choisi, il renvoie rien et le spawner prend `DefaultBallType`. Le stockage par slot (`StoreSlotBallType`, `ClearSlotBallType`, `GetBallTypeOfSlot`, `ResetSlots`) est aussi dans `GI_Core`, appelé par `WBP_BallSelection`.
+- **`PDA_BallType`** : `DisplayName`, `PreviewMesh`, `PreviewMaterial`, `BallClass` (classe en référence souple), plus une fonction Blueprint `GetBallClass`. 8 Data Assets (`DA_Ball_*`).
+  - Autres référenceurs : `PDA_BallCatalog` (`Balls`, `DA_BallCatalog`), `WBP_BallSelection`, `WBP_BallCarouselSlot`, `BP_BallPedestal`, `GI_Core`.
+- **Ballon après un but** : `BP_PO_Master_Ball_01.Goal` → Delay 0,25 s → `EnableGoal` → `DestroyActor`. `GoalSpawn` n'arrive qu'après le fondu (`GoalFadeDuration`), dans `ResetPlayersForKickoff`. Il n'y a donc jamais deux ballons.
+
+### Caméra (lot C)
+- **`CAMM_SoccerPlayer`** (parent `PlayerCameraManager`). Variables : `Default Camera Value`, `Default Camera Rotator`, `Default Camera`, `CameraRef`.
+  - `SetUpSharedCamera` : pour le controller local 0 seulement, si `CameraRef` est vide, fait apparaître `BP_SoccerCamera` à `GetKickoffBallLocation(-1)`, la garde dans `CameraRef`, puis `SetViewTargetWithBlend`.
+- **`BP_SoccerCamera`** (parent `GameplayCameraActorBase`). Variables : `As CAMM Soccer Player`, `As BP Soccer Gamemode`, `CameraProfile`, `LastCarrierDirection`.
+  - Construction Script : `ApplyCameraProfile`.
+  - BeginPlay : cast vers le CAMM, puis `SetDefaultCamera(self)` ; cast vers le GameMode, gardé en cache ; `ApplyStartMode` avec le mode par défaut du GameMode.
+  - Tick : `UpdateCameraLocation`, puis `ComputeCameraTarget` (appelé **3 fois** par frame, une par sortie utilisée), `ApplyCameraTarget` (`VInterpTo` à `BallFollowSpeed`) et `UpdateCameraDistance` (`SetTargetArmLength`).
+  - Le cast vers le GameMode est fait une seule fois, au BeginPlay : le devis disait « à chaque Tick ». En revanche, `GetActiveBall` est bien lu à chaque Tick.
+- **Doublons à retirer** :
+  - `BP_GenericCharacter` : variable `Camera Ref`. `Move` lit `CAMM.CameraRef` (cast du PlayerCameraManager) pour orienter l'input ; `RequestMove` aussi.
+  - `BP_TP_SoccerPlayerController` : BeginPlay et l'event `InitializeSharedCamera` appellent `SetUpSharedCamera` ; `DebugToggleCameraMode` existe aussi.
+
+### Impacts (lot D)
+- **`STR_ImpactData`** : `Location`, `Normal`, `Velocity` (vecteurs), `Source`, `Instigator` (Actor), `ImpactType` (`E_ImpactType`), `SurfaceType` (`EPhysicalSurface`). Utilisée par 11 assets : ballon, `BP_M_PhysicObject`, `BP_GenericCharacter`, `BPFL_Destruction`, `BPI_ImpactReceiver`, `BP_Destructible_Base`, `_Column`, `_Glass`, `_HingedDoor_Base`, `_Wall_Base` et `_TestCube`.
+- **Enums** :
+  - `E_ImpactType` : Contact, PredictiveScan, Dash ;
+  - `E_DestructibleState` : Intact, Damaged, Destroyed ;
+  - `E_Wallside` : None, Side A, Side B.
+- **`BPI_ImpactSource`** (`GetPhysicsProfile`, `CanDealImpactDamage`) :
+  - implémentée par `BP_M_PhysicObject` (donc aussi par le ballon, son enfant) et par `BP_GenericCharacter` ;
+  - appelée par :
+    - le ballon (`InitializeBallTrail`) ;
+    - `BP_M_PhysicObject` (`HandleParentDamaged`, `HandleAttachedHit`, `DetachFromDestructible`, `RollShakeDetach`) ;
+    - `BP_GenericCharacter.HandleThrownObjectHit` ;
+    - `BPC_HeldObjectActions` (`PickUpSoccerBall`, `ThrowPhysicActor`, `ApplyKickProfile`, `ConfigureGrabFromProfile`) ;
+    - `BP_Destructible_Base.GetSourceProfile`.
+- **`BPI_ImpactReceiver`** (`ApplyImpact`) :
+  - implémentée par `BP_GenericCharacter` et `BP_Destructible_Base` (ses enfants en héritent) ;
+  - appelée par :
+    - le ballon (`ApplyScanImpact`) ;
+    - `BP_GenericCharacter.ApplyDashImpact` ;
+    - l'EventGraph (Event Hit) de `_Column`, `_HingedDoor_Base` et `_Wall_Base` (`_Glass` appelle sa propre fonction).
+- **`BPFL_Destruction.ComputeImpactDamage`** (appelée seulement par `BP_Destructible_Base`) :
+  - vitesse = |V| si le type est PredictiveScan, sinon |V · N| ;
+  - E = ½ · m · (vitesse / 100)² ;
+  - dégâts = `Curve(E)` × `DamageMultiplier` si la courbe est valide et que vitesse ≥ `MinImpactSpeed`, sinon 0 ;
+  - deux sorties : Damage et Energy.
+- **Dispatchers de `BP_Destructible_Base`** qui portent `STR_ImpactData` : `OnStateChanged`, `OnDamaged`, `OnBroken`. Leurs abonnés seront à rebrancher en D3.
+
+### Profils (lot D1)
+- Export des valeurs : `Saved/Nettoyage/lot0_profiles_export.json` (47 Data Assets).
+  - 17 `PDA_PhysicsProfile` ;
+  - 1 `PDA_ImpactFeedback` ;
+  - 10 de la famille `PDA_DestructibleProfile`, dont 7 `_Wall`, 1 `_Column`, 1 `_Glass` et 1 porte ;
+  - 8 `PDA_BallType` et 1 `PDA_BallCatalog`.
+- `PDA_PhysicsProfile` : 26 variables (noms et Categories relevés). Ses défauts Blueprint sont repris tels quels en C++.
+- **Prototype obligatoire : réussi.**
+  - Méthode :
+    - une copie de `PDA_PhysicsProfile` a reçu 3 Data Assets, avec les valeurs de `DA_BallPhysics_Soccer`, `DA_Physics_Thrown_Tire` et `DA_Physics_Dash` ;
+    - j'ai retiré ses 26 variables, je l'ai reparentée vers la nouvelle classe C++ `UWB_PhysicsProfile` (mêmes noms), puis je l'ai sauvegardée seule ;
+    - j'ai redémarré l'éditeur.
+  - Résultat : **26 valeurs sur 26 identiques** sur les 3 Data Assets rechargés depuis le disque. C'est vrai aussi pour les tags, les références d'objets et l'entier `MaxStatesPerHit`.
+  - Copies supprimées ensuite.
+  - `UWB_PhysicsProfile` (`Public/Impact/Profile/`) est la classe finale du lot D1. Elle n'est encore utilisée nulle part.
+
+### Lecture par nom (lot D4)
+- **`UWB_DataReadLibrary`, 5 appelants** :
+  - `WB_SoccerAIController_Base` : `ScoreTeam0Variable` / `ScoreTeam1Variable` lus sur le GameMode Blueprint ;
+  - `WB_GrabLibrary::GetObjectSizeTag` : `GetPhysicsProfile` → `SizeTag` ;
+  - `WB_DestructibleLibrary` : `CurrentHealth`, `Profile`, `MaxHealth`, `HealthMultiplier` de l'acteur destructible ;
+  - `WB_KickProfile` : aperçu, 10 lectures dans le profil du ballon et celui du mur ;
+  - `WB_PassProfile` : `MaxKickSpeedVariable`, plus un `FindFunction(PhysicsProfileFunction)`.
+- **Après D1 et D2**, Grab, Kick, Pass et la taille lue par l'IA passent aux types C++. Deux appelants restent :
+  - le score lu sur le GameMode ;
+  - la vie lue sur l'acteur destructible (variables de `BP_Destructible_Base`).
+
+  `UWB_DataReadLibrary` ne pourra donc pas être supprimée en D4 sans un parent C++ pour ces deux Blueprints. C'est hors devis.
+- **Hors devis, à lister au bilan** :
+  - `UWB_PlayerCommandComponent` : event appelé par son nom, `WalkTypeVariable` ;
+  - `UWB_AIDebugSubsystem` : `EnergyPercentVariable`.
+
+### Ménage (lot A)
+- **`UWB_TeamZoneComponent::FindZoneForTeam`** : 3 appels, tous dans `WB_SoccerAIController_Goalkeeper.cpp`.
+  - Le retirer avec son registre statique touche le `.h`. Le lot A demande donc une compilation éditeur fermé : à grouper avec B et C.
+  - `UWB_GoalkeeperZoneComponent::FindZoneForTeam`, le périmètre du filet sur le but, est un autre système : il reste.
+- `BP_TeamZone` n'est référencé que par `DA_SortLevelRules`.
+- **Assets sans référenceur, confirmés** : `BPC_Destructible`, `BPFL_Raycast`, `BP_Elevator`, `BP_LevelTeleporter`, `WBP_CharacterSelectionScreen`, `BP_ModalComponent`, `BP_Destructible_TestCube`, `Lv_Test_TopView`. Ceux qui ne sont référencés que par cette liste partiront avec :
+  - `STR_DestructibleWall` et `STR_Wall`, utilisés seulement par `BPC_Destructible` ;
+  - `FCharacterEntry` et `WBP_CharacterEntry`, utilisés seulement par l'écran de sélection.
+- **`BP_Shelf_01`** :
+  - mesh `SM_Shelf_Wood_03` ; c'est aussi le mesh de **`BP_PO_WoodenFurniture_04`**, qui le remplace ;
+  - `BP_Shelf_01` est un simple Actor, statique, alors que `_04` est un objet physique (`BP_M_PhysicObject`). L'étagère de `BP_GRP_Library_03` deviendra physique, comme celles de `_01` et `_02`, qui utilisent déjà `_03`.
+- **`BP_PO_WoodenFurniture_03_DebrisTest`** : dans `Lv_Gym` et `SubLv_200_SuperMarket_Layout`, remplacé par `_03`.
+- Les events vides `OnActiveBallChanged_Event_0` et `OnResponseStarted_Event_0` sont bien présents dans `BP_SoccerGamemode`.
+
+## Lot A — Ménage et zones du gardien (2026-12-08)
+
+### C++
+- `WB_SoccerAIController_Goalkeeper.cpp` : sa zone se lit maintenant par `AWB_FieldLayout::GetFieldLayout(this)->GetTeamZone(Team)`, au moyen d'un helper local `FindOwnTeamZone` (3 appels). Le message d'erreur dit désormais « no BP_FieldLayout in the map ».
+- `UWB_TeamZoneComponent` : `FindZoneForTeam`, le registre statique et `OnRegister` / `OnUnregister` sont retirés. Le commentaire de la classe renvoie au Field Layout.
+- Field Layout : le code de migration des anciennes zones est retiré, puisque aucune map n'en a :
+  - l'avertissement « old team zone » de `AWB_FieldLayout::CollectIssues` ;
+  - les limites tirées des `BP_TeamZone` dans `GenerateDefaultLayout`.
+
+  J'ai aussi corrigé les commentaires de `WB_FieldLayoutLibrary.h` et `WB_ToolsSettings.h`.
+- Compilation éditeur fermé : réussie.
+
+### Assets
+- **Supprimés** : `BP_TeamZone` (et sa règle dans `DA_SortLevelRules`, 38 → 37 règles), `BPC_Destructible`, `STR_DestructibleWall`, `STR_Wall`, `BPFL_Raycast`, `BP_Elevator`, `BP_LevelTeleporter`, `WBP_CharacterSelectionScreen`, `FCharacterEntry`, `WBP_CharacterEntry`, `BP_ModalComponent`, `BP_Destructible_TestCube`, `Lv_Test_TopView`, `BP_Shelf_01`, `BP_PO_WoodenFurniture_03_DebrisTest`. Juste avant chaque suppression, j'ai revérifié ses référenceurs.
+- **`BP_GRP_Library_03`** : le composant `BP_Shelf_01` pointe maintenant sur `BP_PO_WoodenFurniture_04`, même mesh, même transform. Le nom du composant n'a pas changé : le MCP ne sait pas renommer un composant. Ce groupe n'est posé dans aucune map.
+- **`_DebrisTest` → `BP_PO_WoodenFurniture_03`** : 42 instances dans `SubLv_200_SuperMarket_Layout` et 3 dans `Lv_Gym`. Chacune garde son transform et son dossier ; son label perd « DebrisTest ». Les deux Blueprints étaient identiques : même parent, mêmes défauts, mêmes dépendances.
+- **`BP_SoccerGamemode`** : les events vides `OnActiveBallChanged_Event_0` et `OnResponseStarted_Event_0` sont supprimés (aucun lien).
+- **Redirecteurs** : les 13 redirecteurs de `/Game/Blueprint` (anciens noms des murs, fenêtres et porte `Concrete_A`, et `DA_Concrete_A_Windows_01`) n'avaient aucun référenceur. Le MCP ne sait pas supprimer un redirecteur, et la voie Python, testée, ne marche pas non plus. Je les ai donc supprimés avec `git rm`, éditeur fermé.
+
+### Hors lot A, listés seulement (attendent le menu pause et les Options)
+`WBP_PauseMenu`, `WBP_SettingsScreen`, `FrontEnd`, `IMC_UI`, `BP_MainHUD.InitialScreens` et les widgets du kit UI.
+
+### Questions pour le lead (avant les lots B et C)
+1. **Spawner du ballon.** Le supprimer laisse 8 instances posées dans les maps. Je propose un **composant C++ `UWB_BallSpawnComponent` sur `BP_SoccerGamemode`** plutôt qu'un acteur posé dans chaque map. Le ballon apparaît déjà au point de coup d'envoi calculé en C++, l'acteur n'apporte donc rien. Sans acteur, on n'a plus rien à poser dans les nouvelles maps ni dans le template, et plus de règle Sort Level. L'autre option : un acteur C++ `AWB_BallSpawnManager`, remplacé à la main dans les 8 maps.
+2. **Choix du ballon.** Je propose un **`UWB_BallSelectionSubsystem`** (GameInstance Subsystem C++). Il garderait les types choisis par slot et ferait le tirage, à chances égales comme aujourd'hui. `GI_Core` et `WBP_BallSelection` l'appelleraient, et les 4 fonctions de slot de `GI_Core` disparaîtraient. `PDA_BallType` deviendrait `UWB_BallType` (même méthode qu'au prototype).
+3. **Enums.** Je propose `Impact.Type.*` en Gameplay Tags, comme le prévoit le devis. `E_DestructibleState` et `E_Wallside` deviendraient des `UENUM` C++ : choix fixes et internes, que le `CLAUDE.md` permet.
+4. **16 Blueprints sauvegardés sans changement.** Mes lectures par MCP les ont marqués comme modifiés, et la sauvegarde demandée avant de fermer l'éditeur les a réécrits. Le retour à l'état Git (`git checkout -- Content/Blueprint`) m'a été refusé par la permission. Ils seront de toute façon modifiés aux lots B à D.
+
+**Réponses du lead (2026-12-08)** : 1 et 2 selon la recommandation ; 3 d'accord ; 4 chances égales pour le moment.
+
+## Lots B et C — Ballon et caméra en C++ (2026-12-08)
+
+### C++ (module `WreckingBall`, une seule compilation éditeur fermé : réussie)
+- **`UWB_BallType`** (`Public/Ball/Type/`) : le parent de `PDA_BallType`. Ses propriétés gardent les noms des anciennes variables : `DisplayName`, `PreviewMesh`, `PreviewMaterial` et `BallClass` (classe en soft reference). Tag de collection `Collection.Design.Ball`.
+- **`UWB_BallSelectionSubsystem`** (GameInstance Subsystem) garde le ballon choisi par chaque slot, du menu jusqu'au match. Fonctions statiques : `StoreSlotBallType`, `ClearSlotBallType`, `GetBallTypeOfSlot`, `ResetSlotBallTypes` et `PickMatchBallType` (tirage à chances égales parmi les choix).
+- **`UWB_BallSpawnComponent`** (`Public/Ball/Spawn/`), sur `BP_SoccerGamemode` :
+  - `SpawnMatchBall` prend le choix des joueurs, sinon `DefaultBallType`, et fait apparaître le ballon au point de coup d'envoi, posé au sol. Il lance ensuite `OnBallSpawned`.
+  - `DebugCycleBall` : le porteur lâche le ballon (`Drop`), le ballon est détruit, puis le suivant de `DebugBallTypes` apparaît. Son nom s'affiche au-dessus de lui (`DrawDebugText`, durée `DebugLabelDuration`).
+  - Plus de repli caché : l'ancien Blueprint faisait apparaître `BP_PO_SoccerBall_01` en dur si la classe ne convenait pas. Le composant écrit maintenant un avertissement dans le log et coupe l'action.
+- **`AWB_SoccerCamera_Base`** (parent `AGameplayCameraActorBase`, parent de `BP_SoccerCamera`) :
+  - le profil s'applique dans `OnConstruction` ;
+  - le Tick suit la cible donnée par `UWB_CameraModeComponent::ComputeCameraTarget` (`VInterpTo` à `BallFollowSpeed`) et règle `ArmLength` ;
+  - `SetFollowedBall`, `StartCameraMode` et `GetViewCamera` sont appelables en Blueprint.
+- **`AWB_SoccerCameraManager_Base`** (parent de `CAMM_SoccerPlayer`) :
+  - `SetUpSharedCamera` crée la caméra partagée au coup d'envoi pour le joueur 1 seulement, et en fait sa vue. Le nom est le même qu'avant : les appels du PlayerController n'ont pas changé ;
+  - `GetSharedCamera` renvoie cette caméra ;
+  - la fonction statique `GetSharedCameraView` renvoie la vue partagée, pour les axes de déplacement.
+- `Build.cs` : dépendance publique `GameplayCameras`, puisque le header public dérive de `AGameplayCameraActorBase`.
+
+### Blueprints et assets
+- **`PDA_BallType`** est reparenté sur `UWB_BallType`. Les 4 variables Blueprint sont retirées par le reparent. Les 8 `DA_Ball_*` gardent leurs valeurs, vérifiées une à une.
+- **`GI_Core`** :
+  - `ReleaseSlot` et `LeaveSlot` appellent `ClearSlotBallType` du subsystem ;
+  - `ResetSlots` appelle `ResetSlotBallTypes`. À l'Event Init, le subsystem n'existe pas encore : l'appel ne fait rien, ce qui est correct puisqu'aucun choix n'est fait à ce moment-là ;
+  - les fonctions `StoreSlotBallType`, `ClearSlotBallType`, `GetBallTypeOfSlot` et `PickWeightedBallType`, et la variable `SlotBallTypes`, sont retirées.
+- **`WBP_BallSelection`** : ses 4 appels passent par le subsystem.
+  - Dans `InitializeBallSlot`, un `Cast To PDA_BallType` est ajouté, parce que le catalogue est un tableau de `PDA_BallType`.
+  - Ses deux sorties continuent vers `ShowStartIndex` : sans choix, l'index de départ reste 0, comme avant.
+- **`BP_SoccerGamemode`** :
+  - composant `BallSpawn`, avec les valeurs de `BP_SpawnManager` (Soccer par défaut, 8 ballons de debug) ;
+  - `BeginMatch` et `ResetPlayersForKickoff` appellent `SpawnMatchBall` ;
+  - l'event `OnBallSpawned (BallSpawn)` appelle `SetActiveBall` ;
+  - la variable `SpawnManager` est retirée, ainsi que les 6 events vides `OnActiveBallChanged_Event_1..3` et `OnResponseStarted_Event_1..3`.
+- **`BP_TP_SoccerPlayerController`** : `DebugCycleBall` passe par `GameMode → BallSpawn → DebugCycleBall`.
+- **`BP_SpawnManager`** est supprimé, ainsi que ses 7 instances : `SubLv_Template_Gameplay` et les sous-niveaux Gameplay de 000, 100, 200, 300, 400 et AAA. Toutes avaient les valeurs par défaut. Son acteur externe dans `Lvl_Floor_Gym` est retiré avec `git rm`, et sa règle de `DA_SortLevelRules` aussi.
+- **`BP_SoccerCamera`** : reparenté sur `AWB_SoccerCamera_Base`. `CameraProfile` est conservé (`DA_SoccerCamera_Default`).
+  - Sont retirés : les 3 fonctions, le Tick, l'appel du Construction Script et les variables `As CAMM Soccer Player`, `As BP Soccer Gamemode` et `LastCarrierDirection`.
+  - Nouveau BeginPlay : il lit le GameMode et lie `OnActiveBallChanged` à `SetFollowedBall`. Il appelle ensuite `SetFollowedBall(ActiveBall)` et `StartCameraMode(DefaultCameraMode)`.
+- **`CAMM_SoccerPlayer`** : reparenté sur `AWB_SoccerCameraManager_Base`.
+  - Sont retirés : son event `SetUpSharedCamera` et les variables `Default Camera Value`, `Default Camera Rotator`, `Default Camera` et `CameraRef`. Aucune ne servait ailleurs.
+  - `SharedCameraClass` vaut `BP_SoccerCamera`. Le composant `CameraMode` est conservé.
+- **`BP_GenericCharacter`** : `Move` et `RequestMove` lisent `GetSharedCameraView`, et la variable `Camera Ref` est retirée. La branche « Is Not Valid » qui allait chercher la caméra sur le CAMM est supprimée.
+- **`DA_SortLevelRules`** : les règles `BP_SpawnManager` et `BP_SoccerCamera` sont retirées (37 → 35). La caméra est créée en jeu et n'est posée dans aucune map.
+
+### Vérifié en PIE (Lv_000_Soccerfield)
+- Le ballon `DA_Ball_Soccer` apparaît au coup d'envoi et devient la balle active.
+- La caméra partagée est la vue du joueur 1 et suit le jeu.
+- `GetSharedCameraView` renvoie la caméra.
+- `DebugCycleBall` passe de Soccer à Beach, puis à Snow, avec un seul ballon en jeu.
+- Aucun avertissement nouveau dans le log.

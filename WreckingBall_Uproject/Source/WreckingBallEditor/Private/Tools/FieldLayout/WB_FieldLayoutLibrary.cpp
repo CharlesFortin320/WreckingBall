@@ -317,7 +317,7 @@ FWB_FieldLayoutReport UWB_FieldLayoutLibrary::GenerateDefaultLayout(bool bOverwr
 	Layout->Modify();
 	Layout->SetActorLocationAndRotation(Origin, UpperAxis.Rotation());
 
-	// Field limits in field coordinates (X along, Y toward Upper): the old team zones, else the NavMesh bounds.
+	// Field limits in field coordinates (X along, Y toward Upper): the play area volumes, else the NavMesh bounds.
 	FBox2D Limits(ForceInit);
 	FBox2D NavLimits(ForceInit);
 	for (TActorIterator<ANavMeshBoundsVolume> It(World); It; ++It)
@@ -326,17 +326,6 @@ FWB_FieldLayoutReport UWB_FieldLayoutLibrary::GenerateDefaultLayout(bool bOverwr
 		for (int32 Corner = 0; Corner < 4; ++Corner)
 		{
 			NavLimits += Layout->ToField(FVector((Corner & 1) ? Bounds.Max.X : Bounds.Min.X, (Corner & 2) ? Bounds.Max.Y : Bounds.Min.Y, 0.0));
-		}
-	}
-	for (TObjectIterator<UWB_TeamZoneComponent> It; It; ++It)
-	{
-		const AActor* Owner = It->GetOwner();
-		if (IsValid(*It) && It->IsRegistered() && It->GetWorld() == World && IsValid(Owner) && !Owner->IsA<AWB_FieldLayout>() && !It->IsTemplate())
-		{
-			FVector2D AlongRange, AcrossRange;
-			Layout->GetZoneFieldRect(*It, AlongRange, AcrossRange);
-			Limits += FVector2D(AlongRange.X, AcrossRange.X);
-			Limits += FVector2D(AlongRange.Y, AcrossRange.Y);
 		}
 	}
 	// Play area volumes (Field Limit Classes of the WB Tools settings): the union of their bounds.
@@ -357,11 +346,7 @@ FWB_FieldLayoutReport UWB_FieldLayoutLibrary::GenerateDefaultLayout(bool bOverwr
 			}
 		}
 	}
-	if (Limits.bIsValid)
-	{
-		Report.Result.AddInfo(TEXT("Field limits taken from the old team zones (BP_TeamZone). Delete them once the layout is checked."));
-	}
-	else if (PlayAreaLimits.bIsValid)
+	if (PlayAreaLimits.bIsValid)
 	{
 		Limits = PlayAreaLimits;
 		Report.Result.AddInfo(TEXT("Field limits taken from the play area volumes (Field Limit Classes)."));

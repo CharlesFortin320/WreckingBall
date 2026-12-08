@@ -59,8 +59,8 @@ public:
 
 	/**
 	 * Writes the default layout: actor between the two goals, Upper exactly toward the top of the screen (camera yaw), bands in equal thirds of the
-	 * field width, one zone box per half with a neutral space (DefaultNeutralWidthRatio). The field limits come from the old team zones
-	 * (BP_TeamZone) when the map has some, else from the play area volumes (Field Limit Classes), else from the NavMesh bounds. Can be undone.
+	 * field width, one zone box per half with a neutral space (DefaultNeutralWidthRatio). The field limits come from the play area volumes
+	 * (Field Limit Classes), else from the NavMesh bounds. Can be undone.
 	 * @param bOverwrite Must be true when the map already had a field layout: its splines and boxes are replaced.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "WB Tools|Field Layout")

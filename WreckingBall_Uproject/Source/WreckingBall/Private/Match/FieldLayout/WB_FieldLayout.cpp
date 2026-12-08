@@ -833,17 +833,6 @@ void AWB_FieldLayout::CollectIssues(TArray<FWB_FieldLayoutIssue>& OutIssues) con
 			}
 		}
 	}
-
-	// Old zones (BP_TeamZone): the layout carries the zones now.
-	for (TObjectIterator<UWB_TeamZoneComponent> It; It; ++It)
-	{
-		const UWB_TeamZoneComponent* Zone = *It;
-		const AActor* ZoneOwner = Zone->GetOwner();
-		if (IsValid(Zone) && Zone->IsRegistered() && Zone->GetWorld() == World && IsValid(ZoneOwner) && !ZoneOwner->IsA<AWB_FieldLayout>() && !Zone->IsTemplate())
-		{
-			Add(false, ZoneOwner, FString::Printf(TEXT("%s is an old team zone: the field layout carries the zones now. Delete it, or the Goalkeeper may read it instead."), *ZoneOwner->GetActorNameOrLabel()));
-		}
-	}
 }
 
 #if WITH_EDITOR
