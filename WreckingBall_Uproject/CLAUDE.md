@@ -15,10 +15,10 @@ Les faits du projet partagés avec l'équipe (ouvrir le projet, maps, nommage, a
 - **Le jeu** : soccer en multijoueur local, de 2 à 4 joueurs, dans des lieux improvisés (maison, école, musée…). Le plaisir vient de la compétition et de la destruction du décor : murs, pots de fleurs, aquariums…
 - **Unreal Engine 5.8**, projet `WreckingBall.uproject`. La racine du dépôt Git est le dossier parent de `WreckingBall_Uproject`.
 - Le projet a commencé en Blueprint. Le C++ porte maintenant la fondation réutilisable (voir section 4) et les outils d'éditeur (WB Tools, section 7).
-- **Docs de référence** : elles vivent dans le projet claude.ai « Wrecking Ball - Alagaesia » (devis maître, devis par chantier, backlog).
-  - Des copies locales des devis et des bilans de lot sont dans `Docs/Devis/`. Lis-les quand une tâche en dépend.
-  - **Lecture seule.** Si un devis devrait changer, propose-le au lead. Si le devis utile n'y est pas, demande-lui de l'ajouter ou de coller la section.
-- **Guide d'ergonomie Blueprint** : copie locale dans `Docs/guide-ergonomie-blueprint.md`. **Lecture seule** : l'original est dans le projet claude.ai et se modifie uniquement dans la conversation dédiée au guide. Si une règle devrait changer, propose-le au lead au lieu de modifier la copie.
+- **Docs de référence** : elles vivent dans `Docs/` (devis maître, devis par chantier, bilans de lot, guides). Claude Desktop (projet claude.ai « Wrecking Ball - Alagaesia ») lit directement ces mêmes fichiers : rien à téléverser.
+  - Les devis et les bilans de lot sont dans `Docs/Devis/`. Lis-les quand une tâche en dépend.
+  - **Ne modifie pas un devis toi-même.** S'il devrait changer, propose-le au lead. Si le devis utile n'y est pas, demande-lui de l'ajouter. Tu écris les bilans de lot.
+- **Guide d'ergonomie Blueprint** : `Docs/guide-ergonomie-blueprint.md`. Il se modifie seulement dans la conversation dédiée au guide : si une règle devrait changer, propose-le au lead au lieu de modifier le fichier.
 
 ## 3. Façon de travailler
 - Une conversation par chantier ou par lot. Le lead teste à la fin de chaque lot.
@@ -93,7 +93,7 @@ Les faits du projet partagés avec l'équipe (ouvrir le projet, maps, nommage, a
 ### Outils WB Tools
 Le menu **WB Tools** de l'éditeur regroupe les outils de l'équipe. Les mêmes outils sont exposés au MCP, un toolset par domaine : `WreckingBallEditor.WB_LevelToolset` (Create Level, Sort Level, Field Layout, Gym Mode), `WreckingBallEditor.WB_ContentToolset` (Collections, Debug Keys, scripts), `WreckingBallEditor.WB_AIToolset` (IA de champ, AI Inspector, vitesse de jeu) et `WreckingBallEditor.WB_RetargetToolset` (retarget). Ils travaillent sur la map ouverte dans l'éditeur. Leurs réglages sont dans Project Settings > Editor > WB Tools ; les préférences personnelles, dans Editor Preferences > WB Tools.
 
-**Avant de créer ou de modifier un outil WB Tools, lis `Docs/guide-wb-tools.md` et applique-le ; termine par sa checklist.** Copie locale en lecture seule, comme le guide d'ergonomie Blueprint.
+**Avant de créer ou de modifier un outil WB Tools, lis `Docs/guide-wb-tools.md` et applique-le ; termine par sa checklist.** Si une règle devrait changer, propose-le au lead avant de modifier le guide.
 
 | Outil (menu) | Ce qu'il fait | Outils MCP | Quand t'en servir |
 |---|---|---|---|
