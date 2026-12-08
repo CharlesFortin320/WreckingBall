@@ -20,13 +20,12 @@
 #include "Match/Roster/WB_TeamSpawnPoint.h"
 #include "Match/WB_MatchPlaceTags.h"
 #include "Subsystems/AssetEditorSubsystem.h"
-#include "ScopedTransaction.h"
+#include "Tools/Framework/WB_ToolIds.h"
+#include "Tools/Framework/WB_ToolsEditorUtils.h"
 #include "Tools/SortLevel/WB_SortLevelLibrary.h"
 #include "Tools/WB_ToolsSettings.h"
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(WB_GymSelectorLibrary)
-
-DEFINE_LOG_CATEGORY_STATIC(LogWBGymSelector, Log, All);
 
 #define LOCTEXT_NAMESPACE "WBGymSelector"
 
@@ -61,21 +60,6 @@ namespace WBGymSelector
 		return (A.Len() - i) - (B.Len() - j);
 	}
 
-	/** Editor world, null during Play In Editor (the map must not change while playing). */
-	UWorld* GetEditorWorld(TArray<FString>& OutWarnings)
-	{
-		if (!GEditor)
-		{
-			return nullptr;
-		}
-		if (GEditor->PlayWorld)
-		{
-			OutWarnings.Add(TEXT("Stop Play In Editor to change the gym mode of the map."));
-			return nullptr;
-		}
-		return GEditor->GetEditorWorldContext().World();
-	}
-
 	UClass* GetGymGameModeClass()
 	{
 		return GetDefault<UWB_ToolsDeveloperSettings>()->GymGameMode.LoadSynchronous();
@@ -89,7 +73,7 @@ namespace WBGymSelector
 	}
 
 	/** First BP_GymSettings of the world (persistent level and loaded sub-levels). Warns when there are several. */
-	AWB_GymSettings* FindGymSettings(UWorld* World, TArray<FString>& OutWarnings)
+	AWB_GymSettings* FindGymSettings(UWorld* World, FWB_ToolResult& Result)
 	{
 		TArray<AWB_GymSettings*> Found;
 		for (TActorIterator<AWB_GymSettings> It(World); It; ++It)
@@ -98,33 +82,37 @@ namespace WBGymSelector
 		}
 		if (Found.Num() > 1)
 		{
-			OutWarnings.Add(FString::Printf(TEXT("%d BP_GymSettings in the map: %s is used, delete the others."), Found.Num(), *Found[0]->GetActorLabel()));
+			for (int32 Index = 1; Index < Found.Num(); ++Index)
+			{
+				Result.AddWarning(FString::Printf(TEXT("%d BP_GymSettings in the map: %s is used, delete %s."), Found.Num(), *Found[0]->GetActorLabel(), *Found[Index]->GetActorLabel()),
+					FSoftObjectPath(Found[Index]));
+			}
 		}
 		return Found.Num() > 0 ? Found[0] : nullptr;
 	}
 
 	/** Creates BP_GymSettings in the persistent level, in the folder that the Sort Level rules give it. */
-	AWB_GymSettings* CreateGymSettings(UWorld* World, UClass* SettingsClass, TArray<FString>& OutWarnings)
+	AWB_GymSettings* CreateGymSettings(UWorld* World, UClass* SettingsClass, FWB_ToolResult& Result)
 	{
 		FActorSpawnParameters Params;
 		Params.OverrideLevel = World->PersistentLevel;
 		AWB_GymSettings* Settings = World->SpawnActor<AWB_GymSettings>(SettingsClass, FTransform::Identity, Params);
 		if (!Settings)
 		{
-			OutWarnings.Add(TEXT("BP_GymSettings could not be created in the persistent level."));
+			Result.AddError(TEXT("BP_GymSettings could not be created in the persistent level."));
 			return nullptr;
 		}
 		Settings->SetActorLabel(TEXT("GymSettings"));
 		const FName Folder = UWB_SortLevelLibrary::FindFolderForClass(UWB_SortLevelLibrary::LoadRules(), SettingsClass);
 		if (Folder.IsNone())
 		{
-			OutWarnings.Add(TEXT("No Sort Level rule for BP_GymSettings: it was created at the root of the Outliner."));
+			Result.AddWarning(TEXT("No Sort Level rule for BP_GymSettings: it was created at the root of the Outliner."), FSoftObjectPath(Settings));
 		}
 		else
 		{
 			Settings->SetFolderPath(Folder);
 		}
-		UE_LOG(LogWBGymSelector, Log, TEXT("BP_GymSettings created in the persistent level of %s."), *World->GetOutermost()->GetName());
+		Result.AddInfo(FString::Printf(TEXT("BP_GymSettings created in the persistent level of %s."), *FPackageName::GetShortName(World->GetOutermost()->GetName())), FSoftObjectPath(Settings));
 		return Settings;
 	}
 }
@@ -134,22 +122,24 @@ FWB_GymModeState UWB_GymSelectorLibrary::GetGymModeState()
 	using namespace WBGymSelector;
 
 	FWB_GymModeState State;
-	UWorld* World = GetEditorWorld(State.Warnings);
+	// Reading only: allowed during Play In Editor (the editor world is still the open map).
+	UWorld* World = FWB_ToolsEditorUtils::GetEditorWorld(State.Result, TEXT("the gym mode of the map"), /*bAllowDuringPIE=*/true);
 	if (!World)
 	{
+		State.Result.Summary = TEXT("No map open.");
 		return State;
 	}
 	const UWB_ToolsDeveloperSettings* Settings = GetDefault<UWB_ToolsDeveloperSettings>();
 	if (!GetGymGameModeClass())
 	{
-		State.Warnings.Add(TEXT("Gym GameMode is not set in Project Settings > Editor > WB Tools."));
+		State.Result.AddWarning(TEXT("Gym GameMode is not set in Project Settings > Editor > WB Tools."));
 	}
 
 	State.MapName = World->GetOutermost()->GetName();
 	State.bGymModeEnabled = IsGymGameMode(World);
 	const AWorldSettings* WorldSettings = World->GetWorldSettings();
 	State.GameModeOverride = WorldSettings && WorldSettings->DefaultGameMode ? WorldSettings->DefaultGameMode->GetName() : TEXT("None");
-	State.GymSettings = FindGymSettings(World, State.Warnings);
+	State.GymSettings = FindGymSettings(World, State.Result);
 	State.ActiveGym = State.GymSettings ? State.GymSettings->GymDefinition : nullptr;
 	State.bPlayer1Camera = GetDefault<UWB_ToolsUserSettings>()->bPIEStartWithPlayer1Camera;
 
@@ -162,22 +152,33 @@ FWB_GymModeState UWB_GymSelectorLibrary::GetGymModeState()
 		}
 		if (GymFolder.IsEmpty())
 		{
-			State.Warnings.Add(TEXT("Gym Maps Folder is not set in Project Settings > Editor > WB Tools."));
+			State.Result.AddWarning(TEXT("Gym Maps Folder is not set in Project Settings > Editor > WB Tools."));
 		}
 		State.bShowCommitReminder = GymFolder.IsEmpty() || !State.MapName.StartsWith(GymFolder);
 		if (!State.GymSettings)
 		{
-			State.Warnings.Add(TEXT("Gym mode is on but the map has no BP_GymSettings: choose a gym to create it."));
+			State.Result.AddWarning(TEXT("Gym mode is on but the map has no BP_GymSettings: choose a gym to create it."));
 		}
 		else if (!State.ActiveGym)
 		{
-			State.Warnings.Add(TEXT("No gym chosen: the gym director will keep the match rule (3 versus 3)."));
+			State.Result.AddWarning(TEXT("No gym chosen: the gym director will keep the match rule (3 versus 3)."));
 		}
 		TActorIterator<AWB_TeamSpawnPoint> SpawnPoints(World);
 		if (!SpawnPoints)
 		{
-			State.Warnings.Add(TEXT("The map has no BP_TeamSpawnPoint: no character can appear."));
+			State.Result.AddWarning(TEXT("The map has no BP_TeamSpawnPoint: no character can appear."));
 		}
+		if (State.bShowCommitReminder)
+		{
+			State.Result.AddError(TEXT("This map is not a gym map: turn gym mode off before committing it."));
+		}
+	}
+	State.Result.Summary = State.bGymModeEnabled
+		? FString::Printf(TEXT("Gym mode on, gym %s."), State.ActiveGym ? *(State.ActiveGym->GymName.IsEmpty() ? State.ActiveGym->GetName() : State.ActiveGym->GymName.ToString()) : TEXT("none"))
+		: FString(TEXT("Gym mode off."));
+	if (State.Result.Status == EWB_ToolsStatus::Neutral)
+	{
+		State.Result.Status = State.bGymModeEnabled ? EWB_ToolsStatus::Active : EWB_ToolsStatus::Neutral;
 	}
 	return State;
 }
@@ -275,61 +276,89 @@ FWB_GymModeState UWB_GymSelectorLibrary::SetGymModeEnabled(bool bEnabled, UWB_Gy
 {
 	using namespace WBGymSelector;
 
-	TArray<FString> Warnings;
-	UWorld* World = GetEditorWorld(Warnings);
+	// What the action did; the state read after it is appended (its problems stay visible).
+	FWB_ToolResult Done;
+	auto Finish = [&Done](const FString& Summary)
+	{
+		// The state of the action is its own messages only: a problem of the map (commit reminder...) is listed, it does not fail the action.
+		const EWB_ToolsStatus ActionStatus = Done.Status == EWB_ToolsStatus::Neutral ? EWB_ToolsStatus::Success : Done.Status;
+		FWB_GymModeState State = GetGymModeState();
+		Done.Append(State.Result);
+		Done.Summary = Summary;
+		Done.Status = ActionStatus;
+		State.Result = Done;
+		FWB_ToolsEditorUtils::Report(WBToolIds::GymMode, State.Result);
+		return State;
+	};
+	auto Fail = [&Done](const FString& Reason)
+	{
+		FWB_GymModeState State = GetGymModeState();
+		Done.Append(State.Result);
+		Done.Summary = Reason;
+		Done.Status = EWB_ToolsStatus::Error;
+		State.Result = Done;
+		FWB_ToolsEditorUtils::Report(WBToolIds::GymMode, State.Result);
+		return State;
+	};
+
+	UWorld* World = FWB_ToolsEditorUtils::GetEditorWorld(Done, TEXT("the gym mode of the map"));
 	AWorldSettings* WorldSettings = World ? World->GetWorldSettings() : nullptr;
 	if (!WorldSettings)
 	{
-		FWB_GymModeState State = GetGymModeState();
-		State.Warnings.Append(Warnings);
-		return State;
+		return Fail(TEXT("Gym mode cannot change now."));
 	}
 
 	const bool bWasEnabled = IsGymGameMode(World);
+	const FString MapName = FPackageName::GetShortName(World->GetOutermost()->GetName());
 	if (bEnabled)
 	{
 		UClass* GymClass = GetGymGameModeClass();
 		UClass* SettingsClass = GetDefault<UWB_ToolsDeveloperSettings>()->GymSettingsClass.LoadSynchronous();
 		if (!GymClass || !SettingsClass)
 		{
-			UE_LOG(LogWBGymSelector, Warning, TEXT("Gym GameMode or Gym Settings Class is not set in Project Settings > Editor > WB Tools: gym mode stays off."));
-			FWB_GymModeState State = GetGymModeState();
-			State.Warnings.Add(TEXT("Set Gym GameMode and Gym Settings Class in Project Settings > Editor > WB Tools."));
-			return State;
+			return Fail(TEXT("Gym GameMode or Gym Settings Class is not set in Project Settings > Editor > WB Tools: gym mode stays off."));
 		}
 
-		const FScopedTransaction Transaction(LOCTEXT("GymModeOn", "Turn Gym Mode On"));
-		AWB_GymSettings* GymSettings = FindGymSettings(World, Warnings);
-		if (!GymSettings)
+		AWB_GymSettings* GymSettings = nullptr;
 		{
-			GymSettings = CreateGymSettings(World, SettingsClass, Warnings);
-		}
-		if (GymSettings)
-		{
-			GymSettings->Modify();
+			const FScopedToolTransaction Transaction(WBToolIds::GymMode, bWasEnabled ? LOCTEXT("ChooseGym", "Choose Gym") : LOCTEXT("GymModeOn", "Gym Mode On"));
+			GymSettings = FindGymSettings(World, Done);
+			if (!GymSettings)
+			{
+				GymSettings = CreateGymSettings(World, SettingsClass, Done);
+			}
+			if (GymSettings)
+			{
+				GymSettings->Modify();
+				if (!bWasEnabled)
+				{
+					GymSettings->bHasGameModeBeforeGym = true;
+					GymSettings->GameModeBeforeGym = TSoftClassPtr<AGameModeBase>(WorldSettings->DefaultGameMode.Get());
+				}
+				if (Gym)
+				{
+					GymSettings->GymDefinition = Gym;
+				}
+			}
 			if (!bWasEnabled)
 			{
-				GymSettings->bHasGameModeBeforeGym = true;
-				GymSettings->GameModeBeforeGym = TSoftClassPtr<AGameModeBase>(WorldSettings->DefaultGameMode.Get());
-			}
-			if (Gym)
-			{
-				GymSettings->GymDefinition = Gym;
+				WorldSettings->Modify();
+				WorldSettings->DefaultGameMode = GymClass;
 			}
 		}
-		if (!bWasEnabled)
-		{
-			WorldSettings->Modify();
-			WorldSettings->DefaultGameMode = GymClass;
-		}
-		UE_LOG(LogWBGymSelector, Log, TEXT("Gym mode on in %s, gym %s."), *World->GetOutermost()->GetName(),
-			GymSettings && GymSettings->GymDefinition ? *GymSettings->GymDefinition->GetName() : TEXT("none"));
+		const FString GymName = GymSettings && GymSettings->GymDefinition ? GymSettings->GymDefinition->GetName() : FString(TEXT("none"));
+		return Finish(bWasEnabled ? FString::Printf(TEXT("Gym %s chosen in %s: the next Play uses it."), *GymName, *MapName)
+			: FString::Printf(TEXT("Gym mode on in %s, gym %s."), *MapName, *GymName));
 	}
-	else if (bWasEnabled)
+	if (!bWasEnabled)
 	{
-		const FScopedTransaction Transaction(LOCTEXT("GymModeOff", "Turn Gym Mode Off"));
-		AWB_GymSettings* GymSettings = FindGymSettings(World, Warnings);
-		UClass* Restored = nullptr;
+		return Finish(FString::Printf(TEXT("Gym mode already off in %s."), *MapName));
+	}
+
+	UClass* Restored = nullptr;
+	{
+		const FScopedToolTransaction Transaction(WBToolIds::GymMode, LOCTEXT("GymModeOff", "Gym Mode Off"));
+		AWB_GymSettings* GymSettings = FindGymSettings(World, Done);
 		if (GymSettings && GymSettings->bHasGameModeBeforeGym)
 		{
 			Restored = GymSettings->GameModeBeforeGym.LoadSynchronous();
@@ -338,16 +367,12 @@ FWB_GymModeState UWB_GymSelectorLibrary::SetGymModeEnabled(bool bEnabled, UWB_Gy
 		}
 		else
 		{
-			Warnings.Add(TEXT("The GameMode Override from before gym mode is unknown: it is set to None (project default GameMode)."));
+			Done.AddWarning(TEXT("The GameMode Override from before gym mode is unknown: it is set to None (project default GameMode)."));
 		}
 		WorldSettings->Modify();
 		WorldSettings->DefaultGameMode = Restored;
-		UE_LOG(LogWBGymSelector, Log, TEXT("Gym mode off in %s, GameMode Override back to %s."), *World->GetOutermost()->GetName(), Restored ? *Restored->GetName() : TEXT("None"));
 	}
-
-	FWB_GymModeState State = GetGymModeState();
-	State.Warnings.Append(Warnings);
-	return State;
+	return Finish(FString::Printf(TEXT("Gym mode off in %s, GameMode Override back to %s."), *MapName, Restored ? *Restored->GetName() : TEXT("None")));
 }
 
 FWB_GymModeState UWB_GymSelectorLibrary::SetActiveGym(UWB_GymDefinition* Gym)
@@ -358,14 +383,13 @@ FWB_GymModeState UWB_GymSelectorLibrary::SetActiveGym(UWB_GymDefinition* Gym)
 FWB_GymModeState UWB_GymSelectorLibrary::SetPlayer1Camera(bool bPlayer1Camera)
 {
 	UWB_ToolsUserSettings* UserSettings = GetMutableDefault<UWB_ToolsUserSettings>();
-	if (UserSettings->bPIEStartWithPlayer1Camera != bPlayer1Camera)
-	{
-		UserSettings->bPIEStartWithPlayer1Camera = bPlayer1Camera;
-		UserSettings->SaveConfig();
-		UE_LOG(LogWBGymSelector, Log, TEXT("Play In Editor starts with the %s camera."), bPlayer1Camera ? TEXT("Player 1") : TEXT("normal"));
-	}
+	UserSettings->bPIEStartWithPlayer1Camera = bPlayer1Camera;
+	UserSettings->SaveConfig();
 	ApplyPlayer1CameraPreference();
-	return GetGymModeState();
+	FWB_GymModeState State = GetGymModeState();
+	FWB_ToolsEditorUtils::Report(WBToolIds::GymMode, FWB_ToolResult::Make(EWB_ToolsStatus::Success,
+		FString::Printf(TEXT("Play In Editor starts with the %s camera (personal preference)."), bPlayer1Camera ? TEXT("Player 1") : TEXT("normal"))));
+	return State;
 }
 
 void UWB_GymSelectorLibrary::ApplyPlayer1CameraPreference()
@@ -373,7 +397,7 @@ void UWB_GymSelectorLibrary::ApplyPlayer1CameraPreference()
 	IConsoleVariable* CVar = IConsoleManager::Get().FindConsoleVariable(TEXT("WB.StartWithPlayer1Camera"));
 	if (!CVar)
 	{
-		UE_LOG(LogWBGymSelector, Warning, TEXT("Console variable WB.StartWithPlayer1Camera not found: the Camera Player 1 preference has no effect."));
+		UE_LOG(LogWBTools, Warning, TEXT("[Gym Mode] Console variable WB.StartWithPlayer1Camera not found: the Camera Player 1 preference has no effect."));
 		return;
 	}
 	CVar->Set(GetDefault<UWB_ToolsUserSettings>()->bPIEStartWithPlayer1Camera, ECVF_SetByCode);
@@ -384,11 +408,11 @@ TArray<FString> UWB_GymSelectorLibrary::GetLevelList()
 	const UWB_ToolsDeveloperSettings* Settings = GetDefault<UWB_ToolsDeveloperSettings>();
 	if (Settings->LevelListInclude.IsEmpty())
 	{
-		UE_LOG(LogWBGymSelector, Warning, TEXT("Level List Include is not set in Project Settings > Editor > WB Tools: every map is listed."));
+		UE_LOG(LogWBTools, Warning, TEXT("[Gym Mode] Level List Include is not set in Project Settings > Editor > WB Tools: every map is listed."));
 	}
 	if (Settings->OfficialLevelPattern.IsEmpty() || Settings->GymLevelPattern.IsEmpty())
 	{
-		UE_LOG(LogWBGymSelector, Warning, TEXT("Official or Gym Level Pattern is not set in Project Settings > Editor > WB Tools: those maps are listed as Unsorted."));
+		UE_LOG(LogWBTools, Warning, TEXT("[Gym Mode] Official or Gym Level Pattern is not set in Project Settings > Editor > WB Tools: those maps are listed as Unsorted."));
 	}
 
 	TArray<FAssetData> Assets;
@@ -482,7 +506,7 @@ bool UWB_GymSelectorLibrary::BrowseToLevel(const FString& MapPackage)
 	Registry.GetAssetsByPackageName(FName(*MapPackage), Assets);
 	if (Assets.Num() == 0 || !GEditor)
 	{
-		UE_LOG(LogWBGymSelector, Warning, TEXT("Map '%s' not found in the Asset Registry."), *MapPackage);
+		UE_LOG(LogWBTools, Warning, TEXT("[Gym Mode] Map '%s' not found in the Asset Registry."), *MapPackage);
 		return false;
 	}
 	GEditor->SyncBrowserToObjects(Assets);
@@ -493,7 +517,7 @@ bool UWB_GymSelectorLibrary::OpenLevel(const FString& MapPackage)
 {
 	if (!GEditor || GEditor->PlayWorld)
 	{
-		UE_LOG(LogWBGymSelector, Warning, TEXT("Stop Play In Editor before opening another map."));
+		FWB_ToolsEditorUtils::Report(WBToolIds::GymMode, FWB_ToolResult::Make(EWB_ToolsStatus::Error, TEXT("Stop Play In Editor before opening another map.")));
 		return false;
 	}
 	// Save / Don't Save / Cancel on every unsaved map and asset. False: the user cancelled.
@@ -504,28 +528,10 @@ bool UWB_GymSelectorLibrary::OpenLevel(const FString& MapPackage)
 	FString Filename;
 	if (!FPackageName::TryConvertLongPackageNameToFilename(MapPackage, Filename, FPackageName::GetMapPackageExtension()))
 	{
-		UE_LOG(LogWBGymSelector, Warning, TEXT("'%s' is not a map package."), *MapPackage);
+		UE_LOG(LogWBTools, Warning, TEXT("[Gym Mode] '%s' is not a map package."), *MapPackage);
 		return false;
 	}
 	return FEditorFileUtils::LoadMap(Filename, /*LoadAsTemplate=*/false, /*bShowProgress=*/true);
-}
-
-FString UWB_GymSelectorLibrary::StateToText(const FWB_GymModeState& State)
-{
-	TArray<FString> Lines;
-	Lines.Add(FString::Printf(TEXT("Map %s: gym mode %s, GameMode Override %s, BP_GymSettings %s, gym %s, Player 1 camera %s."),
-		*State.MapName, State.bGymModeEnabled ? TEXT("ON") : TEXT("off"), *State.GameModeOverride,
-		State.GymSettings ? *State.GymSettings->GetActorLabel() : TEXT("none"),
-		State.ActiveGym ? *State.ActiveGym->GetName() : TEXT("none"), State.bPlayer1Camera ? TEXT("on") : TEXT("off")));
-	if (State.bShowCommitReminder)
-	{
-		Lines.Add(TEXT("  REMINDER: this map is not a gym map. Turn gym mode off before committing it."));
-	}
-	for (const FString& Warning : State.Warnings)
-	{
-		Lines.Add(TEXT("  WARNING: ") + Warning);
-	}
-	return FString::Join(Lines, TEXT("\n"));
 }
 
 #undef LOCTEXT_NAMESPACE

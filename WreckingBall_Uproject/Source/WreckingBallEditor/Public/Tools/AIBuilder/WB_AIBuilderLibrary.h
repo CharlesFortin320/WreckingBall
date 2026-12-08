@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Kismet/BlueprintFunctionLibrary.h"
+#include "Tools/Framework/WB_ToolResult.h"
 
 #include "WB_AIBuilderLibrary.generated.h"
 
@@ -13,9 +14,9 @@ struct WRECKINGBALLEDITOR_API FWB_AIBuildReport
 {
 	GENERATED_BODY()
 
-	/** True when every asset was built and saved without error. */
+	/** Common result: Success when every asset was built and saved, Error otherwise; the errors are its messages. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WB Tools|AI Builder")
-	bool bSuccess = false;
+	FWB_ToolResult Result;
 
 	/** Assets written (Blackboard, then the trees). */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WB Tools|AI Builder")
@@ -24,10 +25,6 @@ struct WRECKINGBALLEDITOR_API FWB_AIBuildReport
 	/** Number of graph nodes created (composites, tasks, decorators, services). */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WB Tools|AI Builder")
 	int32 NodeCount = 0;
-
-	/** Errors and warnings, in English. */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WB Tools|AI Builder")
-	TArray<FString> Messages;
 };
 
 /**

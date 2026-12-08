@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "GameplayTagContainer.h"
 #include "Kismet/BlueprintFunctionLibrary.h"
+#include "Tools/Framework/WB_ToolResult.h"
 
 #include "WB_CollectionsLibrary.generated.h"
 
@@ -53,9 +54,12 @@ struct FWB_CollectionsReport
 	UPROPERTY(BlueprintReadOnly, Category = "Collections")
 	TArray<FString> UntaggedClasses;
 
-	/** Problems to check (unknown tags, settings not set...). */
+	/**
+	 * Summary (counts) and problems to check (unknown tags, settings not set, Data Asset classes without tag...).
+	 * After an update, one line per asset added or removed as well (linked to the asset).
+	 */
 	UPROPERTY(BlueprintReadOnly, Category = "Collections")
-	TArray<FString> Warnings;
+	FWB_ToolResult Result;
 
 	/** Number of collections built (created or kept). */
 	UPROPERTY(BlueprintReadOnly, Category = "Collections")
@@ -102,16 +106,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "WB Tools|Collections")
 	static FGameplayTagContainer GetInheritedCollectionTags(UObject* Asset, FString& OutSources);
 
-	/** Lists what UpdateCollections would change in your local collections, without changing them. */
+	/** Lists what UpdateCollections would change in your local collections, without changing them (no report to the log or the toast). */
 	UFUNCTION(BlueprintCallable, Category = "WB Tools|Collections")
 	static FWB_CollectionsReport PreviewCollections();
 
 	/** Builds your local collections from the tags: creates them, sets their parent, adds and removes assets, removes unchecked masters. */
 	UFUNCTION(BlueprintCallable, Category = "WB Tools|Collections")
 	static FWB_CollectionsReport UpdateCollections();
-
-	/** Report as plain text, for the log or the MCP agent. */
-	static FString ReportToText(const FWB_CollectionsReport& Report);
 
 	/** Publishes the tags of saved assets in the Asset Registry (tag WBCollection), so the tool reads them without loading the assets. */
 	static void RegisterAssetRegistryTags();

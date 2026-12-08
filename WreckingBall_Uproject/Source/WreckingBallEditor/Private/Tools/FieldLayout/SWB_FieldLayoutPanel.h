@@ -4,14 +4,14 @@
 
 #include "CoreMinimal.h"
 #include "Tools/FieldLayout/WB_FieldLayoutLibrary.h"
-#include "Tools/WB_ToolsStyle.h"
-#include "Widgets/SCompoundWidget.h"
+#include "Tools/Framework/SWB_ToolPanelBase.h"
 #include "Widgets/Views/SListView.h"
 
-class STextBlock;
-
-/** WB Tools > Level > Field Layout (devis field-layout, lot 5): find or create the layout, generate the default one, validate, debug in game. */
-class SWB_FieldLayoutPanel : public SCompoundWidget
+/**
+ * WB Tools > Level > Field Layout (devis field-layout, lot 5): find or create the layout, generate the default one, validate, debug in game.
+ * Content: the state of the layout and its problems (click selects the actor). Status zone: the last action.
+ */
+class SWB_FieldLayoutPanel : public SWB_ToolPanelBase
 {
 public:
 	SLATE_BEGIN_ARGS(SWB_FieldLayoutPanel) {}
@@ -19,20 +19,18 @@ public:
 
 	void Construct(const FArguments& InArgs);
 
+	virtual void Refresh() override;
+
 private:
 	FReply OnFindOrCreateClicked();
 	FReply OnGenerateClicked();
 	FReply OnValidateClicked();
 	void OnDebugChanged(ECheckBoxState State);
 	ECheckBoxState GetDebugState() const;
-	void ShowReport(const FWB_FieldLayoutReport& Report);
-	TSharedRef<ITableRow> OnGenerateRow(TSharedPtr<FWB_FieldLayoutIssue> Item, const TSharedRef<STableViewBase>& OwnerTable);
-	void OnIssueSelected(TSharedPtr<FWB_FieldLayoutIssue> Item, ESelectInfo::Type SelectInfo);
+	TSharedRef<ITableRow> OnGenerateRow(TSharedPtr<FWB_ToolMessage> Item, const TSharedRef<STableViewBase>& OwnerTable);
 
-	TArray<TSharedPtr<FWB_FieldLayoutIssue>> Rows;
-	TSharedPtr<SListView<TSharedPtr<FWB_FieldLayoutIssue>>> ListView;
-	TSharedPtr<STextBlock> SummaryText;
-	TSharedPtr<STextBlock> MessagesText;
-	/** State of the last report: error (red ring), warning (amber square) or valid (green disc). */
-	EWB_ToolsStatus SummaryStatus = EWB_ToolsStatus::Neutral;
+	/** Last state read (summary, status and one message per problem). */
+	FWB_ToolResult State;
+	TArray<TSharedPtr<FWB_ToolMessage>> Rows;
+	TSharedPtr<SListView<TSharedPtr<FWB_ToolMessage>>> ListView;
 };

@@ -10,7 +10,7 @@
 #include "Rig/IKRigDefinition.h"
 #include "ToolsetRegistry/ToolCallExceptionHandler.h"
 
-#include "Retarget/WB_RetargetToolset.h"
+#include "Tools/Retarget/WB_RetargetToolset.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 

@@ -3,14 +3,15 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Tools/Framework/SWB_ToolPanelBase.h"
 #include "Tools/SortLevel/WB_SortLevelLibrary.h"
-#include "Widgets/SCompoundWidget.h"
 #include "Widgets/Views/SListView.h"
 
-class STextBlock;
-
-/** WB Tools > Level > Sort Level: preview of the moves, then apply. */
-class SWB_SortLevelPanel : public SCompoundWidget
+/**
+ * WB Tools > Level > Sort Level: the preview of the moves (read again at each Refresh and map change), then Apply.
+ * Content: the preview (summary, warnings, moves, skipped groups); click a move to select its actor. Status zone: the last Apply.
+ */
+class SWB_SortLevelPanel : public SWB_ToolPanelBase
 {
 public:
 	SLATE_BEGIN_ARGS(SWB_SortLevelPanel) {}
@@ -18,16 +19,15 @@ public:
 
 	void Construct(const FArguments& InArgs);
 
+	/** Reads the preview again. */
+	virtual void Refresh() override;
+
 private:
-	FReply OnPreviewClicked();
 	FReply OnApplyClicked();
-	void ShowReport(const FWB_SortLevelReport& Report);
 	TSharedRef<ITableRow> OnGenerateRow(TSharedPtr<FWB_SortLevelMove> Item, const TSharedRef<STableViewBase>& OwnerTable);
 
+	/** Last preview. */
+	FWB_SortLevelReport Preview;
 	TArray<TSharedPtr<FWB_SortLevelMove>> Rows;
 	TSharedPtr<SListView<TSharedPtr<FWB_SortLevelMove>>> ListView;
-	TSharedPtr<STextBlock> SummaryText;
-	TSharedPtr<STextBlock> WarningsText;
-	TSharedPtr<STextBlock> GroupsText;
-	bool bHasPreview = false;
 };

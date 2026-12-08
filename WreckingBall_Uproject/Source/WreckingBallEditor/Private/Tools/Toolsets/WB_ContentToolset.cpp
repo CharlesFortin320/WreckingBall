@@ -33,7 +33,7 @@ TArray<FWB_DebugKeyEntry> UWB_ContentToolset::GetDebugKeys()
 	return UWB_DebugKeysLibrary::ScanDebugKeys();
 }
 
-bool UWB_ContentToolset::SetDebugKeyDescription(const FString& Asset, FGuid NodeGuid, const FString& Description)
+FWB_ToolResult UWB_ContentToolset::SetDebugKeyDescription(const FString& Asset, FGuid NodeGuid, const FString& Description)
 {
 	return UWB_DebugKeysLibrary::SetDebugKeyDescription(Asset, NodeGuid, Description);
 }

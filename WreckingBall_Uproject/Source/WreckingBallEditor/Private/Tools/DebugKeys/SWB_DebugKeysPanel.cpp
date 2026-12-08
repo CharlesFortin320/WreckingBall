@@ -7,11 +7,11 @@
 #include "Styling/AppStyle.h"
 #include "Tools/WB_ToolsStyle.h"
 #include "Widgets/Input/SEditableTextBox.h"
-#include "Framework/Notifications/NotificationManager.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SSplitter.h"
-#include "Widgets/Notifications/SNotificationList.h"
+#include "Tools/Framework/WB_ToolIds.h"
+#include "Tools/Framework/WB_ToolsEditorUtils.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Text/STextBlock.h"
 #include "Widgets/Views/SHeaderRow.h"
@@ -129,7 +129,7 @@ namespace WBDebugKeysPanel
 						{
 							return;
 						}
-						if (UWB_DebugKeysLibrary::SetDebugKeyDescription(Pinned->Asset, Pinned->NodeGuid, Text))
+						if (!UWB_DebugKeysLibrary::SetDebugKeyDescription(Pinned->Asset, Pinned->NodeGuid, Text).HasErrors())
 						{
 							Pinned->Description = Text;
 						}
@@ -179,36 +179,23 @@ void SWB_DebugKeysPanel::Construct(const FArguments& InArgs)
 {
 	using namespace WBDebugKeysPanel;
 	FWB_ToolsStyle& S = FWB_ToolsStyle::Get();
-	S.Reload();
 	const float Step = S.Step();
 
-	ChildSlot
-	[
-		S.MakePanel(
+	FWB_ToolPanelLayout Layout;
+	Layout.Description = LOCTEXT("Help", "Type a description in the Description column and press Enter: it is written in the comment of the node. Save the Blueprint after. Magnifier: select the Blueprint. Pencil: open it on the node.");
+	Layout.Actions =
+		SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().AutoWidth()
+		[
+			S.MakeButton(LOCTEXT("CopyMarkdown", "Copy as Markdown"), true,
+				FOnClicked::CreateSP(this, &SWB_DebugKeysPanel::OnCopyMarkdown), false,
+				TOptional<FLinearColor>(), LOCTEXT("CopyMarkdownTip", "Copies the list as a Markdown table, to paste it in a project doc."))
+		];
+	Layout.Content =
 			SNew(SVerticalBox)
-			+ SVerticalBox::Slot().AutoHeight()
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, Step * 2.f)
 			[
-				SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
-				[
-					SAssignNew(SummaryText, STextBlock).AutoWrapText(true).Font(S.BodyFont())
-				]
-				+ SHorizontalBox::Slot().AutoWidth().Padding(Step * 2.f, 0.f, 0.f, 0.f)
-				[
-					S.MakeButton(LOCTEXT("Refresh", "Refresh"), true,
-						FOnClicked::CreateLambda([this]() { Refresh(); return FReply::Handled(); }), false,
-						TOptional<FLinearColor>(), LOCTEXT("RefreshTip", "Scans the project again."))
-				]
-				+ SHorizontalBox::Slot().AutoWidth().Padding(Step * 2.f, 0.f, 0.f, 0.f)
-				[
-					S.MakeButton(LOCTEXT("CopyMarkdown", "Copy as Markdown"), true,
-						FOnClicked::CreateSP(this, &SWB_DebugKeysPanel::OnCopyMarkdown), false,
-						TOptional<FLinearColor>(), LOCTEXT("CopyMarkdownTip", "Copies the list as a Markdown table, to paste it in a project doc."))
-				]
-			]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, Step * 2.f, 0.f, Step * 3.f)
-			[
-				S.MakeSecondaryText(LOCTEXT("Help", "Type a description in the Description column and press Enter: it is written in the comment of the node. Save the Blueprint after. Magnifier: select the Blueprint. Pencil: open it on the node."))
+				SNew(STextBlock).AutoWrapText(true).Font(S.BodyFont()).Text_Lambda([this]() { return Summary; })
 			]
 			+ SVerticalBox::Slot().FillHeight(1.f)
 			[
@@ -256,9 +243,8 @@ void SWB_DebugKeysPanel::Construct(const FArguments& InArgs)
 								return;
 							}
 							FPlatformApplicationMisc::ClipboardCopy(*Item->Key);
-							FNotificationInfo Info(FText::Format(LOCTEXT("Copied", "{0} copied: paste it in the console."), FText::FromString(Item->Key)));
-							Info.ExpireDuration = 2.0f;
-							FSlateNotificationManager::Get().AddNotification(Info);
+							FWB_ToolsEditorUtils::Report(WBToolIds::DebugKeys, FWB_ToolResult::Make(EWB_ToolsStatus::Success,
+								FString::Printf(TEXT("%s copied: paste it in the console."), *Item->Key)), EWB_ToolChannels::Toast);
 						})
 						.HeaderRow
 						(
@@ -269,9 +255,9 @@ void SWB_DebugKeysPanel::Construct(const FArguments& InArgs)
 						)
 					]
 				]
-			])
-	];
-	Refresh();
+			];
+
+	ConstructToolPanel(WBToolIds::DebugKeys, Layout);
 }
 
 void SWB_DebugKeysPanel::Refresh()
@@ -312,9 +298,12 @@ void SWB_DebugKeysPanel::Refresh()
 		NumUndocumented += !Entry.bConsoleCommand && Entry.Description.IsEmpty() ? 1 : 0;
 	}
 	CloseHeader();
-	KeyList->RebuildList();
-	CommandList->RebuildList();
-	SummaryText->SetText(FText::Format(LOCTEXT("Summary", "{0} debug key(s), {1} debug command(s). {2} key(s) without description (amber), {3} in conflict (red)."),
+	if (KeyList.IsValid())
+	{
+		KeyList->RebuildList();
+		CommandList->RebuildList();
+	}
+	Summary = (FText::Format(LOCTEXT("Summary", "{0} debug key(s), {1} debug command(s). {2} key(s) without description (amber), {3} in conflict (red)."),
 		KeyRows.Num(), NumCommands, NumUndocumented, NumConflicts));
 }
 
@@ -331,6 +320,8 @@ FReply SWB_DebugKeysPanel::OnCopyMarkdown()
 		Entries.Add(*Row);
 	}
 	FPlatformApplicationMisc::ClipboardCopy(*UWB_DebugKeysLibrary::ToMarkdown(Entries));
+	FWB_ToolsEditorUtils::Report(WBToolIds::DebugKeys, FWB_ToolResult::Make(EWB_ToolsStatus::Success,
+		FString::Printf(TEXT("%d key(s) and command(s) copied as Markdown."), KeyRows.Num() + CommandRows.Num())), EWB_ToolChannels::Toast);
 	return FReply::Handled();
 }
 

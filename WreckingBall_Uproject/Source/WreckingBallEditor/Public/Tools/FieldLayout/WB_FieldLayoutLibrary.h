@@ -4,7 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Kismet/BlueprintFunctionLibrary.h"
-#include "Match/FieldLayout/WB_FieldLayoutTypes.h"
+#include "Tools/Framework/WB_ToolResult.h"
 
 #include "WB_FieldLayoutLibrary.generated.h"
 
@@ -24,21 +24,12 @@ struct WRECKINGBALLEDITOR_API FWB_FieldLayoutReport
 	UPROPERTY(BlueprintReadOnly, Category = "WB Tools|Field Layout")
 	FString LevelName;
 
-	/** Problems found by the validation (empty when the layout is fine or missing). */
+	/**
+	 * What the action did, then the validation problems of the layout (one message each, linked to the actor at fault).
+	 * Summary: the action, or the state of the layout ("FieldLayout (in SubLv_X_Gameplay): 1 error(s), 0 warning(s).").
+	 */
 	UPROPERTY(BlueprintReadOnly, Category = "WB Tools|Field Layout")
-	TArray<FWB_FieldLayoutIssue> Issues;
-
-	/** Number of errors in Issues. */
-	UPROPERTY(BlueprintReadOnly, Category = "WB Tools|Field Layout")
-	int32 NumErrors = 0;
-
-	/** Number of warnings in Issues. */
-	UPROPERTY(BlueprintReadOnly, Category = "WB Tools|Field Layout")
-	int32 NumWarnings = 0;
-
-	/** What the action did, or why it refused (one line each). */
-	UPROPERTY(BlueprintReadOnly, Category = "WB Tools|Field Layout")
-	TArray<FString> Messages;
+	FWB_ToolResult Result;
 
 	/** True when the in-game debug (WB.FieldLayout.Debug) is on. */
 	UPROPERTY(BlueprintReadOnly, Category = "WB Tools|Field Layout")
@@ -55,7 +46,7 @@ class WRECKINGBALLEDITOR_API UWB_FieldLayoutLibrary : public UBlueprintFunctionL
 	GENERATED_BODY()
 
 public:
-	/** Finds the field layout of the open map and validates it. */
+	/** Finds the field layout of the open map and validates it (reads only: no report to the log or the toast). */
 	UFUNCTION(BlueprintCallable, Category = "WB Tools|Field Layout")
 	static FWB_FieldLayoutReport GetFieldLayoutState();
 
@@ -78,9 +69,6 @@ public:
 	/** Turns the in-game debug on or off (console variable WB.FieldLayout.Debug): band ribbons on the floor, band and zone above every character. */
 	UFUNCTION(BlueprintCallable, Category = "WB Tools|Field Layout")
 	static FWB_FieldLayoutReport SetDebugEnabled(bool bEnabled);
-
-	/** Selects Actor in the level editor and moves the camera to it (a click on a problem of the panel). */
-	static void SelectActor(AActor* Actor);
 
 	/** Validates the field layout each time a map is opened in the editor: problems go to the Map Check log, with a notification. */
 	static void RegisterMapOpenValidation();

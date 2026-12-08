@@ -4,14 +4,16 @@
 
 #include "CoreMinimal.h"
 #include "Tools/Collections/WB_CollectionsLibrary.h"
-#include "Widgets/SCompoundWidget.h"
+#include "Tools/Framework/SWB_ToolPanelBase.h"
 #include "Widgets/Views/SListView.h"
 
-class STextBlock;
 class SVerticalBox;
 
-/** WB Tools > Content > Collections: master tags to show, preview, update of the local collections. */
-class SWB_CollectionsPanel : public SCompoundWidget
+/**
+ * WB Tools > Content > Collections: master tags to show, preview (read again at each Refresh and master tag change), update of the local
+ * collections. Status zone: the last update.
+ */
+class SWB_CollectionsPanel : public SWB_ToolPanelBase
 {
 public:
 	SLATE_BEGIN_ARGS(SWB_CollectionsPanel) {}
@@ -19,14 +21,16 @@ public:
 
 	void Construct(const FArguments& InArgs);
 
+	/** Reads the master tags and the preview again. */
+	virtual void Refresh() override;
+
 private:
 	void RebuildMasterTags();
-	void ShowReport(const FWB_CollectionsReport& Report);
 	TSharedRef<ITableRow> OnGenerateRow(TSharedPtr<FWB_CollectionChange> Item, const TSharedRef<STableViewBase>& OwnerTable);
 
+	/** Last preview. */
+	FWB_CollectionsReport Preview;
 	TSharedPtr<SVerticalBox> MasterTagsBox;
-	TSharedPtr<STextBlock> SummaryText;
-	TSharedPtr<STextBlock> WarningsText;
 	TArray<TSharedPtr<FWB_CollectionChange>> Rows;
 	TSharedPtr<SListView<TSharedPtr<FWB_CollectionChange>>> ListView;
 };

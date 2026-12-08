@@ -12,6 +12,8 @@
 #include "ICollectionContainer.h"
 #include "ICollectionManager.h"
 #include "Misc/PackageName.h"
+#include "Tools/Framework/WB_ToolIds.h"
+#include "Tools/Framework/WB_ToolsEditorUtils.h"
 #include "Tools/Gym/WB_GymSelectorLibrary.h"
 #include "Tools/WB_ToolsSettings.h"
 #include "UObject/AssetRegistryTagsContext.h"
@@ -19,8 +21,6 @@
 #include "UObject/Package.h"
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(WB_CollectionsLibrary)
-
-DEFINE_LOG_CATEGORY_STATIC(LogWBCollections, Log, All);
 
 namespace WBCollections
 {
@@ -266,7 +266,7 @@ TArray<FGameplayTag> UWB_CollectionsLibrary::GetMasterTags()
 	const FGameplayTag Root = GetDefault<UWB_ToolsDeveloperSettings>()->CollectionRootTag;
 	if (!Root.IsValid())
 	{
-		UE_LOG(LogWBCollections, Warning, TEXT("Collection Root Tag is not set in Project Settings > Editor > WB Tools > Collections."));
+		UE_LOG(LogWBTools, Warning, TEXT("[Collections] Collection Root Tag is not set in Project Settings > Editor > WB Tools > Collections."));
 		return Masters;
 	}
 	for (const FGameplayTag& Tag : UGameplayTagsManager::Get().RequestGameplayTagChildren(Root))
@@ -311,7 +311,8 @@ bool UWB_CollectionsLibrary::SetCollectionTags(UObject* Asset, const FGameplayTa
 	UPackage* Package = Target ? Target->GetPackage() : nullptr;
 	if (!Package || !Target->IsAsset())
 	{
-		UE_LOG(LogWBCollections, Warning, TEXT("SetCollectionTags: not an asset."));
+		FWB_ToolsEditorUtils::Report(WBToolIds::Collections, FWB_ToolResult::Make(EWB_ToolsStatus::Error,
+			FString::Printf(TEXT("%s is not an asset: no collection tag written."), Asset ? *Asset->GetName() : TEXT("None"))));
 		return false;
 	}
 	FMetaData& MetaData = Package->GetMetaData();
@@ -325,7 +326,11 @@ bool UWB_CollectionsLibrary::SetCollectionTags(UObject* Asset, const FGameplayTa
 	}
 	Target->MarkPackageDirty();
 	WBCollections::Registry().AssetUpdateTags(Target, EAssetRegistryTagsCaller::FullUpdate);
-	UE_LOG(LogWBCollections, Log, TEXT("%s collection tags: %s. Save the asset."), *Target->GetName(), Tags.IsEmpty() ? TEXT("none") : *Tags.ToStringSimple());
+	// Package metadata is not transactional: no undo step (exception written in the WB Tools guide).
+	FWB_ToolResult Result = FWB_ToolResult::Make(EWB_ToolsStatus::Success,
+		FString::Printf(TEXT("%s collection tags: %s. Save the asset, then Update Collections."), *Target->GetName(), Tags.IsEmpty() ? TEXT("none") : *Tags.ToStringSimple()));
+	Result.AddInfo(Target->GetPathName(), FSoftObjectPath(Target));
+	FWB_ToolsEditorUtils::Report(WBToolIds::Collections, Result);
 	return true;
 }
 
@@ -362,18 +367,23 @@ FWB_CollectionsReport UWB_CollectionsLibrary::Run(bool bApply)
 	using namespace WBCollections;
 
 	FWB_CollectionsReport Report;
+	TArray<FString> Warnings;
 	const UWB_ToolsDeveloperSettings* Settings = GetDefault<UWB_ToolsDeveloperSettings>();
 	const FGameplayTag Root = Settings->CollectionRootTag;
 	if (!Root.IsValid())
 	{
-		Report.Warnings.Add(TEXT("Collection Root Tag is not set in Project Settings > Editor > WB Tools > Collections."));
+		Report.Result = FWB_ToolResult::Make(EWB_ToolsStatus::Error, TEXT("Collection Root Tag is not set in Project Settings > Editor > WB Tools > Collections: nothing is built."));
+		if (bApply)
+		{
+			FWB_ToolsEditorUtils::Report(WBToolIds::Collections, Report.Result);
+		}
 		return Report;
 	}
 	const FGameplayTagContainer& Enabled = GetDefault<UWB_ToolsUserSettings>()->EnabledMasterTags;
 	const FName UntaggedName = Settings->UntaggedCollectionName.IsEmpty() ? NAME_None : FName(*Settings->UntaggedCollectionName);
 	if (UntaggedName.IsNone())
 	{
-		Report.Warnings.Add(TEXT("Untagged Collection Name is not set in Project Settings > Editor > WB Tools: untagged Data Assets are only listed."));
+		Warnings.Add(TEXT("Untagged Collection Name is not set in Project Settings > Editor > WB Tools: untagged Data Assets are only listed."));
 	}
 
 	// ---------------------------------------------------------------- Collection names (one per tag, unique)
@@ -447,9 +457,9 @@ FWB_CollectionsReport UWB_CollectionsLibrary::Run(bool bApply)
 		const FString Own = OwnText(Asset);
 		if (!Own.IsEmpty())
 		{
-			Levels.Add({ ParseTags(Own, Asset.AssetName.ToString(), &Report.Warnings), Asset.AssetName.ToString() });
+			Levels.Add({ ParseTags(Own, Asset.AssetName.ToString(), &Warnings), Asset.AssetName.ToString() });
 		}
-		CollectClassChain(Asset.AssetClassPath.ToString(), Levels, &Report.Warnings);
+		CollectClassChain(Asset.AssetClassPath.ToString(), Levels, &Warnings);
 		const FGameplayTagContainer Tags = Resolve(Levels, Root);
 		if (Tags.IsEmpty())
 		{
@@ -502,9 +512,9 @@ FWB_CollectionsReport UWB_CollectionsLibrary::Run(bool bApply)
 		const FString Own = OwnText(Blueprint);
 		if (!Own.IsEmpty())
 		{
-			Levels.Add({ ParseTags(Own, Blueprint.AssetName.ToString(), &Report.Warnings), Blueprint.AssetName.ToString() });
+			Levels.Add({ ParseTags(Own, Blueprint.AssetName.ToString(), &Warnings), Blueprint.AssetName.ToString() });
 		}
-		CollectClassChain(ParentClassOf(Blueprint), Levels, &Report.Warnings);
+		CollectClassChain(ParentClassOf(Blueprint), Levels, &Warnings);
 		AddMember(Resolve(Levels, Root), Blueprint.GetSoftObjectPath());
 	}
 
@@ -602,7 +612,7 @@ FWB_CollectionsReport UWB_CollectionsLibrary::Run(bool bApply)
 		{
 			if (!Container.CollectionExists(Name, Local) && !Container.CreateCollection(Name, Local, ECollectionStorageMode::Static, &Error))
 			{
-				Report.Warnings.Add(FString::Printf(TEXT("Collection %s not created: %s"), *Name.ToString(), *Error.ToString()));
+				Warnings.Add(FString::Printf(TEXT("Collection %s not created: %s"), *Name.ToString(), *Error.ToString()));
 				continue;
 			}
 			const FName Parent = ParentOf.FindRef(Name);
@@ -646,32 +656,40 @@ FWB_CollectionsReport UWB_CollectionsLibrary::Run(bool bApply)
 		Report.bApplied = true;
 	}
 
-	UE_LOG(LogWBCollections, Log, TEXT("%s"), *ReportToText(Report));
-	return Report;
-}
-
-FString UWB_CollectionsLibrary::ReportToText(const FWB_CollectionsReport& Report)
-{
 	int32 NumAdded = 0;
 	for (const FWB_CollectionChange& Change : Report.Changes)
 	{
 		NumAdded += Change.bAdded ? 1 : 0;
 	}
-	TArray<FString> Lines;
-	Lines.Add(FString::Printf(TEXT("Collections %s: %d collection(s), %d created, %d removed, %d asset(s) added, %d removed."),
-		Report.bApplied ? TEXT("updated") : TEXT("preview"), Report.NumCollections, Report.CreatedCollections.Num(), Report.RemovedCollections.Num(),
-		NumAdded, Report.Changes.Num() - NumAdded));
-	for (const FString& Warning : Report.Warnings)
+	for (const FString& Warning : Warnings)
 	{
-		Lines.Add(TEXT("  WARNING: ") + Warning);
+		Report.Result.AddWarning(Warning);
 	}
 	if (Report.UntaggedClasses.Num() > 0)
 	{
-		Lines.Add(TEXT("  Data Asset classes without collection tag: ") + FString::Join(Report.UntaggedClasses, TEXT(", ")));
+		Report.Result.AddWarning(TEXT("Data Asset classes without collection tag (their assets go in Untagged): ") + FString::Join(Report.UntaggedClasses, TEXT(", ")));
 	}
-	for (const FWB_CollectionChange& Change : Report.Changes)
+	if (Report.RemovedCollections.Num() > 0)
 	{
-		Lines.Add(FString::Printf(TEXT("  %s %s %s"), Change.bAdded ? TEXT("+") : TEXT("-"), *Change.Collection, *Change.Asset));
+		Report.Result.AddInfo(TEXT("Removed (master tag unchecked): ") + FString::Join(Report.RemovedCollections, TEXT(", ")));
 	}
-	return FString::Join(Lines, TEXT("\n"));
+	if (Report.bApplied)
+	{
+		for (const FWB_CollectionChange& Change : Report.Changes)
+		{
+			Report.Result.AddInfo(FString::Printf(TEXT("%s %s %s"), Change.bAdded ? TEXT("+") : TEXT("-"), *Change.Collection, *Change.Asset), FSoftObjectPath(Change.Asset));
+		}
+	}
+	Report.Result.Summary = FString::Printf(TEXT("%s: %d collection(s), %d created, %d removed, %d asset(s) added, %d removed."),
+		Report.bApplied ? TEXT("Updated") : TEXT("Preview"), Report.NumCollections, Report.CreatedCollections.Num(), Report.RemovedCollections.Num(),
+		NumAdded, Report.Changes.Num() - NumAdded);
+	if (Report.Result.Status == EWB_ToolsStatus::Neutral)
+	{
+		Report.Result.Status = EWB_ToolsStatus::Success;
+	}
+	if (bApply)
+	{
+		FWB_ToolsEditorUtils::Report(WBToolIds::Collections, Report.Result);
+	}
+	return Report;
 }

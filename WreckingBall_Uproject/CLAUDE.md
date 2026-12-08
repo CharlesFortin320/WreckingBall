@@ -93,6 +93,8 @@ Les faits du projet partagés avec l'équipe (ouvrir le projet, maps, nommage, a
 ### Outils WB Tools
 Le menu **WB Tools** de l'éditeur regroupe les outils de l'équipe. Les mêmes outils sont exposés au MCP, un toolset par domaine : `WreckingBallEditor.WB_LevelToolset` (Create Level, Sort Level, Field Layout, Gym Mode), `WreckingBallEditor.WB_ContentToolset` (Collections, Debug Keys, scripts), `WreckingBallEditor.WB_AIToolset` (IA de champ, AI Inspector, vitesse de jeu) et `WreckingBallEditor.WB_RetargetToolset` (retarget). Ils travaillent sur la map ouverte dans l'éditeur. Leurs réglages sont dans Project Settings > Editor > WB Tools ; les préférences personnelles, dans Editor Preferences > WB Tools.
 
+**Avant de créer ou de modifier un outil WB Tools, lis `Docs/guide-wb-tools.md` et applique-le ; termine par sa checklist.** Copie locale en lecture seule, comme le guide d'ergonomie Blueprint.
+
 | Outil (menu) | Ce qu'il fait | Outils MCP | Quand t'en servir |
 |---|---|---|---|
 | Level > **Create Level** | Crée une map à partir de `Lv_Template` : code de 3 chiffres (officielle, `/Game/Level/Game`) ou de 3 lettres (gym, `/Game/Level/GYM`, gym mode activé), et un nom. Duplique les sous-niveaux du template. N'écrase jamais rien. | `CheckNewLevel`, `CreateLevel` | Toute nouvelle map. Sauvegarde la map ouverte avant `CreateLevel`. |

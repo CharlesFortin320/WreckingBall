@@ -26,6 +26,7 @@ struct FSlateBrush;
  * Laid out like the mockup with the colors of DA_ToolsStyle_Default. Reads and drives the PIE world only through the runtime API of the AI
  * (UWB_AIDebugSubsystem). Each section is rebuilt only when what it shows changes (its signature); the values that move all the time
  * (reasons, conditions, card values, clock) are read by the widgets themselves, so a hover or a scroll is never reset by a refresh.
+ * One file per zone: SWB_AIInspectorPanel.cpp (frame, refresh, actions), _Toolbar, _BotList, _Ladder, _Log, _Card, _Tests.
  */
 class SWB_AIInspectorPanel : public SCompoundWidget
 {
@@ -75,10 +76,6 @@ private:
 	TSharedRef<SWidget> MakeLog();
 	TSharedRef<ITableRow> MakeLogRow(TSharedPtr<FWB_AILogEntry> Entry, const TSharedRef<STableViewBase>& OwnerTable);
 	TSharedRef<SWidget> MakeCardBlock(const FCardBlock& Block);
-	TSharedRef<SWidget> MakeSectionTitle(const FString& Title);
-	TSharedRef<SWidget> MakeCardFrame(TSharedRef<SWidget> Content);
-	TSharedRef<SWidget> MakeButton(const FString& Label, bool bEnabled, FOnClicked OnClicked, bool bChosen = false,
-		TOptional<FLinearColor> TextColor = TOptional<FLinearColor>(), const FString& ToolTip = FString());
 
 	/** Width for a wrap box in Column: its width at the last frame minus Reserved (what sits beside the wrap box). */
 	float WrapWidth(const TSharedPtr<SVerticalBox>& Column, float Reserved) const;

@@ -14,14 +14,13 @@
 #include "GameFramework/WorldSettings.h"
 #include "InstancedFoliageActor.h"
 #include "Misc/PackageName.h"
-#include "ScopedTransaction.h"
+#include "Tools/Framework/WB_ToolIds.h"
+#include "Tools/Framework/WB_ToolsEditorUtils.h"
 #include "Tools/SortLevel/WB_SortLevelRules.h"
 #include "Tools/WB_ToolsSettings.h"
 #include "UObject/UObjectGlobals.h"
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(WB_SortLevelLibrary)
-
-DEFINE_LOG_CATEGORY_STATIC(LogWBSortLevel, Log, All);
 
 #define LOCTEXT_NAMESPACE "WBSortLevel"
 
@@ -125,7 +124,7 @@ namespace WBSortLevel
 	}
 
 	/** Loaded sub-level whose name ends with Suffix. Null and a warning when none, first one and a warning when several. */
-	ULevel* FindSubLevel(UWorld* World, const FString& Suffix, TArray<FString>& OutWarnings)
+	ULevel* FindSubLevel(UWorld* World, const FString& Suffix, FWB_ToolResult& Result)
 	{
 		TArray<ULevel*> Found;
 		for (ULevelStreaming* Streaming : World->GetStreamingLevels())
@@ -138,7 +137,7 @@ namespace WBSortLevel
 		}
 		if (Found.Num() > 1)
 		{
-			OutWarnings.Add(FString::Printf(TEXT("Several loaded sub-levels end with '%s': %s is used."), *Suffix, *LevelDisplayName(Found[0])));
+			Result.AddWarning(FString::Printf(TEXT("Several loaded sub-levels end with '%s': %s is used."), *Suffix, *LevelDisplayName(Found[0])));
 		}
 		return Found.Num() > 0 ? Found[0] : nullptr;
 	}
@@ -165,7 +164,7 @@ UWB_SortLevelRules* UWB_SortLevelLibrary::LoadRules()
 	UWB_SortLevelRules* Rules = GetDefault<UWB_ToolsDeveloperSettings>()->SortLevelRules.LoadSynchronous();
 	if (!Rules)
 	{
-		UE_LOG(LogWBSortLevel, Warning, TEXT("Sort Level rules are not set (Project Settings > Editor > WB Tools > Sort Level Rules): nothing is sorted."));
+		UE_LOG(LogWBTools, Warning, TEXT("[Sort Level] Sort Level rules are not set (Project Settings > Editor > WB Tools > Sort Level Rules): nothing is sorted."));
 	}
 	return Rules;
 }
@@ -195,30 +194,38 @@ FWB_SortLevelReport UWB_SortLevelLibrary::Run(bool bApply)
 	using namespace WBSortLevel;
 
 	FWB_SortLevelReport Report;
-	if (!GEditor || GEditor->PlayWorld)
+	auto Refuse = [&Report, bApply](const FString& Reason)
 	{
-		Report.Warnings.Add(TEXT("Stop Play In Editor before sorting the level."));
+		Report.Result.Summary = Reason;
+		Report.Result.Status = EWB_ToolsStatus::Error;
+		if (bApply)
+		{
+			FWB_ToolsEditorUtils::Report(WBToolIds::SortLevel, Report.Result);
+		}
 		return Report;
+	};
+	UWorld* World = FWB_ToolsEditorUtils::GetEditorWorld(Report.Result, TEXT("the map"));
+	if (!World)
+	{
+		return Refuse(TEXT("The map cannot be sorted now."));
 	}
-	UWorld* World = GEditor->GetEditorWorldContext().World();
 	UWB_SortLevelRules* Rules = LoadRules();
-	if (!World || !Rules)
+	if (!Rules)
 	{
-		Report.Warnings.Add(!World ? TEXT("No map is open in the editor.") : TEXT("Sort Level rules are not set in Project Settings > Editor > WB Tools."));
-		return Report;
+		return Refuse(TEXT("Sort Level rules are not set in Project Settings > Editor > WB Tools: nothing is sorted."));
 	}
 
 	// ---------------------------------------------------------------- Map-wide checks
 	const bool bPartitioned = World->IsPartitionedWorld();
 	if (bPartitioned)
 	{
-		Report.Warnings.Add(TEXT("World Partition map: only the Outliner folders are sorted, actors keep their level."));
+		Report.Result.AddWarning(TEXT("World Partition map: only the Outliner folders are sorted, actors keep their level."));
 	}
 	for (ULevelStreaming* Streaming : World->GetStreamingLevels())
 	{
 		if (Streaming && !Streaming->GetLoadedLevel())
 		{
-			Report.Warnings.Add(FString::Printf(TEXT("Sub-level %s is not loaded: its actors are not sorted. Load it and sort again."),
+			Report.Result.AddWarning(FString::Printf(TEXT("Sub-level %s is not loaded: its actors are not sorted. Load it and sort again."),
 				*FPackageName::GetShortName(Streaming->GetWorldAssetPackageName())));
 		}
 	}
@@ -228,10 +235,10 @@ FWB_SortLevelReport UWB_SortLevelLibrary::Run(bool bApply)
 	{
 		for (const FWB_SortLevelRule& LevelRule : Rules->LevelRules)
 		{
-			ULevel* Level = FindSubLevel(World, LevelRule.SubLevelSuffix, Report.Warnings);
+			ULevel* Level = FindSubLevel(World, LevelRule.SubLevelSuffix, Report.Result);
 			if (!Level)
 			{
-				Report.Warnings.Add(FString::Printf(TEXT("No loaded sub-level ends with '%s': the actors of %s keep their level."),
+				Report.Result.AddWarning(FString::Printf(TEXT("No loaded sub-level ends with '%s': the actors of %s keep their level."),
 					*LevelRule.SubLevelSuffix, *LevelRule.RootFolder.ToString()));
 			}
 			LevelOfRoot.Add(LevelRule.RootFolder, Level);
@@ -332,6 +339,7 @@ FWB_SortLevelReport UWB_SortLevelLibrary::Run(bool bApply)
 				continue;
 			}
 
+			Plan.Move.Actor = FSoftObjectPath(Actor);
 			Plan.Move.ActorLabel = Actor->GetActorLabel();
 			Plan.Move.ActorClass = Actor->GetClass()->GetName();
 			Plan.Move.FromFolder = CurrentFolder.IsNone() ? FString() : CurrentFolder.ToString();
@@ -344,7 +352,7 @@ FWB_SortLevelReport UWB_SortLevelLibrary::Run(bool bApply)
 
 	if (bHasLevelSequence)
 	{
-		Report.Warnings.Add(TEXT("This map has Level Sequences: check their bindings after moving actors to another level."));
+		Report.Result.AddWarning(TEXT("This map has Level Sequences: check their bindings after moving actors to another level."));
 	}
 
 	// ---------------------------------------------------------------- References that a level move breaks
@@ -412,7 +420,7 @@ FWB_SortLevelReport UWB_SortLevelLibrary::Run(bool bApply)
 	// ---------------------------------------------------------------- Apply
 	if (bApply && Plans.Num() > 0)
 	{
-		const FScopedTransaction Transaction(LOCTEXT("SortLevel", "Sort Level"));
+		const FScopedToolTransaction Transaction(WBToolIds::SortLevel, LOCTEXT("SortLevel", "Apply"));
 
 		TMap<ULevel*, TArray<AActor*>> ActorsByDest;
 		TArray<const FPlan*> FoliagePlans;
@@ -450,7 +458,7 @@ FWB_SortLevelReport UWB_SortLevelLibrary::Run(bool bApply)
 			}
 			else
 			{
-				Report.Warnings.Add(FString::Printf(TEXT("%d foliage instance(s) could not be moved to %s."), NumLeft, *LevelDisplayName(Plan->DestLevel)));
+				Report.Result.AddWarning(FString::Printf(TEXT("%d foliage instance(s) could not be moved to %s."), NumLeft, *LevelDisplayName(Plan->DestLevel)));
 			}
 		}
 
@@ -460,7 +468,7 @@ FWB_SortLevelReport UWB_SortLevelLibrary::Run(bool bApply)
 			const int32 NumMoved = UEditorLevelUtils::MoveActorsToLevel(Pair.Value, Pair.Key, /*bWarnAboutReferences=*/false, /*bWarnAboutRenaming=*/false, /*bMoveAllOrFail=*/false, &MovedActors);
 			if (NumMoved != Pair.Value.Num())
 			{
-				Report.Warnings.Add(FString::Printf(TEXT("Only %d of %d actors could be moved to %s (is the sub-level locked or hidden?)."), NumMoved, Pair.Value.Num(), *LevelDisplayName(Pair.Key)));
+				Report.Result.AddWarning(FString::Printf(TEXT("Only %d of %d actors could be moved to %s (is the sub-level locked or hidden?)."), NumMoved, Pair.Value.Num(), *LevelDisplayName(Pair.Key)));
 			}
 			// The move copies the actors: make sure the copies keep their sorted folder.
 			for (AActor* Moved : MovedActors)
@@ -475,44 +483,33 @@ FWB_SortLevelReport UWB_SortLevelLibrary::Run(bool bApply)
 		Report.bApplied = true;
 	}
 
+	int32 NumUnsorted = 0;
 	for (const FPlan& Plan : Plans)
 	{
 		Report.Moves.Add(Plan.Move);
-	}
-	UE_LOG(LogWBSortLevel, Log, TEXT("%s"), *ReportToText(Report));
-	return Report;
-}
-
-FString UWB_SortLevelLibrary::ReportToText(const FWB_SortLevelReport& Report)
-{
-	TArray<FString> Lines;
-	int32 NumUnsorted = 0;
-	for (const FWB_SortLevelMove& Move : Report.Moves)
-	{
-		NumUnsorted += Move.bUnsorted ? 1 : 0;
-	}
-	Lines.Add(FString::Printf(TEXT("Sort Level %s: %d actor(s) to move, %d unsorted, %d already in place, %d group(s) or attached actor(s) skipped."),
-		Report.bApplied ? TEXT("applied") : TEXT("preview"), Report.Moves.Num() - NumUnsorted, NumUnsorted, Report.NumAlreadySorted, Report.SkippedGroups.Num()));
-	for (const FString& Warning : Report.Warnings)
-	{
-		Lines.Add(TEXT("  WARNING: ") + Warning);
-	}
-	for (const FWB_SortLevelMove& Move : Report.Moves)
-	{
-		Lines.Add(FString::Printf(TEXT("  %s%s [%s]: %s | %s -> %s | %s%s"),
-			Move.bUnsorted ? TEXT("UNSORTED ") : TEXT(""), *Move.ActorLabel, *Move.ActorClass,
-			*Move.FromFolder, *Move.FromLevel, *Move.ToFolder, *Move.ToLevel,
-			Move.Warning.IsEmpty() ? TEXT("") : *(TEXT(" WARNING: ") + Move.Warning)));
-	}
-	if (Report.SkippedGroups.Num() > 0)
-	{
-		Lines.Add(TEXT("  Skipped (groups and attached actors are never moved):"));
-		for (const FString& Group : Report.SkippedGroups)
+		NumUnsorted += Plan.Move.bUnsorted ? 1 : 0;
+		if (!Plan.Move.Warning.IsEmpty())
 		{
-			Lines.Add(TEXT("    ") + Group);
+			Report.Result.AddWarning(FString::Printf(TEXT("%s: %s"), *Plan.Move.ActorLabel, *Plan.Move.Warning), Plan.Move.Actor);
+		}
+		if (Report.bApplied && !Plan.Move.bUnsorted)
+		{
+			Report.Result.AddInfo(FString::Printf(TEXT("%s: %s | %s -> %s | %s"), *Plan.Move.ActorLabel,
+				Plan.Move.FromFolder.IsEmpty() ? TEXT("(root)") : *Plan.Move.FromFolder, *Plan.Move.FromLevel, *Plan.Move.ToFolder, *Plan.Move.ToLevel));
 		}
 	}
-	return FString::Join(Lines, TEXT("\n"));
+	Report.Result.Summary = FString::Printf(TEXT("%s: %d actor(s) %s, %d unsorted, %d already in place, %d group(s) or attached actor(s) skipped."),
+		Report.bApplied ? TEXT("Applied") : TEXT("Preview"), Plans.Num() - NumUnsorted, Report.bApplied ? TEXT("moved") : TEXT("to move"),
+		NumUnsorted, Report.NumAlreadySorted, Report.SkippedGroups.Num());
+	if (Report.Result.Status == EWB_ToolsStatus::Neutral)
+	{
+		Report.Result.Status = EWB_ToolsStatus::Success;
+	}
+	if (bApply)
+	{
+		FWB_ToolsEditorUtils::Report(WBToolIds::SortLevel, Report.Result);
+	}
+	return Report;
 }
 
 #undef LOCTEXT_NAMESPACE

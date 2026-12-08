@@ -48,9 +48,10 @@ public:
 	 * @param Asset Blueprint package of the entry (GetDebugKeys).
 	 * @param NodeGuid Node of the entry (GetDebugKeys).
 	 * @param Description One line that says what the key does.
+	 * @return Success, or Error with the reason (node not found: call GetDebugKeys again).
 	 */
 	UFUNCTION(meta = (AICallable), Category = "WB Tools|Debug Keys")
-	static bool SetDebugKeyDescription(const FString& Asset, FGuid NodeGuid, const FString& Description);
+	static FWB_ToolResult SetDebugKeyDescription(const FString& Asset, FGuid NodeGuid, const FString& Description);
 
 	/**
 	 * Runs one of the project's WB Tools Python scripts in the editor (Content/Python/WBTools/<ScriptName>), for the steps that need the

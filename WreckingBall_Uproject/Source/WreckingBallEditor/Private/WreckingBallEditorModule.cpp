@@ -4,7 +4,7 @@
 #include "Modules/ModuleManager.h"
 #include "ToolsetRegistry/UToolsetRegistry.h"
 
-#include "Retarget/WB_RetargetToolset.h"
+#include "Tools/Retarget/WB_RetargetToolset.h"
 #include "Tools/Collections/WB_CollectionsLibrary.h"
 #include "Tools/Collections/WB_CollectionsUI.h"
 #include "Tools/FieldLayout/WB_FieldLayoutLibrary.h"

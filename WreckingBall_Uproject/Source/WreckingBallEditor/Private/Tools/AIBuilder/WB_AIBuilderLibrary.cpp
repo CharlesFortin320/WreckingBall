@@ -39,9 +39,15 @@
 #include "Tools/WB_ToolsSettings.h"
 #include "UObject/Package.h"
 
+#include "Tools/Framework/WB_ToolsEditorUtils.h"
+
 #include UE_INLINE_GENERATED_CPP_BY_NAME(WB_AIBuilderLibrary)
 
-DEFINE_LOG_CATEGORY_STATIC(LogWBAIBuilder, Log, All);
+namespace
+{
+	/** Name given to Report (the AI Builder has no panel, so no WBToolIds entry). */
+	const FName AIBuilderToolId(TEXT("AI Builder"));
+}
 
 namespace WBAIBuilder
 {
@@ -61,8 +67,7 @@ namespace WBAIBuilder
 		void Error(const FString& Message)
 		{
 			bFailed = true;
-			Report->Messages.Add(FString::Printf(TEXT("Error: %s"), *Message));
-			UE_LOG(LogWBAIBuilder, Error, TEXT("%s"), *Message);
+			Report->Result.AddError(Message);
 		}
 	};
 
@@ -308,7 +313,7 @@ namespace WBAIBuilder
 		const TArray<TSharedPtr<FJsonValue>>* Keys = nullptr;
 		if (!Json->TryGetArrayField(TEXT("keys"), Keys))
 		{
-			Report.Messages.Add(TEXT("Error: the blackboard has no keys."));
+			Report.Result.AddError(TEXT("the blackboard has no keys."));
 			return false;
 		}
 		bool bOk = true;
@@ -349,7 +354,7 @@ namespace WBAIBuilder
 				UEnum* Enum = FindObject<UEnum>(nullptr, *EnumPath);
 				if (!Enum)
 				{
-					Report.Messages.Add(FString::Printf(TEXT("Error: enum %s not found (key %s)."), *EnumPath, *Entry.EntryName.ToString()));
+					Report.Result.AddError(FString::Printf(TEXT("enum %s not found (key %s)."), *EnumPath, *Entry.EntryName.ToString()));
 					bOk = false;
 					continue;
 				}
@@ -361,7 +366,7 @@ namespace WBAIBuilder
 			}
 			else
 			{
-				Report.Messages.Add(FString::Printf(TEXT("Error: unknown key type %s (key %s)."), *Type, *Entry.EntryName.ToString()));
+				Report.Result.AddError(FString::Printf(TEXT("unknown key type %s (key %s)."), *Type, *Entry.EntryName.ToString()));
 				bOk = false;
 				continue;
 			}
@@ -377,22 +382,30 @@ FWB_AIBuildReport UWB_AIBuilderLibrary::BuildFieldPlayerAI()
 {
 	using namespace WBAIBuilder;
 	FWB_AIBuildReport Report;
+	// The summary says what was built; Report sends it to the log of the WB Tools and, when an error stays, to a toast.
+	auto Finish = [&Report]() -> FWB_AIBuildReport
+	{
+		const bool bErrors = Report.Result.Count(EWB_ToolsStatus::Error) > 0;
+		Report.Result.Status = bErrors ? EWB_ToolsStatus::Error : EWB_ToolsStatus::Success;
+		Report.Result.Summary = FString::Printf(TEXT("%s: %d asset(s), %d graph node(s)."), bErrors ? TEXT("Not built or built with errors") : TEXT("Built"),
+			Report.Assets.Num(), Report.NodeCount);
+		FWB_ToolsEditorUtils::Report(AIBuilderToolId, Report.Result);
+		return Report;
+	};
 	const UWB_ToolsDeveloperSettings* Settings = GetDefault<UWB_ToolsDeveloperSettings>();
 	const FString Folder = Settings->FieldPlayerAIFolder.Path;
 	const FString DescriptionPath = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / Settings->FieldPlayerAIDescription.FilePath);
 	if (Folder.IsEmpty() || Settings->FieldPlayerAIDescription.FilePath.IsEmpty())
 	{
-		Report.Messages.Add(TEXT("Error: Project Settings > Editor > WB Tools > AI Builder is not set (description and folder)."));
-		UE_LOG(LogWBAIBuilder, Warning, TEXT("%s"), *Report.Messages.Last());
-		return Report;
+		Report.Result.AddError(TEXT("Project Settings > Editor > WB Tools > AI Builder is not set (description and folder)."));
+		return Finish();
 	}
 	FString Text;
 	TSharedPtr<FJsonObject> Root;
 	if (!FFileHelper::LoadFileToString(Text, *DescriptionPath) || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root) || !Root.IsValid())
 	{
-		Report.Messages.Add(FString::Printf(TEXT("Error: cannot read the description %s (missing file or invalid JSON)."), *DescriptionPath));
-		UE_LOG(LogWBAIBuilder, Warning, TEXT("%s"), *Report.Messages.Last());
-		return Report;
+		Report.Result.AddError(FString::Printf(TEXT("cannot read the description %s (missing file or invalid JSON)."), *DescriptionPath));
+		return Finish();
 	}
 
 	UAssetEditorSubsystem* AssetEditors = GEditor ? GEditor->GetEditorSubsystem<UAssetEditorSubsystem>() : nullptr;
@@ -406,8 +419,8 @@ FWB_AIBuildReport UWB_AIBuilderLibrary::BuildFieldPlayerAI()
 	UBlackboardData* Blackboard = LoadOrCreateAsset<UBlackboardData>(Folder, BlackboardName, bCreated);
 	if (!Blackboard)
 	{
-		Report.Messages.Add(FString::Printf(TEXT("Error: %s/%s exists but is not a Blackboard."), *Folder, *BlackboardName));
-		return Report;
+		Report.Result.AddError(FString::Printf(TEXT("%s/%s exists but is not a Blackboard."), *Folder, *BlackboardName));
+		return Finish();
 	}
 	if (AssetEditors)
 	{
@@ -425,7 +438,7 @@ FWB_AIBuildReport UWB_AIBuilderLibrary::BuildFieldPlayerAI()
 		UBehaviorTree* Tree = LoadOrCreateAsset<UBehaviorTree>(Folder, TreeName, bCreated);
 		if (!Tree)
 		{
-			Report.Messages.Add(FString::Printf(TEXT("Error: %s/%s exists but is not a Behavior Tree."), *Folder, *TreeName));
+			Report.Result.AddError(FString::Printf(TEXT("%s/%s exists but is not a Behavior Tree."), *Folder, *TreeName));
 			bOk = false;
 			continue;
 		}
@@ -458,7 +471,7 @@ FWB_AIBuildReport UWB_AIBuilderLibrary::BuildFieldPlayerAI()
 		}
 		if (!RootNode)
 		{
-			Report.Messages.Add(FString::Printf(TEXT("Error: %s: no root node in the new graph."), *TreeName));
+			Report.Result.AddError(FString::Printf(TEXT("%s: no root node in the new graph."), *TreeName));
 			bOk = false;
 			continue;
 		}
@@ -495,10 +508,11 @@ FWB_AIBuildReport UWB_AIBuilderLibrary::BuildFieldPlayerAI()
 	const bool bSaved = UEditorLoadingAndSavingUtils::SavePackages(Packages, false);
 	if (!bSaved)
 	{
-		Report.Messages.Add(TEXT("Error: the assets could not all be saved."));
+		Report.Result.AddError(TEXT("the assets could not all be saved."));
 	}
-	Report.bSuccess = bOk && bSaved;
-	Report.Messages.Add(FString::Printf(TEXT("%s: %d assets, %d graph nodes."), Report.bSuccess ? TEXT("Built") : TEXT("Built with errors"), Report.Assets.Num(), Report.NodeCount));
-	UE_LOG(LogWBAIBuilder, Display, TEXT("%s"), *Report.Messages.Last());
-	return Report;
+	if (!bOk && Report.Result.Count(EWB_ToolsStatus::Error) == 0)
+	{
+		Report.Result.AddError(TEXT("a tree could not be built (see the messages above)."));
+	}
+	return Finish();
 }

@@ -4,13 +4,11 @@
 
 #include "CoreMinimal.h"
 #include "Tools/DebugKeys/WB_DebugKeysLibrary.h"
-#include "Widgets/SCompoundWidget.h"
+#include "Tools/Framework/SWB_ToolPanelBase.h"
 #include "Widgets/Views/SListView.h"
 
-class STextBlock;
-
 /** WB Tools > Debug > Debug Keys & Commands: debug keys (Blueprint keyboard nodes) and debug commands (WB.* console), rebuilt at each opening. */
-class SWB_DebugKeysPanel : public SCompoundWidget
+class SWB_DebugKeysPanel : public SWB_ToolPanelBase
 {
 public:
 	SLATE_BEGIN_ARGS(SWB_DebugKeysPanel) {}
@@ -18,8 +16,10 @@ public:
 
 	void Construct(const FArguments& InArgs);
 
+	/** Scans the project again. */
+	virtual void Refresh() override;
+
 private:
-	void Refresh();
 	FReply OnCopyMarkdown();
 	TSharedRef<ITableRow> OnGenerateRow(TSharedPtr<FWB_DebugKeyEntry> Item, const TSharedRef<STableViewBase>& OwnerTable);
 
@@ -27,5 +27,6 @@ private:
 	TArray<TSharedPtr<FWB_DebugKeyEntry>> CommandRows;
 	TSharedPtr<SListView<TSharedPtr<FWB_DebugKeyEntry>>> KeyList;
 	TSharedPtr<SListView<TSharedPtr<FWB_DebugKeyEntry>>> CommandList;
-	TSharedPtr<STextBlock> SummaryText;
+	/** Counts of the last scan, shown above the lists. */
+	FText Summary;
 };

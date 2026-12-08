@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Kismet/BlueprintFunctionLibrary.h"
+#include "Tools/Framework/WB_ToolResult.h"
 
 #include "WB_DebugKeysLibrary.generated.h"
 
@@ -70,10 +71,10 @@ public:
 	 * @param Asset Blueprint package, as given by ScanDebugKeys.
 	 * @param NodeGuid Node, as given by ScanDebugKeys.
 	 * @param Description One line that says what the key does. Empty removes the comment.
-	 * @return True when the node was found and changed.
+	 * @return Success when the node was found and changed (one undo step), Error with the reason otherwise.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "WB Tools|Debug Keys")
-	static bool SetDebugKeyDescription(const FString& Asset, FGuid NodeGuid, const FString& Description);
+	static FWB_ToolResult SetDebugKeyDescription(const FString& Asset, FGuid NodeGuid, const FString& Description);
 
 	/** Opens the Blueprint that holds the key and centers its graph on the node. Returns false when the node is not found. */
 	UFUNCTION(BlueprintCallable, Category = "WB Tools|Debug Keys")

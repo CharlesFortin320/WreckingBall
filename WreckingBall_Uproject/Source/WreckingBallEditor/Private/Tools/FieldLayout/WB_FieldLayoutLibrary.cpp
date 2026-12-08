@@ -8,7 +8,6 @@
 #include "Engine/Level.h"
 #include "Engine/LevelStreaming.h"
 #include "Engine/SCS_Node.h"
-#include "Engine/Selection.h"
 #include "Engine/SimpleConstructionScript.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -20,15 +19,13 @@
 #include "Match/WB_TeamGoalComponent.h"
 #include "Match/WB_TeamZoneComponent.h"
 #include "Misc/PackageName.h"
-#include "Misc/UObjectToken.h"
 #include "NavMesh/NavMeshBoundsVolume.h"
-#include "ScopedTransaction.h"
+#include "Tools/Framework/WB_ToolIds.h"
+#include "Tools/Framework/WB_ToolsEditorUtils.h"
 #include "Tools/SortLevel/WB_SortLevelLibrary.h"
 #include "Tools/SortLevel/WB_SortLevelRules.h"
 #include "Tools/WB_ToolsSettings.h"
 #include "UObject/UObjectIterator.h"
-
-DEFINE_LOG_CATEGORY_STATIC(LogWBFieldLayoutTool, Log, All);
 
 #define LOCTEXT_NAMESPACE "WBFieldLayoutLibrary"
 
@@ -42,22 +39,10 @@ namespace WBFieldLayoutTool
 	constexpr double FloorTraceDown = 2000.0;
 	FDelegateHandle MapOpenedHandle;
 
-	/** Editor world, null during Play In Editor (the map must not change while playing). */
-	UWorld* GetEditorWorld(TArray<FString>& OutMessages)
-	{
-		if (!GEditor)
-		{
-			return nullptr;
-		}
-		if (GEditor->PlayWorld)
-		{
-			OutMessages.Add(TEXT("Stop Play In Editor to change the field layout of the map."));
-			return nullptr;
-		}
-		return GEditor->GetEditorWorldContext().World();
-	}
+	/** What the Field Layout tool changes, for the message of FWB_ToolsEditorUtils::GetEditorWorld. */
+	const TCHAR* ChangeWhat = TEXT("the field layout of the map");
 
-	AWB_FieldLayout* FindLayout(UWorld* World, TArray<FString>& OutMessages)
+	AWB_FieldLayout* FindLayout(UWorld* World, FWB_ToolResult& Result)
 	{
 		TArray<AWB_FieldLayout*> Found;
 		for (TActorIterator<AWB_FieldLayout> It(World); It; ++It)
@@ -66,7 +51,11 @@ namespace WBFieldLayoutTool
 		}
 		if (Found.Num() > 1)
 		{
-			OutMessages.Add(FString::Printf(TEXT("%d field layouts in the map: %s is used, delete the others."), Found.Num(), *Found[0]->GetActorLabel()));
+			for (int32 Index = 1; Index < Found.Num(); ++Index)
+			{
+				Result.AddWarning(FString::Printf(TEXT("%d field layouts in the map: %s is used, delete %s."), Found.Num(), *Found[0]->GetActorLabel(), *Found[Index]->GetActorLabel()),
+					FSoftObjectPath(Found[Index]));
+			}
 		}
 		return Found.Num() > 0 ? Found[0] : nullptr;
 	}
@@ -77,28 +66,62 @@ namespace WBFieldLayoutTool
 		return CVar && CVar->GetBool();
 	}
 
+	/** Fills the layout fields and adds one message per validation problem, linked to the actor at fault. */
 	void FillState(FWB_FieldLayoutReport& Report, AWB_FieldLayout* Layout)
 	{
 		Report.Layout = Layout;
 		Report.bDebugEnabled = IsDebugEnabled();
-		Report.Issues.Reset();
-		Report.NumErrors = 0;
-		Report.NumWarnings = 0;
 		if (!Layout)
 		{
 			return;
 		}
 		const ULevel* Level = Layout->GetLevel();
 		Report.LevelName = Level ? FPackageName::GetShortName(Level->GetOutermost()->GetName()) : FString();
-		Layout->CollectIssues(Report.Issues);
-		for (const FWB_FieldLayoutIssue& Issue : Report.Issues)
+		TArray<FWB_FieldLayoutIssue> Issues;
+		Layout->CollectIssues(Issues);
+		for (const FWB_FieldLayoutIssue& Issue : Issues)
 		{
-			(Issue.bIsError ? Report.NumErrors : Report.NumWarnings)++;
+			const AActor* Actor = Issue.Actor ? Issue.Actor.Get() : Layout;
+			const FString Text = FString::Printf(TEXT("[%s] %s"), *Actor->GetActorLabel(), *Issue.Message);
+			Report.Result.Add(Issue.bIsError ? EWB_ToolsStatus::Error : EWB_ToolsStatus::Warning, Text, FSoftObjectPath(Actor));
 		}
 	}
 
+	/** One line on the state of the layout. */
+	FString StateSummary(const FWB_FieldLayoutReport& Report)
+	{
+		if (!Report.Layout)
+		{
+			return TEXT("No field layout in the open map: click Find or Create, then Generate Default Layout.");
+		}
+		const int32 NumErrors = Report.Result.Count(EWB_ToolsStatus::Error);
+		const int32 NumWarnings = Report.Result.Count(EWB_ToolsStatus::Warning);
+		return FString::Printf(TEXT("%s (in %s): %d error(s), %d warning(s)."), *Report.Layout->GetActorLabel(), *Report.LevelName, NumErrors, NumWarnings);
+	}
+
+	/** End of an action: summary, Success when nothing went wrong, report to the log and the toast. */
+	FWB_FieldLayoutReport& Finish(FWB_FieldLayoutReport& Report, const FString& Summary)
+	{
+		Report.Result.Summary = Summary;
+		if (Report.Result.Status == EWB_ToolsStatus::Neutral)
+		{
+			Report.Result.Status = EWB_ToolsStatus::Success;
+		}
+		FWB_ToolsEditorUtils::Report(WBToolIds::FieldLayout, Report.Result);
+		return Report;
+	}
+
+	/** Refusal of an action: error summary, report to the log and the toast. */
+	FWB_FieldLayoutReport& Fail(FWB_FieldLayoutReport& Report, const FString& Reason)
+	{
+		Report.Result.Summary = Reason;
+		Report.Result.Status = EWB_ToolsStatus::Error;
+		FWB_ToolsEditorUtils::Report(WBToolIds::FieldLayout, Report.Result);
+		return Report;
+	}
+
 	/** Level that receives a new layout: the sub-level of its root Outliner folder in the Sort Level rules, else the persistent level. */
-	ULevel* FindTargetLevel(UWorld* World, FName Folder, TArray<FString>& OutMessages)
+	ULevel* FindTargetLevel(UWorld* World, FName Folder, FWB_ToolResult& Result)
 	{
 		const UWB_SortLevelRules* Rules = UWB_SortLevelLibrary::LoadRules();
 		FString Root = Folder.ToString();
@@ -119,19 +142,19 @@ namespace WBFieldLayoutTool
 						return Level;
 					}
 				}
-				OutMessages.Add(FString::Printf(TEXT("No loaded sub-level ending with '%s': the field layout was created in the persistent level, run Sort Level."), *Rule.SubLevelSuffix));
+				Result.AddWarning(FString::Printf(TEXT("No loaded sub-level ending with '%s': the field layout was created in the persistent level, run Sort Level."), *Rule.SubLevelSuffix));
 			}
 		}
 		return World->PersistentLevel;
 	}
 
 	/** Yaw of the spring arm of the match camera: the top of the screen. false (and a message) when it cannot be read. */
-	bool GetCameraYaw(double& OutYaw, TArray<FString>& OutMessages)
+	bool GetCameraYaw(double& OutYaw, FString& OutError)
 	{
 		UClass* CameraClass = GetDefault<UWB_ToolsDeveloperSettings>()->SoccerCameraClass.LoadSynchronous();
 		if (!CameraClass)
 		{
-			OutMessages.Add(TEXT("Soccer Camera Class is not set (Project Settings > Editor > WB Tools > Field Layout): the top of the screen is unknown, nothing generated."));
+			OutError = (TEXT("Soccer Camera Class is not set (Project Settings > Editor > WB Tools > Field Layout): the top of the screen is unknown, nothing generated."));
 			return false;
 		}
 		const AActor* CameraDefaults = CameraClass->GetDefaultObject<AActor>();
@@ -155,7 +178,7 @@ namespace WBFieldLayoutTool
 				}
 			}
 		}
-		OutMessages.Add(FString::Printf(TEXT("%s has no Spring Arm: the top of the screen is unknown, nothing generated."), *CameraClass->GetName()));
+		OutError = (FString::Printf(TEXT("%s has no Spring Arm: the top of the screen is unknown, nothing generated."), *CameraClass->GetName()));
 		return false;
 	}
 }
@@ -164,11 +187,19 @@ FWB_FieldLayoutReport UWB_FieldLayoutLibrary::GetFieldLayoutState()
 {
 	using namespace WBFieldLayoutTool;
 	FWB_FieldLayoutReport Report;
-	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
-	FillState(Report, World ? FindLayout(World, Report.Messages) : nullptr);
+	UWorld* World = FWB_ToolsEditorUtils::GetEditorWorld(Report.Result, TEXT("the field layout of the map"), /*bAllowDuringPIE=*/true);
+	FillState(Report, World ? FindLayout(World, Report.Result) : nullptr);
+	Report.Result.Summary = StateSummary(Report);
 	if (!Report.Layout)
 	{
-		Report.Messages.Add(TEXT("No field layout in the open map."));
+		if (FWB_ToolResult::Severity(Report.Result.Status) < FWB_ToolResult::Severity(EWB_ToolsStatus::Warning))
+		{
+			Report.Result.Status = EWB_ToolsStatus::Warning;
+		}
+	}
+	else if (Report.Result.Status == EWB_ToolsStatus::Neutral)
+	{
+		Report.Result.Status = EWB_ToolsStatus::Success;
 	}
 	return Report;
 }
@@ -177,95 +208,94 @@ FWB_FieldLayoutReport UWB_FieldLayoutLibrary::FindOrCreateFieldLayout()
 {
 	using namespace WBFieldLayoutTool;
 	FWB_FieldLayoutReport Report;
-	UWorld* World = GetEditorWorld(Report.Messages);
+	UWorld* World = FWB_ToolsEditorUtils::GetEditorWorld(Report.Result, ChangeWhat);
 	if (!World)
 	{
-		return Report;
+		return Fail(Report, TEXT("The field layout cannot be created now."));
 	}
-	AWB_FieldLayout* Layout = FindLayout(World, Report.Messages);
+	AWB_FieldLayout* Layout = FindLayout(World, Report.Result);
 	if (Layout)
 	{
-		Report.Messages.Add(FString::Printf(TEXT("Field layout found: %s."), *Layout->GetActorLabel()));
 		FillState(Report, Layout);
-		return Report;
+		FWB_ToolsEditorUtils::SelectObject(FSoftObjectPath(Layout));
+		return Finish(Report, FString::Printf(TEXT("Field layout found: %s."), *Layout->GetActorLabel()));
 	}
 
 	UClass* LayoutClass = GetDefault<UWB_ToolsDeveloperSettings>()->FieldLayoutClass.LoadSynchronous();
 	if (!LayoutClass)
 	{
-		Report.Messages.Add(TEXT("Field Layout Class is not set (Project Settings > Editor > WB Tools > Field Layout): nothing created."));
-		UE_LOG(LogWBFieldLayoutTool, Warning, TEXT("%s"), *Report.Messages.Last());
-		return Report;
+		return Fail(Report, TEXT("Field Layout Class is not set (Project Settings > Editor > WB Tools > Field Layout): nothing created."));
 	}
 	const FName Folder = UWB_SortLevelLibrary::FindFolderForClass(UWB_SortLevelLibrary::LoadRules(), LayoutClass);
-	ULevel* Level = FindTargetLevel(World, Folder, Report.Messages);
+	ULevel* Level = FindTargetLevel(World, Folder, Report.Result);
 
-	const FScopedTransaction Transaction(LOCTEXT("CreateFieldLayout", "Create Field Layout"));
+	const FScopedToolTransaction Transaction(WBToolIds::FieldLayout, LOCTEXT("CreateFieldLayout", "Create"));
 	FActorSpawnParameters Params;
 	Params.OverrideLevel = Level;
 	Layout = World->SpawnActor<AWB_FieldLayout>(LayoutClass, FTransform::Identity, Params);
 	if (!Layout)
 	{
-		Report.Messages.Add(TEXT("The field layout could not be created."));
-		return Report;
+		return Fail(Report, TEXT("The field layout could not be created."));
 	}
 	Layout->SetActorLabel(TEXT("FieldLayout"));
 	if (Folder.IsNone())
 	{
-		Report.Messages.Add(TEXT("No Sort Level rule for the field layout class: it was created at the root of the Outliner."));
+		Report.Result.AddWarning(TEXT("No Sort Level rule for the field layout class: it was created at the root of the Outliner."), FSoftObjectPath(Layout));
 	}
 	else
 	{
 		Layout->SetFolderPath(Folder);
 	}
-	Report.Messages.Add(FString::Printf(TEXT("Field layout created in %s. Generate the default layout, then adjust it."), *FPackageName::GetShortName(Level->GetOutermost()->GetName())));
-	UE_LOG(LogWBFieldLayoutTool, Log, TEXT("%s"), *Report.Messages.Last());
 	FillState(Report, Layout);
-	return Report;
+	FWB_ToolsEditorUtils::SelectObject(FSoftObjectPath(Layout));
+	return Finish(Report, FString::Printf(TEXT("Field layout created in %s. Generate the default layout, then adjust it."), *FPackageName::GetShortName(Level->GetOutermost()->GetName())));
 }
 
 FWB_FieldLayoutReport UWB_FieldLayoutLibrary::GenerateDefaultLayout(bool bOverwrite)
 {
 	using namespace WBFieldLayoutTool;
 	FWB_FieldLayoutReport Report;
-	UWorld* World = GetEditorWorld(Report.Messages);
+	UWorld* World = FWB_ToolsEditorUtils::GetEditorWorld(Report.Result, ChangeWhat);
 	if (!World)
 	{
-		return Report;
+		return Fail(Report, TEXT("The default layout cannot be generated now."));
 	}
-	const bool bExisted = FindLayout(World, Report.Messages) != nullptr;
-	if (bExisted && !bOverwrite)
+	FWB_ToolResult Ignored;
+	if (FindLayout(World, Ignored) && !bOverwrite)
 	{
-		Report.Messages.Add(TEXT("The map already has a field layout: confirm to replace its splines and boxes (bOverwrite)."));
-		FillState(Report, FindLayout(World, Report.Messages));
-		return Report;
+		return Fail(Report, TEXT("The map already has a field layout: confirm to replace its splines and boxes (bOverwrite)."));
 	}
 
 	// Inputs: the two goals, the camera yaw, the profile and the field limits.
 	const TArray<UWB_TeamGoalComponent*> Goals = UWB_TeamGoalComponent::GetAllGoals(World);
 	if (Goals.Num() != 2)
 	{
-		Report.Messages.Add(FString::Printf(TEXT("The default layout needs exactly 2 goals in the map (found %d): nothing generated."), Goals.Num()));
-		return Report;
+		return Fail(Report, FString::Printf(TEXT("The default layout needs exactly 2 goals in the map (found %d): nothing generated."), Goals.Num()));
 	}
 	double CameraYaw = 0.0;
-	if (!GetCameraYaw(CameraYaw, Report.Messages))
+	FString CameraError;
+	if (!GetCameraYaw(CameraYaw, CameraError))
 	{
-		return Report;
+		return Fail(Report, CameraError);
 	}
-	FWB_FieldLayoutReport Created = FindOrCreateFieldLayout();
-	Report.Messages.Append(Created.Messages);
-	AWB_FieldLayout* Layout = Created.Layout;
+
+	// One undo step for the creation and the generation.
+	FScopedToolTransaction Transaction(WBToolIds::FieldLayout, LOCTEXT("GenerateFieldLayout", "Generate Default Layout"));
+	AWB_FieldLayout* Layout = FindLayout(World, Report.Result);
 	if (!Layout)
 	{
-		return Report;
+		const FWB_FieldLayoutReport Created = FindOrCreateFieldLayout();
+		Layout = Created.Layout;
+		if (!Layout)
+		{
+			return Fail(Report, Created.Result.Summary);
+		}
+		Report.Result.AddInfo(Created.Result.Summary, FSoftObjectPath(Layout));
 	}
 	const UWB_FieldLayoutProfile* Profile = Layout->Profile;
 	if (!Profile)
 	{
-		Report.Messages.Add(TEXT("The field layout has no Profile (DA_FieldLayout_Default expected on BP_FieldLayout): nothing generated."));
-		FillState(Report, Layout);
-		return Report;
+		return Fail(Report, TEXT("The field layout has no Profile (DA_FieldLayout_Default expected on BP_FieldLayout): nothing generated."));
 	}
 
 	const FVector GoalA = Goals[0]->GetComponentLocation();
@@ -281,10 +311,9 @@ FWB_FieldLayoutReport UWB_FieldLayoutLibrary::GenerateDefaultLayout(bool bOverwr
 	}
 	else
 	{
-		Report.Messages.Add(TEXT("No floor found under the middle of the field: the layout is at the height of the goals."));
+		Report.Result.AddWarning(TEXT("No floor found under the middle of the field: the layout is at the height of the goals."), FSoftObjectPath(Layout));
 	}
 
-	const FScopedTransaction Transaction(LOCTEXT("GenerateFieldLayout", "Generate Field Layout"));
 	Layout->Modify();
 	Layout->SetActorLocationAndRotation(Origin, UpperAxis.Rotation());
 
@@ -330,23 +359,22 @@ FWB_FieldLayoutReport UWB_FieldLayoutLibrary::GenerateDefaultLayout(bool bOverwr
 	}
 	if (Limits.bIsValid)
 	{
-		Report.Messages.Add(TEXT("Field limits taken from the old team zones (BP_TeamZone). Delete them once the layout is checked."));
+		Report.Result.AddInfo(TEXT("Field limits taken from the old team zones (BP_TeamZone). Delete them once the layout is checked."));
 	}
 	else if (PlayAreaLimits.bIsValid)
 	{
 		Limits = PlayAreaLimits;
-		Report.Messages.Add(TEXT("Field limits taken from the play area volumes (Field Limit Classes)."));
+		Report.Result.AddInfo(TEXT("Field limits taken from the play area volumes (Field Limit Classes)."));
 	}
 	else if (NavLimits.bIsValid)
 	{
 		Limits = NavLimits;
-		Report.Messages.Add(TEXT("Field limits taken from the NavMesh bounds (no play area volume found)."));
+		Report.Result.AddInfo(TEXT("Field limits taken from the NavMesh bounds (no play area volume found)."));
 	}
 	else
 	{
-		Report.Messages.Add(TEXT("No old team zone, no play area volume and no NavMeshBoundsVolume: the field limits are unknown, nothing generated."));
-		FillState(Report, Layout);
-		return Report;
+		Transaction.Cancel();
+		return Fail(Report, TEXT("No old team zone, no play area volume and no NavMeshBoundsVolume: the field limits are unknown, nothing generated."));
 	}
 
 	const double GoalDistance = FVector::Dist2D(GoalA, GoalB);
@@ -384,60 +412,40 @@ FWB_FieldLayoutReport UWB_FieldLayoutLibrary::GenerateDefaultLayout(bool bOverwr
 	Layout->PostEditChange();
 	Layout->RefreshLayout();
 	Layout->MarkPackageDirty();
-	Report.Messages.Add(FString::Printf(TEXT("Default layout written: bands in thirds of %.0f cm, neutral space of %.0f cm. Adjust the splines and boxes by hand, then validate and save the map."),
-		Width, 2.0 * NeutralHalf));
-	UE_LOG(LogWBFieldLayoutTool, Log, TEXT("%s"), *Report.Messages.Last());
 	FillState(Report, Layout);
-	return Report;
+	return Finish(Report, FString::Printf(TEXT("Default layout written: bands in thirds of %.0f cm, neutral space of %.0f cm. Adjust the splines and boxes by hand, then validate and save the map."),
+		Width, 2.0 * NeutralHalf));
 }
 
 FWB_FieldLayoutReport UWB_FieldLayoutLibrary::SetDebugEnabled(bool bEnabled)
 {
 	using namespace WBFieldLayoutTool;
-	if (IConsoleVariable* CVar = IConsoleManager::Get().FindConsoleVariable(DebugCVarName))
+	FWB_FieldLayoutReport Report = GetFieldLayoutState();
+	IConsoleVariable* CVar = IConsoleManager::Get().FindConsoleVariable(DebugCVarName);
+	if (!CVar)
 	{
-		CVar->Set(bEnabled, ECVF_SetByConsole);
+		Report.Result = FWB_ToolResult();
+		return Fail(Report, FString::Printf(TEXT("Console variable %s not found: the game module is not loaded."), DebugCVarName));
 	}
-	return GetFieldLayoutState();
-}
-
-void UWB_FieldLayoutLibrary::SelectActor(AActor* Actor)
-{
-	if (!GEditor || !Actor)
-	{
-		return;
-	}
-	GEditor->SelectNone(false, true);
-	GEditor->SelectActor(Actor, true, true, true);
-	GEditor->MoveViewportCamerasToActor(*Actor, false);
+	CVar->Set(bEnabled, ECVF_SetByConsole);
+	Report.bDebugEnabled = bEnabled;
+	// The state of the layout stays in the report; only the switch is told.
+	FWB_ToolResult Told = FWB_ToolResult::Make(EWB_ToolsStatus::Success, FString::Printf(TEXT("Field layout debug in Play: %s."), bEnabled ? TEXT("on") : TEXT("off")));
+	FWB_ToolsEditorUtils::Report(WBToolIds::FieldLayout, Told, EWB_ToolChannels::Log);
+	return Report;
 }
 
 void UWB_FieldLayoutLibrary::RegisterMapOpenValidation()
 {
 	WBFieldLayoutTool::MapOpenedHandle = FEditorDelegates::OnMapOpened.AddLambda([](const FString& Filename, bool bAsTemplate)
 	{
-		UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
-		TArray<FString> Messages;
-		AWB_FieldLayout* Layout = World ? WBFieldLayoutTool::FindLayout(World, Messages) : nullptr;
-		if (!Layout)
+		FWB_FieldLayoutReport Report = GetFieldLayoutState();
+		if (!Report.Layout || Report.Result.Messages.IsEmpty())
 		{
 			return;
 		}
-		TArray<FWB_FieldLayoutIssue> Issues;
-		Layout->CollectIssues(Issues);
-		if (Issues.IsEmpty())
-		{
-			return;
-		}
-		FMessageLog MapCheck("MapCheck");
-		MapCheck.NewPage(LOCTEXT("MapCheckPage", "Field Layout"));
-		for (const FWB_FieldLayoutIssue& Issue : Issues)
-		{
-			TSharedRef<FTokenizedMessage> Message = Issue.bIsError ? MapCheck.Error() : MapCheck.Warning();
-			Message->AddToken(FUObjectToken::Create(Issue.Actor ? static_cast<UObject*>(Issue.Actor.Get()) : Layout));
-			Message->AddToken(FTextToken::Create(FText::FromString(Issue.Message)));
-		}
-		MapCheck.Notify(LOCTEXT("MapOpenNotify", "The field layout of this map has problems (WB Tools > Level > Field Layout)."), EMessageSeverity::Warning, true);
+		FWB_ToolsEditorUtils::Report(WBToolIds::FieldLayout, Report.Result, EWB_ToolChannels::Log | EWB_ToolChannels::MapCheck);
+		FMessageLog(TEXT("MapCheck")).Notify(LOCTEXT("MapOpenNotify", "The field layout of this map has problems (WB Tools > Level > Field Layout)."), EMessageSeverity::Warning, true);
 	});
 }
 

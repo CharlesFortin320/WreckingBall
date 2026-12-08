@@ -6,7 +6,6 @@
 #include "EdGraph/EdGraph.h"
 #include "Editor.h"
 #include "Kismet2/KismetEditorUtilities.h"
-#include "ScopedTransaction.h"
 #include "EdGraphNode_Comment.h"
 #include "Engine/Blueprint.h"
 #include "HAL/IConsoleManager.h"
@@ -16,10 +15,10 @@
 #include "K2Node_InputKey.h"
 #include "Misc/FileHelper.h"
 #include "Misc/PackageName.h"
+#include "Tools/Framework/WB_ToolIds.h"
+#include "Tools/Framework/WB_ToolsEditorUtils.h"
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(WB_DebugKeysLibrary)
-
-DEFINE_LOG_CATEGORY_STATIC(LogWBDebugKeys, Log, All);
 
 namespace WBDebugKeys
 {
@@ -159,24 +158,29 @@ namespace WBDebugKeys
 	}
 }
 
-bool UWB_DebugKeysLibrary::SetDebugKeyDescription(const FString& Asset, FGuid NodeGuid, const FString& Description)
+FWB_ToolResult UWB_DebugKeysLibrary::SetDebugKeyDescription(const FString& Asset, FGuid NodeGuid, const FString& Description)
 {
 	UBlueprint* Blueprint = WBDebugKeys::LoadBlueprint(Asset);
 	UEdGraphNode* Node = Blueprint ? WBDebugKeys::FindNode(Blueprint, NodeGuid) : nullptr;
 	if (!Node)
 	{
-		UE_LOG(LogWBDebugKeys, Warning, TEXT("Debug key node not found in %s: scan again (Refresh)."), *Asset);
-		return false;
+		const FWB_ToolResult Result = FWB_ToolResult::Make(EWB_ToolsStatus::Error, FString::Printf(TEXT("Debug key node not found in %s: scan again (Refresh)."), *Asset));
+		FWB_ToolsEditorUtils::Report(WBToolIds::DebugKeys, Result);
+		return Result;
 	}
 	const FString Text = Description.TrimStartAndEnd();
-	const FScopedTransaction Transaction(NSLOCTEXT("WBDebugKeys", "SetDescription", "Debug Key Description"));
-	Node->Modify();
-	Node->NodeComment = Text;
-	Node->bCommentBubbleVisible = !Text.IsEmpty();
-	Node->bCommentBubblePinned = !Text.IsEmpty();
-	Blueprint->MarkPackageDirty();
-	UE_LOG(LogWBDebugKeys, Log, TEXT("Debug key description written in %s: \"%s\". Save the Blueprint."), *Blueprint->GetName(), *Text);
-	return true;
+	{
+		const FScopedToolTransaction Transaction(WBToolIds::DebugKeys, NSLOCTEXT("WBDebugKeys", "SetDescription", "Description"));
+		Node->Modify();
+		Node->NodeComment = Text;
+		Node->bCommentBubbleVisible = !Text.IsEmpty();
+		Node->bCommentBubblePinned = !Text.IsEmpty();
+		Blueprint->MarkPackageDirty();
+	}
+	FWB_ToolResult Result = FWB_ToolResult::Make(EWB_ToolsStatus::Success, FString::Printf(TEXT("Description written in %s: \"%s\". Save the Blueprint."), *Blueprint->GetName(), *Text));
+	Result.AddInfo(Blueprint->GetPathName(), FSoftObjectPath(Blueprint));
+	FWB_ToolsEditorUtils::Report(WBToolIds::DebugKeys, Result);
+	return Result;
 }
 
 bool UWB_DebugKeysLibrary::OpenDebugKey(const FString& Asset, FGuid NodeGuid)
@@ -185,7 +189,7 @@ bool UWB_DebugKeysLibrary::OpenDebugKey(const FString& Asset, FGuid NodeGuid)
 	UEdGraphNode* Node = Blueprint ? WBDebugKeys::FindNode(Blueprint, NodeGuid) : nullptr;
 	if (!Node)
 	{
-		UE_LOG(LogWBDebugKeys, Warning, TEXT("Debug key node not found in %s: scan again (Refresh)."), *Asset);
+		FWB_ToolsEditorUtils::Report(WBToolIds::DebugKeys, FWB_ToolResult::Make(EWB_ToolsStatus::Error, FString::Printf(TEXT("Debug key node not found in %s: scan again (Refresh)."), *Asset)));
 		return false;
 	}
 	FKismetEditorUtilities::BringKismetToFocusAttentionOnObject(Node);
@@ -316,7 +320,7 @@ TArray<FWB_DebugKeyEntry> UWB_DebugKeysLibrary::ScanDebugKeys()
 	Commands.Sort([](const FWB_DebugKeyEntry& A, const FWB_DebugKeyEntry& B) { return A.Category != B.Category ? A.Category < B.Category : A.Key < B.Key; });
 	Entries.Append(Commands);
 
-	UE_LOG(LogWBDebugKeys, Log, TEXT("Debug keys: %d key node(s) in %d Blueprint(s) (%d scanned), %d console command(s), %.2f s."),
+	UE_LOG(LogWBTools, Log, TEXT("[Debug Keys] %d key node(s) in %d Blueprint(s) (%d scanned), %d console command(s), %.2f s."),
 		Entries.Num() - Commands.Num(), NumLoaded, Blueprints.Num(), Commands.Num(), FPlatformTime::Seconds() - StartTime);
 	return Entries;
 }

@@ -12,6 +12,7 @@
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 #include "Tools/WB_ToolsSettings.h"
+#include "Tools/Framework/WB_ToolsEditorUtils.h"
 #include "UObject/Package.h"
 #include "UObject/SavePackage.h"
 #include "Engine/World.h"
@@ -80,6 +81,16 @@ namespace
 	}
 
 	const TCHAR* NoPIE = TEXT("No PIE running: start PIE first.");
+
+	FWB_ToolResult Done(const FString& Text)
+	{
+		return FWB_ToolResult::Make(EWB_ToolsStatus::Success, Text);
+	}
+
+	FWB_ToolResult Refused(const FString& Text)
+	{
+		return FWB_ToolResult::Make(EWB_ToolsStatus::Error, Text);
+	}
 }
 
 void UWB_AIInspectorLibrary::RegisterPIEHook()
@@ -94,7 +105,7 @@ void UWB_AIInspectorLibrary::RegisterPIEHook()
 		if (World && !FMath::IsNearlyEqual(DefaultSpeed, 1.f))
 		{
 			const float Applied = UWB_GameSpeedLibrary::SetGameSpeed(World, DefaultSpeed);
-			UE_LOG(LogTemp, Display, TEXT("WB Tools: game speed %.2f (Editor Preferences > WB Tools > Default Game Speed)."), Applied);
+			UE_LOG(LogWBTools, Display, TEXT("[AI Inspector] Game speed %.2f (Editor Preferences > WB Tools > Default Game Speed)."), Applied);
 		}
 	});
 }
@@ -210,21 +221,21 @@ TArray<AController*> UWB_AIInspectorLibrary::ResolveBots(UWB_AIDebugSubsystem* D
 	return Bot ? TArray<AController*>{ Bot } : TArray<AController*>();
 }
 
-FString UWB_AIInspectorLibrary::SetCamera(const FString& Camera, int32 Orthographic, bool bResetFraming)
+FWB_ToolResult UWB_AIInspectorLibrary::SetCamera(const FString& Camera, int32 Orthographic, bool bResetFraming)
 {
 	UWB_AIDebugSubsystem* Debug = GetPIEDebug();
 	if (!Debug)
 	{
-		return NoPIE;
+		return Refused(NoPIE);
 	}
 	EWB_AIDebugCamera Mode;
 	if (!ParseEnum(Camera, Mode))
 	{
-		return FString::Printf(TEXT("Unknown camera %s (%s)."), *Camera, *EnumNames<EWB_AIDebugCamera>());
+		return Refused(FString::Printf(TEXT("Unknown camera %s (%s)."), *Camera, *EnumNames<EWB_AIDebugCamera>()));
 	}
 	if (!Debug->SetDebugCamera(Mode))
 	{
-		return FString::Printf(TEXT("Camera %s refused (see the Output Log)."), *Camera);
+		return Refused(FString::Printf(TEXT("Camera %s refused (see the Output Log)."), *Camera));
 	}
 	if (Mode == EWB_AIDebugCamera::GodView)
 	{
@@ -237,60 +248,60 @@ FString UWB_AIInspectorLibrary::SetCamera(const FString& Camera, int32 Orthograp
 			Debug->ResetGodViewFraming();
 		}
 	}
-	return FString::Printf(TEXT("Camera %s."), *Camera);
+	return Done(FString::Printf(TEXT("Camera %s."), *Camera));
 }
 
-FString UWB_AIInspectorLibrary::SelectBot(const FString& BotName)
+FWB_ToolResult UWB_AIInspectorLibrary::SelectBot(const FString& BotName)
 {
 	UWB_AIDebugSubsystem* Debug = GetPIEDebug();
 	AController* Bot = Debug ? Debug->FindBotByName(BotName) : nullptr;
 	if (!Bot)
 	{
-		return Debug ? FString::Printf(TEXT("No bot named %s."), *BotName) : FString(NoPIE);
+		return Refused(Debug ? FString::Printf(TEXT("No bot named %s."), *BotName) : FString(NoPIE));
 	}
 	Debug->SetSelectedBot(Bot);
-	return FString::Printf(TEXT("Selected %s."), *Debug->GetBotDisplayName(Bot));
+	return Done(FString::Printf(TEXT("Selected %s."), *Debug->GetBotDisplayName(Bot)));
 }
 
-FString UWB_AIInspectorLibrary::SetGate(const FString& Tag, const FString& Mode, const FString& Scope, const FString& BotName, int32 TeamIndex, float Value)
+FWB_ToolResult UWB_AIInspectorLibrary::SetGate(const FString& Tag, const FString& Mode, const FString& Scope, const FString& BotName, int32 TeamIndex, float Value)
 {
 	UWB_AIDebugSubsystem* Debug = GetPIEDebug();
 	if (!Debug)
 	{
-		return NoPIE;
+		return Refused(NoPIE);
 	}
 	const FGameplayTag GateTag = FGameplayTag::RequestGameplayTag(FName(*Tag), false);
 	EWB_AIGateMode GateMode;
 	EWB_AIGateScope GateScope;
 	if (!GateTag.IsValid() || !GateTag.ToString().StartsWith(TEXT("AI.")))
 	{
-		return FString::Printf(TEXT("Unknown tag %s (AI.Branch.*, AI.Measure.*, AI.Draw.*, AI.Coord.*, AI.Keeper.*)."), *Tag);
+		return Refused(FString::Printf(TEXT("Unknown tag %s (AI.Branch.*, AI.Measure.*, AI.Draw.*, AI.Coord.*, AI.Keeper.*)."), *Tag));
 	}
 	if (!ParseEnum(Mode, GateMode) || !ParseEnum(Scope, GateScope))
 	{
-		return FString::Printf(TEXT("Mode: %s. Scope: %s."), *EnumNames<EWB_AIGateMode>(), *EnumNames<EWB_AIGateScope>());
+		return Refused(FString::Printf(TEXT("Mode: %s. Scope: %s."), *EnumNames<EWB_AIGateMode>(), *EnumNames<EWB_AIGateScope>()));
 	}
 	AController* Bot = GateScope == EWB_AIGateScope::Bot ? ResolveBot(Debug, BotName) : nullptr;
 	if (GateScope == EWB_AIGateScope::Bot && !Bot)
 	{
-		return TEXT("Scope Bot: no bot of that name and no bot selected.");
+		return Refused(TEXT("Scope Bot: no bot of that name and no bot selected."));
 	}
 	Debug->SetGate(GateTag, GateMode, GateScope, Bot, TeamIndex, Value, FMath::RoundToInt(Value));
-	return FString::Printf(TEXT("%s: %s (%s)."), *Tag, *Mode, Bot ? *Debug->GetBotDisplayName(Bot) : *Scope);
+	return Done(FString::Printf(TEXT("%s: %s (%s)."), *Tag, *Mode, Bot ? *Debug->GetBotDisplayName(Bot) : *Scope));
 }
 
-FString UWB_AIInspectorLibrary::ResetAll()
+FWB_ToolResult UWB_AIInspectorLibrary::ResetAll()
 {
 	UWB_AIDebugSubsystem* Debug = GetPIEDebug();
 	if (!Debug)
 	{
-		return NoPIE;
+		return Refused(NoPIE);
 	}
 	Debug->ResetAllDebugSettings();
-	return TEXT("Every debug setting back to Auto.");
+	return Done(TEXT("Every debug setting back to Auto."));
 }
 
-FString UWB_AIInspectorLibrary::SetPaused(const FString& Bots, bool bPaused)
+FWB_ToolResult UWB_AIInspectorLibrary::SetPaused(const FString& Bots, bool bPaused)
 {
 	UWB_AIDebugSubsystem* Debug = GetPIEDebug();
 	const TArray<AController*> Targets = ResolveBots(Debug, Bots);
@@ -298,10 +309,18 @@ FString UWB_AIInspectorLibrary::SetPaused(const FString& Bots, bool bPaused)
 	{
 		Debug->SetBotPaused(Bot, bPaused);
 	}
-	return Debug ? FString::Printf(TEXT("%s %d bot(s)."), bPaused ? TEXT("Paused") : TEXT("Resumed"), Targets.Num()) : FString(NoPIE);
+	if (!Debug)
+	{
+		return Refused(NoPIE);
+	}
+	if (Targets.IsEmpty())
+	{
+		return Refused(FString::Printf(TEXT("No bot matches %s (a bot name, team0, team1 or all)."), *Bots));
+	}
+	return Done(FString::Printf(TEXT("%s %d bot(s)."), bPaused ? TEXT("Paused") : TEXT("Resumed"), Targets.Num()));
 }
 
-FString UWB_AIInspectorLibrary::Step(const FString& Bots)
+FWB_ToolResult UWB_AIInspectorLibrary::Step(const FString& Bots)
 {
 	UWB_AIDebugSubsystem* Debug = GetPIEDebug();
 	int32 Count = 0;
@@ -313,74 +332,79 @@ FString UWB_AIInspectorLibrary::Step(const FString& Bots)
 			++Count;
 		}
 	}
-	return Debug ? FString::Printf(TEXT("Step: %d paused bot(s) take one decision."), Count) : FString(NoPIE);
+	if (!Debug)
+	{
+		return Refused(NoPIE);
+	}
+	return Count > 0 ? Done(FString::Printf(TEXT("Step: %d paused bot(s) take one decision."), Count))
+		: Refused(FString::Printf(TEXT("Step: no paused bot in %s (pause them first)."), *Bots));
 }
 
-FString UWB_AIInspectorLibrary::SetSolo(const FString& BotName)
+FWB_ToolResult UWB_AIInspectorLibrary::SetSolo(const FString& BotName)
 {
 	UWB_AIDebugSubsystem* Debug = GetPIEDebug();
 	if (!Debug)
 	{
-		return NoPIE;
+		return Refused(NoPIE);
 	}
 	AController* Bot = BotName.IsEmpty() ? nullptr : Debug->FindBotByName(BotName);
 	if (!BotName.IsEmpty() && !Bot)
 	{
-		return FString::Printf(TEXT("No bot named %s."), *BotName);
+		return Refused(FString::Printf(TEXT("No bot named %s."), *BotName));
 	}
 	Debug->SetSolo(Bot);
-	return Bot ? FString::Printf(TEXT("Solo %s."), *Debug->GetBotDisplayName(Bot)) : FString(TEXT("Solo off."));
+	return Done(Bot ? FString::Printf(TEXT("Solo %s."), *Debug->GetBotDisplayName(Bot)) : FString(TEXT("Solo off.")));
 }
 
-FString UWB_AIInspectorLibrary::SetMuted(const FString& BotName, bool bMuted)
+FWB_ToolResult UWB_AIInspectorLibrary::SetMuted(const FString& BotName, bool bMuted)
 {
 	UWB_AIDebugSubsystem* Debug = GetPIEDebug();
 	AController* Bot = ResolveBot(Debug, BotName);
 	if (!Bot)
 	{
-		return Debug ? FString::Printf(TEXT("No bot named %s."), *BotName) : FString(NoPIE);
+		return Refused(Debug ? FString::Printf(TEXT("No bot named %s."), *BotName) : FString(NoPIE));
 	}
 	Debug->SetBotMuted(Bot, bMuted);
-	return FString::Printf(TEXT("%s %s."), *Debug->GetBotDisplayName(Bot), bMuted ? TEXT("muted") : TEXT("unmuted"));
+	return Done(FString::Printf(TEXT("%s %s."), *Debug->GetBotDisplayName(Bot), bMuted ? TEXT("muted") : TEXT("unmuted")));
 }
 
-FString UWB_AIInspectorLibrary::SetLayer(const FString& Layer, bool bOn, int32 ForAllBots)
+FWB_ToolResult UWB_AIInspectorLibrary::SetLayer(const FString& Layer, bool bOn, int32 ForAllBots)
 {
 	UWB_AIDebugSubsystem* Debug = GetPIEDebug();
 	if (!Debug)
 	{
-		return NoPIE;
+		return Refused(NoPIE);
 	}
 	EWB_AIDebugLayer Value;
 	if (!ParseEnum(Layer, Value))
 	{
-		return FString::Printf(TEXT("Unknown layer %s (%s)."), *Layer, *EnumNames<EWB_AIDebugLayer>());
+		return Refused(FString::Printf(TEXT("Unknown layer %s (%s)."), *Layer, *EnumNames<EWB_AIDebugLayer>()));
 	}
 	if (ForAllBots >= 0)
 	{
 		Debug->SetLayersForAllBots(ForAllBots != 0);
 	}
 	Debug->SetLayer(Value, bOn);
-	return FString::Printf(TEXT("Layer %s %s (%s)."), *Layer, bOn ? TEXT("on") : TEXT("off"), Debug->AreLayersForAllBots() ? TEXT("every bot") : TEXT("selected bot"));
+	return Done(FString::Printf(TEXT("Layer %s %s (%s)."), *Layer, bOn ? TEXT("on") : TEXT("off"), Debug->AreLayersForAllBots() ? TEXT("every bot") : TEXT("selected bot")));
 }
 
-FString UWB_AIInspectorLibrary::SetLabels(const FString& Mode)
+FWB_ToolResult UWB_AIInspectorLibrary::SetLabels(const FString& Mode)
 {
 	UWB_AIDebugSubsystem* Debug = GetPIEDebug();
 	EWB_AILabelMode Value;
 	if (!Debug)
 	{
-		return NoPIE;
+		return Refused(NoPIE);
 	}
 	if (!ParseEnum(Mode, Value))
 	{
-		return FString::Printf(TEXT("Labels: %s."), *EnumNames<EWB_AILabelMode>());
+		return Refused(FString::Printf(TEXT("Labels: %s."), *EnumNames<EWB_AILabelMode>()));
 	}
 	Debug->SetLabelMode(Value);
-	return FString::Printf(TEXT("Labels %s."), *Mode);
+	return Done(FString::Printf(TEXT("Labels %s."), *Mode));
 }
 
-FString UWB_AIInspectorLibrary::SetOverheadChannel(const FString& Channel, bool bHidden)
+FWB_ToolResult UWB_AIInspectorLibrary::SetOverheadChannel(const FString& Channel, bool bHidden)
 {
 	TArray<FGameplayTag> Channels;
 	if (Channel.Equals(TEXT("all"), ESearchCase::IgnoreCase))
@@ -398,7 +422,7 @@ FString UWB_AIInspectorLibrary::SetOverheadChannel(const FString& Channel, bool 
 			{
 				Names.Add(Known.ToString().RightChop(15));
 			}
-			return FString::Printf(TEXT("Unknown channel %s (%s, or all)."), *Channel, *FString::Join(Names, TEXT(", ")));
+			return Refused(FString::Printf(TEXT("Unknown channel %s (%s, or all)."), *Channel, *FString::Join(Names, TEXT(", "))));
 		}
 		Channels.Add(Tag);
 	}
@@ -417,7 +441,7 @@ FString UWB_AIInspectorLibrary::SetOverheadChannel(const FString& Channel, bool 
 	}
 	UserSettings->SaveConfig();
 	ApplyHiddenOverheadChannels();
-	return FString::Printf(TEXT("Overhead %s %s%s."), *Channel, bHidden ? TEXT("hidden") : TEXT("shown"), GetPIEWorld() ? TEXT("") : TEXT(" (from the next Play)"));
+	return Done(FString::Printf(TEXT("Overhead %s %s%s."), *Channel, bHidden ? TEXT("hidden") : TEXT("shown"), GetPIEWorld() ? TEXT("") : TEXT(" (from the next Play)")));
 }
 
 void UWB_AIInspectorLibrary::ApplyHiddenOverheadChannels()
@@ -428,32 +452,32 @@ void UWB_AIInspectorLibrary::ApplyHiddenOverheadChannels()
 	}
 }
 
-FString UWB_AIInspectorLibrary::TriggerEvent(const FString& Event, const FString& BotName, FVector Point)
+FWB_ToolResult UWB_AIInspectorLibrary::TriggerEvent(const FString& Event, const FString& BotName, FVector Point)
 {
 	UWB_AIDebugSubsystem* Debug = GetPIEDebug();
 	EWB_AIDebugEvent Value;
 	if (!Debug)
 	{
-		return NoPIE;
+		return Refused(NoPIE);
 	}
 	if (!ParseEnum(Event, Value))
 	{
-		return FString::Printf(TEXT("Unknown event %s (%s)."), *Event, *EnumNames<EWB_AIDebugEvent>());
+		return Refused(FString::Printf(TEXT("Unknown event %s (%s)."), *Event, *EnumNames<EWB_AIDebugEvent>()));
 	}
 	FString Message;
-	Debug->TriggerEvent(Value, ResolveBot(Debug, BotName), Point, Message);
-	return Message;
+	const bool bDone = Debug->TriggerEvent(Value, ResolveBot(Debug, BotName), Point, Message);
+	return bDone ? Done(Message) : Refused(Message);
 }
 
-FString UWB_AIInspectorLibrary::SetSeed(int32 Seed)
+FWB_ToolResult UWB_AIInspectorLibrary::SetSeed(int32 Seed)
 {
 	UWB_AIDebugSubsystem* Debug = GetPIEDebug();
 	if (!Debug)
 	{
-		return NoPIE;
+		return Refused(NoPIE);
 	}
 	Debug->SetSeed(Seed);
-	return FString::Printf(TEXT("Seed of the draws: %d."), Seed);
+	return Done(FString::Printf(TEXT("Seed of the draws: %d."), Seed));
 }
 
 namespace
@@ -486,18 +510,17 @@ namespace
 	}
 }
 
-FString UWB_AIInspectorLibrary::SavePreset(const FString& Name)
+FWB_ToolResult UWB_AIInspectorLibrary::SavePreset(const FString& Name)
 {
 	UWB_AIDebugSubsystem* Debug = GetPIEDebug();
 	if (!Debug)
 	{
-		return NoPIE;
+		return Refused(NoPIE);
 	}
 	const FString Folder = PresetFolder();
 	if (Folder.IsEmpty() || Name.TrimStartAndEnd().IsEmpty())
 	{
-		UE_LOG(LogTemp, Warning, TEXT("AI Inspector: AI Debug Preset Folder is not set (Project Settings > Editor > WB Tools), or the name is empty: no preset saved."));
-		return TEXT("No preset saved: set AI Debug Preset Folder in Project Settings > WB Tools, and give a name.");
+		return Refused(TEXT("No preset saved: set AI Debug Preset Folder in Project Settings > Editor > WB Tools, and give a name."));
 	}
 	const FString AssetName = PresetAssetName(Name);
 	const FString PackageName = Folder / AssetName;
@@ -519,17 +542,19 @@ FString UWB_AIInspectorLibrary::SavePreset(const FString& Name)
 	const FString FileName = FPackageName::LongPackageNameToFilename(PackageName, FPackageName::GetAssetPackageExtension());
 	if (!UPackage::SavePackage(Package, Preset, *FileName, Args))
 	{
-		return FString::Printf(TEXT("Preset %s could not be saved (see the Output Log)."), *AssetName);
+		return Refused(FString::Printf(TEXT("Preset %s could not be saved (see the Output Log)."), *AssetName));
 	}
-	return FString::Printf(TEXT("Preset %s %s (%d switches)."), *PackageName, bNew ? TEXT("created") : TEXT("updated"), Preset->Gates.Num());
+	FWB_ToolResult Result = Done(FString::Printf(TEXT("Preset %s %s (%d switches)."), *AssetName, bNew ? TEXT("created") : TEXT("updated"), Preset->Gates.Num()));
+	Result.AddSuccess(PackageName, FSoftObjectPath(Preset));
+	return Result;
 }
 
-FString UWB_AIInspectorLibrary::ApplyPreset(const FString& Name)
+FWB_ToolResult UWB_AIInspectorLibrary::ApplyPreset(const FString& Name)
 {
 	UWB_AIDebugSubsystem* Debug = GetPIEDebug();
 	if (!Debug)
 	{
-		return NoPIE;
+		return Refused(NoPIE);
 	}
 	const FString AssetName = PresetAssetName(Name);
 	for (const FAssetData& Asset : FindPresets())
@@ -539,11 +564,11 @@ FString UWB_AIInspectorLibrary::ApplyPreset(const FString& Name)
 			if (const UWB_AIDebugPreset* Preset = Cast<UWB_AIDebugPreset>(Asset.GetAsset()))
 			{
 				Debug->ApplyPreset(Preset);
-				return FString::Printf(TEXT("Preset %s applied."), *AssetName);
+				return Done(FString::Printf(TEXT("Preset %s applied."), *AssetName));
 			}
 		}
 	}
-	return FString::Printf(TEXT("No preset %s in %s."), *AssetName, *PresetFolder());
+	return Refused(FString::Printf(TEXT("No preset %s in %s."), *AssetName, *PresetFolder()));
 }
 
 TArray<FString> UWB_AIInspectorLibrary::GetPresetNames()

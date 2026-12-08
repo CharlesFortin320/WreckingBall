@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Kismet/BlueprintFunctionLibrary.h"
+#include "Tools/Framework/WB_ToolResult.h"
 
 #include "WB_SortLevelLibrary.generated.h"
 
@@ -15,6 +16,10 @@ USTRUCT(BlueprintType)
 struct FWB_SortLevelMove
 {
 	GENERATED_BODY()
+
+	/** The actor (click to select it in the panel). A move to another level copies the actor: after Apply, this path may no longer resolve. */
+	UPROPERTY(BlueprintReadOnly, Category = "Sort Level")
+	FSoftObjectPath Actor;
 
 	/** Label of the actor in the Outliner. */
 	UPROPERTY(BlueprintReadOnly, Category = "Sort Level")
@@ -67,9 +72,12 @@ struct FWB_SortLevelReport
 	UPROPERTY(BlueprintReadOnly, Category = "Sort Level")
 	TArray<FString> SkippedGroups;
 
-	/** Map-wide warnings (unloaded sub-levels, Level Sequences, missing rules...). */
+	/**
+	 * Summary (counts), map-wide warnings (unloaded sub-levels, Level Sequences, missing rules...) and one warning per actor to check
+	 * (linked to the actor). After Apply, one line per moved actor as well.
+	 */
 	UPROPERTY(BlueprintReadOnly, Category = "Sort Level")
-	TArray<FString> Warnings;
+	FWB_ToolResult Result;
 
 	/** Number of actors already in place (not listed in Moves). */
 	UPROPERTY(BlueprintReadOnly, Category = "Sort Level")
@@ -86,16 +94,13 @@ class WRECKINGBALLEDITOR_API UWB_SortLevelLibrary : public UBlueprintFunctionLib
 	GENERATED_BODY()
 
 public:
-	/** Reads the map open in the editor and lists what Sort Level would move, without changing anything. */
+	/** Reads the map open in the editor and lists what Sort Level would move, without changing anything (no report to the log or the toast). */
 	UFUNCTION(BlueprintCallable, Category = "WB Tools|Sort Level")
 	static FWB_SortLevelReport PreviewSortLevel();
 
 	/** Sorts the map open in the editor (folders and sub-levels) and returns what was moved. Undo is available for the folders. Save the map after. */
 	UFUNCTION(BlueprintCallable, Category = "WB Tools|Sort Level")
 	static FWB_SortLevelReport ApplySortLevel();
-
-	/** Report as plain text, one line per move, for the log or the MCP agent. */
-	static FString ReportToText(const FWB_SortLevelReport& Report);
 
 	/** Folder that the rules give to this actor class (None when no rule matches). */
 	static FName FindFolderForClass(const UWB_SortLevelRules* Rules, const UClass* ActorClass);

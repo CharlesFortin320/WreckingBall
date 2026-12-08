@@ -1,13 +1,13 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
-#include "Retarget/WB_RetargetProfile.h"
+#include "Tools/Retarget/WB_RetargetProfile.h"
 
 #include "Animation/AnimNotifies/AnimNotify.h"
 #include "Animation/AnimNotifies/AnimNotifyState.h"
 #include "Animation/AnimSequence.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Engine/SkeletalMesh.h"
-#include "Retarget/WB_RetargetToolset.h"
+#include "Tools/Retarget/WB_RetargetToolset.h"
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(WB_RetargetProfile)
 

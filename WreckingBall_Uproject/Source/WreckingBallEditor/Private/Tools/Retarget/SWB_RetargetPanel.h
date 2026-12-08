@@ -3,11 +3,10 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Widgets/SCompoundWidget.h"
+#include "Tools/Framework/SWB_ToolPanelBase.h"
 #include "Widgets/Views/SListView.h"
 
 class SVerticalBox;
-class STextBlock;
 class UIKRetargeter;
 class UIKRigDefinition;
 class USkeletalMesh;
@@ -23,14 +22,18 @@ struct FWB_RetargetAnimItem
 /**
  * WB Tools > Animation > Retarget: a 4-step assistant over WB_RetargetToolset. 1 Characters (meshes, IK Rigs, retargeter found or created),
  * 2 Mapping (retarget roots, chain mapping, retarget pose), 3 Animations (assets, names, output folder), 4 Run (retarget + profile touch-ups).
+ * Each action reports to the status zone and the toast of the panel.
  */
-class SWB_RetargetPanel : public SCompoundWidget
+class SWB_RetargetPanel : public SWB_ToolPanelBase
 {
 public:
 	SLATE_BEGIN_ARGS(SWB_RetargetPanel) {}
 	SLATE_END_ARGS()
 
 	void Construct(const FArguments& InArgs);
+
+	/** Finds the IK Rigs and the retargeter of the chosen characters again, and rebuilds the mapping. */
+	virtual void Refresh() override;
 
 private:
 	// Step 1
@@ -71,5 +74,4 @@ private:
 	bool bIncludeReferenced = true;
 	bool bOverwrite = false;
 	bool bApplyProfile = true;
-	TSharedPtr<STextBlock> ReportText;
 };

@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "AI/Debug/WB_AIDebugTypes.h"
+#include "Tools/Framework/WB_ToolResult.h"
 #include "Kismet/BlueprintFunctionLibrary.h"
 
 #include "WB_AIInspectorLibrary.generated.h"
@@ -11,6 +12,21 @@
 class AController;
 class UWB_AIDebugSubsystem;
 class UWorld;
+
+/** Decision log of a bot for the MCP tools: the common result and the log as a Markdown table. */
+USTRUCT(BlueprintType)
+struct WRECKINGBALLEDITOR_API FWB_AIBotLogReport
+{
+	GENERATED_BODY()
+
+	/** Success with the bot name, or Error with why there is no log. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WB Tools|AI Inspector")
+	FWB_ToolResult Result;
+
+	/** Decision log as a Markdown table (oldest first). Empty on error. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WB Tools|AI Inspector")
+	FString Log;
+};
 
 /** A goalkeeper shown read-only in the bot list of the AI Inspector (it is out of the field AI). */
 USTRUCT(BlueprintType)
@@ -75,58 +91,58 @@ public:
 	/** Short text of the session for the toolbar: map, format, play time. */
 	static FString GetSessionText();
 
-	// ---- Act (debug-tools devis, lots 3 to 6): the panel and the MCP tools share these. Each returns what it did, or why not. ----
+	// ---- Act (debug-tools devis, lots 3 to 6): the panel and the MCP tools share these. Each returns the common result: Success with what it did, Error with why not. ----
 
 	/** Camera: Ball, Player1 to Player4 (a human of the match), SelectedBot or GodView. Orthographic: 1 / 0 for the God View, -1 keeps it. bResetFraming: God View back to the automatic framing. */
-	static FString SetCamera(const FString& Camera, int32 Orthographic = -1, bool bResetFraming = false);
+	static FWB_ToolResult SetCamera(const FString& Camera, int32 Orthographic = -1, bool bResetFraming = false);
 
 	/** Selects a bot (camera Selected bot, labels in focus, Bot scope). */
-	static FString SelectBot(const FString& BotName);
+	static FWB_ToolResult SelectBot(const FString& BotName);
 
 	/**
 	 * Sets a switch or a coordinator lock. Mode: Auto, Off or Forced. Scope: Bot (BotName, or the selected bot when empty), Team (TeamIndex) or All.
 	 * Value: forced measure value, or forced result (draw option, band 1-3, task 1-4, tokens, enemy number of AI.Coord.Target).
 	 */
-	static FString SetGate(const FString& Tag, const FString& Mode, const FString& Scope, const FString& BotName, int32 TeamIndex, float Value);
+	static FWB_ToolResult SetGate(const FString& Tag, const FString& Mode, const FString& Scope, const FString& BotName, int32 TeamIndex, float Value);
 
 	/** Reset all to Auto: switches, locks, Solo, Mute, pauses. */
-	static FString ResetAll();
+	static FWB_ToolResult ResetAll();
 
 	/** Pauses or resumes bots (goalkeepers included). Bots: a bot name, team0, team1 or all. */
-	static FString SetPaused(const FString& Bots, bool bPaused);
+	static FWB_ToolResult SetPaused(const FString& Bots, bool bPaused);
 
 	/** Lets paused bots take one decision. Bots: a bot name, team0, team1 or all. */
-	static FString Step(const FString& Bots);
+	static FWB_ToolResult Step(const FString& Bots);
 
 	/** Solo on a bot (every other one muted). Empty BotName: Solo off. */
-	static FString SetSolo(const FString& BotName);
+	static FWB_ToolResult SetSolo(const FString& BotName);
 
 	/** Mutes or unmutes a bot (muted: paused, no decision). */
-	static FString SetMuted(const FString& BotName, bool bMuted);
+	static FWB_ToolResult SetMuted(const FString& BotName, bool bMuted);
 
 	/** Turns a 3D layer on or off (EWB_AIDebugLayer name, e.g. ShotLines). ForAllBots: 1 every bot, 0 the selected bot, -1 keeps it. */
-	static FString SetLayer(const FString& Layer, bool bOn, int32 ForAllBots = -1);
+	static FWB_ToolResult SetLayer(const FString& Layer, bool bOn, int32 ForAllBots = -1);
 
 	/** World labels: Off, Focus (selected bot) or All. */
-	static FString SetLabels(const FString& Mode);
+	static FWB_ToolResult SetLabels(const FString& Mode);
 
 	/** Hides or shows a channel of the debug texts above the characters (Debug.Overhead.AILabel, Role, Band, Brain, Goalkeeper, State, or all). Kept in Editor Preferences. */
-	static FString SetOverheadChannel(const FString& Channel, bool bHidden);
+	static FWB_ToolResult SetOverheadChannel(const FString& Channel, bool bHidden);
 
 	/** Pushes the hidden overhead channels of Editor Preferences to the PIE world (Play start). */
 	static void ApplyHiddenOverheadChannels();
 
 	/** Provokes a situation (EWB_AIDebugEvent name, e.g. GiveBall) for a bot (empty: the selected one). Point: FreeBallAt only. */
-	static FString TriggerEvent(const FString& Event, const FString& BotName, FVector Point);
+	static FWB_ToolResult TriggerEvent(const FString& Event, const FString& BotName, FVector Point);
 
 	/** Seed of the draws of every bot. */
-	static FString SetSeed(int32 Seed);
+	static FWB_ToolResult SetSeed(int32 Seed);
 
 	/** Saves the current debug configuration as DA_AIDebugPreset_<Name> in the preset folder of the WB Tools settings (replaced when it exists). */
-	static FString SavePreset(const FString& Name);
+	static FWB_ToolResult SavePreset(const FString& Name);
 
 	/** Applies a preset of the preset folder, by name (with or without DA_AIDebugPreset_). */
-	static FString ApplyPreset(const FString& Name);
+	static FWB_ToolResult ApplyPreset(const FString& Name);
 
 	/** Names of the presets of the preset folder. */
 	static TArray<FString> GetPresetNames();

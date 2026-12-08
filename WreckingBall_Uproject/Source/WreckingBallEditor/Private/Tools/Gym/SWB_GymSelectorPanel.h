@@ -4,10 +4,9 @@
 
 #include "CoreMinimal.h"
 #include "Tools/Gym/WB_GymSelectorLibrary.h"
-#include "Widgets/SCompoundWidget.h"
+#include "Tools/Framework/SWB_ToolPanelBase.h"
 #include "Widgets/Views/SListView.h"
 
-class STextBlock;
 class UWB_GymDefinition;
 
 /** One row of Gym Mode > Gyms: a group header (one per match format) or a gym. */
@@ -50,23 +49,26 @@ struct FWB_LevelListItem
  * Gyms: grouped by match format, natural order; each row shows the gym, a summary of its definition and its DataAsset,
  * with a magnifier (select it in the Content Browser) and a pencil (open it to edit).
  */
-class SWB_GymSelectorPanel : public SCompoundWidget
+class SWB_GymSelectorPanel : public SWB_ToolPanelBase
 {
 public:
 	SLATE_BEGIN_ARGS(SWB_GymSelectorPanel) {}
 	SLATE_END_ARGS()
 
 	void Construct(const FArguments& InArgs);
-	virtual ~SWB_GymSelectorPanel() override;
+
+	/** Reads the map, the gym list and the level list again (also on map change and after Play). */
+	virtual void Refresh() override;
+
+protected:
+	/** Only "Loading": the level list stays usable without a map open (it is how a map gets opened). */
+	virtual FText GetBlockedText() const override;
 
 private:
-	void Refresh();
 	void ApplyState(const FWB_GymModeState& NewState);
 	void OnGymModeChanged(ECheckBoxState NewState);
 	void OnGymSelected(TSharedPtr<FWB_GymListItem> Item, ESelectInfo::Type SelectInfo);
 	TSharedRef<ITableRow> OnGenerateRow(TSharedPtr<FWB_GymListItem> Item, const TSharedRef<STableViewBase>& OwnerTable);
-	void OnMapOpened(const FString& Filename, bool bAsTemplate);
-	void OnEndPIE(bool bIsSimulating);
 
 	/** Levels: rebuilt from the Asset Registry, then filtered by the search text. */
 	void RefreshLevels();
@@ -84,8 +86,6 @@ private:
 	TArray<TSharedPtr<FWB_GymListItem>> Gyms;
 	FString GymFilter;
 	TSharedPtr<SListView<TSharedPtr<FWB_GymListItem>>> ListView;
-	TSharedPtr<STextBlock> MapText;
-	TSharedPtr<STextBlock> WarningsText;
 
 	TArray<TSharedPtr<FWB_LevelListItem>> AllLevels;
 	TArray<TSharedPtr<FWB_LevelListItem>> LevelRows;

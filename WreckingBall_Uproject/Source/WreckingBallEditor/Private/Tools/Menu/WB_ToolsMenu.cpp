@@ -2,6 +2,8 @@
 
 #include "Tools/Menu/WB_ToolsMenu.h"
 
+#include "Tools/Framework/WB_ToolsEditorUtils.h"
+
 #include "Editor.h"
 #include "EditorUtilitySubsystem.h"
 #include "EditorUtilityWidgetBlueprint.h"
@@ -15,7 +17,6 @@
 #include "Tools/WB_ToolsSettings.h"
 #include "Widgets/Docking/SDockTab.h"
 
-DEFINE_LOG_CATEGORY_STATIC(LogWBToolsMenu, Log, All);
 
 #define LOCTEXT_NAMESPACE "WBToolsMenu"
 
@@ -32,7 +33,7 @@ namespace WBToolsMenu
 			UEditorUtilitySubsystem* Subsystem = GEditor ? GEditor->GetEditorSubsystem<UEditorUtilitySubsystem>() : nullptr;
 			if (!Widget || !Subsystem)
 			{
-				UE_LOG(LogWBToolsMenu, Warning, TEXT("WB Tools entry '%s': no Editor Utility Widget set in DA_WBToolsMenu."), *Entry.Label.ToString());
+				UE_LOG(LogWBTools, Warning, TEXT("[Menu] Entry '%s': no Editor Utility Widget set in DA_WBToolsMenu."), *Entry.Label.ToString());
 				return;
 			}
 			Subsystem->SpawnAndRegisterTab(Widget);
@@ -42,7 +43,7 @@ namespace WBToolsMenu
 		const FString Script = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir(), Entry.PythonScript.FilePath);
 		if (Entry.PythonScript.FilePath.IsEmpty() || !IFileManager::Get().FileExists(*Script))
 		{
-			UE_LOG(LogWBToolsMenu, Warning, TEXT("WB Tools entry '%s': Python script '%s' not found."), *Entry.Label.ToString(), *Script);
+			UE_LOG(LogWBTools, Warning, TEXT("[Menu] Entry '%s': Python script '%s' not found."), *Entry.Label.ToString(), *Script);
 			return;
 		}
 		if (GEditor)
@@ -83,7 +84,7 @@ namespace WBToolsMenu
 		const UWB_ToolsMenuData* Data = GetDefault<UWB_ToolsDeveloperSettings>()->MenuData.LoadSynchronous();
 		if (!Data)
 		{
-			UE_LOG(LogWBToolsMenu, Warning, TEXT("WB Tools: Menu Data is not set (Project Settings > Editor > WB Tools): only the built-in tools are shown."));
+			UE_LOG(LogWBTools, Warning, TEXT("[Menu] Menu Data is not set (Project Settings > Editor > WB Tools): only the built-in tools are shown."));
 			return;
 		}
 		for (int32 Index = 0; Index < Data->Entries.Num(); ++Index)

@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Kismet/BlueprintFunctionLibrary.h"
+#include "Tools/Framework/WB_ToolResult.h"
 
 #include "WB_GymSelectorLibrary.generated.h"
 
@@ -58,9 +59,12 @@ struct FWB_GymModeState
 	UPROPERTY(BlueprintReadOnly, Category = "Gym")
 	bool bShowCommitReminder = false;
 
-	/** Problems to show to the user (no team spawn point, several BP_GymSettings, no gym chosen...). */
+	/**
+	 * Summary of the state ("Gym mode on, gym X." / "Gym mode off."), or of the action that just ran, and the problems to show
+	 * (no team spawn point, several BP_GymSettings, no gym chosen...). The commit reminder is an error message.
+	 */
 	UPROPERTY(BlueprintReadOnly, Category = "Gym")
-	TArray<FString> Warnings;
+	FWB_ToolResult Result;
 };
 
 /**
@@ -74,7 +78,7 @@ class WRECKINGBALLEDITOR_API UWB_GymSelectorLibrary : public UBlueprintFunctionL
 	GENERATED_BODY()
 
 public:
-	/** Reads the gym state of the map open in the editor. */
+	/** Reads the gym state of the map open in the editor (also during Play In Editor; no report to the log or the toast). */
 	UFUNCTION(BlueprintCallable, Category = "WB Tools|Gym")
 	static FWB_GymModeState GetGymModeState();
 
@@ -136,7 +140,4 @@ public:
 	/** Asks to save the unsaved changes (Save / Don't Save / Cancel), then opens the map. Returns false when cancelled or during Play In Editor. */
 	UFUNCTION(BlueprintCallable, Category = "WB Tools|Gym")
 	static bool OpenLevel(const FString& MapPackage);
-
-	/** State as plain text, for the log or the MCP agent. */
-	static FString StateToText(const FWB_GymModeState& State);
 };

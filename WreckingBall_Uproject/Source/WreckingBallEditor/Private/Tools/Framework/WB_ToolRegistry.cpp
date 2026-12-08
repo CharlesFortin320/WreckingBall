@@ -3,7 +3,7 @@
 #include "Tools/Framework/WB_ToolRegistry.h"
 
 #include "Framework/Docking/TabManager.h"
-#include "Retarget/SWB_RetargetPanel.h"
+#include "Tools/Retarget/SWB_RetargetPanel.h"
 #include "Styling/AppStyle.h"
 #include "Tools/AIInspector/SWB_AIInspectorPanel.h"
 #include "Tools/Collections/SWB_CollectionsPanel.h"
@@ -55,10 +55,10 @@ namespace WBToolRegistry
 		Tools.Add(Tool<SWB_AIInspectorPanel>(WBToolIds::AIInspector, TEXT("Debug"), LOCTEXT("AIInspector", "AI Inspector"),
 			LOCTEXT("AIInspectorTip", "Field bots of the Play In Editor: priority ladder, decision log, bot card (devis outils de debug de l'IA). Open it next to the viewport during PIE."), EWB_ToolContext::PIE));
 
-		// Panels that do not derive from SWB_ToolPanelBase yet (lot 2 of the devis migrates them one by one).
+		// Panels that do not derive from SWB_ToolPanelBase (the AI Inspector keeps its own layout over the kit).
 		for (FWB_ToolDescriptor& Descriptor : Tools)
 		{
-			Descriptor.bCustomPanel = Descriptor.Id != WBToolIds::CreateLevel;
+			Descriptor.bCustomPanel = Descriptor.Id == WBToolIds::AIInspector;
 		}
 		return Tools;
 	}

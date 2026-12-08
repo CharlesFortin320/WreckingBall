@@ -7,7 +7,8 @@
 #include "Match/Format/WB_MatchFormatData.h"
 #include "Misc/PackageName.h"
 #include "Styling/AppStyle.h"
-#include "TimerManager.h"
+#include "Tools/Framework/WB_ToolIds.h"
+#include "Tools/Framework/WB_ToolsEditorUtils.h"
 #include "Tools/WB_ToolsStyle.h"
 #include "Widgets/Input/SCheckBox.h"
 #include "Widgets/Input/SSearchBox.h"
@@ -200,38 +201,27 @@ namespace WBLevelList
 void SWB_GymSelectorPanel::Construct(const FArguments& InArgs)
 {
 	FWB_ToolsStyle& S = FWB_ToolsStyle::Get();
-	S.Reload();
 	const float Step = S.Step();
 
-	ChildSlot
-	[
-		S.MakePanel(
+	FWB_ToolPanelLayout Layout;
+	Layout.Description = LOCTEXT("Help", "Turns the open map into a gym and chooses the gym of the next Play (read from the map itself). The level list opens any map of the project.");
+	Layout.Actions =
+		SNew(SCheckBox)
+		.Style(&S.CheckBoxStyle())
+		.ToolTipText(LOCTEXT("GymModeTip", "On: the GameMode Override becomes the gym GameMode and BP_GymSettings chooses the gym. Off: the map gets back its GameMode Override; BP_GymSettings stays, inert."))
+		.IsEnabled_Lambda([]() { return FWB_ToolsEditorUtils::IsMapOpen() && !FWB_ToolsEditorUtils::IsPIERunning(); })
+		.IsChecked_Lambda([this]() { return State.bGymModeEnabled ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
+		.OnCheckStateChanged(this, &SWB_GymSelectorPanel::OnGymModeChanged)
+		[
+			SNew(STextBlock).Text(LOCTEXT("GymMode", "Gym mode enabled")).Font(S.BodyFont())
+		];
+	Layout.Content =
 			SNew(SVerticalBox)
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, Step * 3.f)
-			[
-				SAssignNew(MapText, STextBlock).AutoWrapText(true).Font(S.MonoFont(true))
-				.ColorAndOpacity(S.Color(&UWB_ToolsStyleProfile::TextSecondary))
-			]
 			+ SVerticalBox::Slot().AutoHeight()
 			[
-				SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
-				[
-					SNew(SCheckBox)
-					.Style(&S.CheckBoxStyle())
-					.ToolTipText(LOCTEXT("GymModeTip", "On: the GameMode Override becomes the gym GameMode and BP_GymSettings chooses the gym. Off: the map gets back its GameMode Override; BP_GymSettings stays, inert."))
-					.IsChecked_Lambda([this]() { return State.bGymModeEnabled ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
-					.OnCheckStateChanged(this, &SWB_GymSelectorPanel::OnGymModeChanged)
-					[
-						SNew(STextBlock).Text(LOCTEXT("GymMode", "Gym mode enabled")).Font(S.BodyFont())
-					]
-				]
-				+ SHorizontalBox::Slot().AutoWidth()
-				[
-					S.MakeButton(LOCTEXT("Refresh", "Refresh"), true,
-						FOnClicked::CreateLambda([this]() { Refresh(); return FReply::Handled(); }), false,
-						TOptional<FLinearColor>(), LOCTEXT("RefreshTip", "Reads the map, the gym list and the level list again."))
-				]
+				SNew(STextBlock).AutoWrapText(true).Font(S.MonoFont(true))
+				.ColorAndOpacity(S.Color(&UWB_ToolsStyleProfile::TextSecondary))
+				.Text_Lambda([this]() { return FText::Format(LOCTEXT("GameModeOverride", "GameMode Override: {0}"), FText::FromString(State.GameModeOverride)); })
 			]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, Step * 1.5f, 0.f, 0.f)
 			[
@@ -255,7 +245,15 @@ void SWB_GymSelectorPanel::Construct(const FArguments& InArgs)
 			]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, Step * 2.f, 0.f, 0.f)
 			[
-				S.MakeStatusBlock(SAssignNew(WarningsText, STextBlock).AutoWrapText(true), EWB_ToolsStatus::Warning)
+				S.MakeStatusBlock(SNew(STextBlock).AutoWrapText(true).Text_Lambda([this]()
+				{
+					FString Text = State.Result.JoinMessages(EWB_ToolsStatus::Warning);
+					if (AllGyms.Num() == 0)
+					{
+						Text += (Text.IsEmpty() ? TEXT("") : TEXT("\n")) + FString(TEXT("No gym definition (UWB_GymDefinition) in the project."));
+					}
+					return FText::FromString(Text);
+				}), EWB_ToolsStatus::Warning)
 			]
 			// ---------------------------------------------------------------- Gyms (gym mode on only)
 			+ SVerticalBox::Slot().FillHeight(0.5f).Padding(0.f, Step * 3.f, 0.f, 0.f)
@@ -321,19 +319,16 @@ void SWB_GymSelectorPanel::Construct(const FArguments& InArgs)
 						+ S.MakeColumn(WBLevelList::ColumnFolder, LOCTEXT("ColFolder", "Folder"), 0.4f)
 					)
 				]
-			])
-	];
+			];
 
-	FEditorDelegates::OnMapOpened.AddSP(this, &SWB_GymSelectorPanel::OnMapOpened);
-	FEditorDelegates::EndPIE.AddSP(this, &SWB_GymSelectorPanel::OnEndPIE);
-	Refresh();
+	ConstructToolPanel(WBToolIds::GymMode, Layout);
 }
 
-
-SWB_GymSelectorPanel::~SWB_GymSelectorPanel()
+FText SWB_GymSelectorPanel::GetBlockedText() const
 {
-	FEditorDelegates::OnMapOpened.RemoveAll(this);
-	FEditorDelegates::EndPIE.RemoveAll(this);
+	// Not the "no map" state of the base: the level list must stay usable to open a map.
+	const FText Blocked = SWB_ToolPanelBase::GetBlockedText();
+	return FWB_ToolsEditorUtils::IsMapOpen() ? Blocked : FText::GetEmpty();
 }
 
 void SWB_GymSelectorPanel::Refresh()
@@ -406,13 +401,10 @@ void SWB_GymSelectorPanel::ApplyGymFilter()
 void SWB_GymSelectorPanel::ApplyState(const FWB_GymModeState& NewState)
 {
 	State = NewState;
-	MapText->SetText(FText::Format(LOCTEXT("Map", "Map: {0}   |   GameMode Override: {1}"), FText::FromString(State.MapName), FText::FromString(State.GameModeOverride)));
-	TArray<FString> Warnings = State.Warnings;
-	if (Gyms.Num() == 0)
+	if (!ListView.IsValid())
 	{
-		Warnings.Add(TEXT("No gym definition (UWB_GymDefinition) in the project."));
+		return;
 	}
-	WarningsText->SetText(FText::FromString(FString::Join(Warnings, TEXT("\n"))));
 
 	// Show the gym of the map, without applying it again.
 	TSharedPtr<FWB_GymListItem> Selected;
@@ -540,20 +532,6 @@ void SWB_GymSelectorPanel::OnLevelDoubleClicked(TSharedPtr<FWB_LevelListItem> It
 	{
 		// The map change refreshes the panel through OnMapOpened.
 		UWB_GymSelectorLibrary::OpenLevel(Item->MapPackage);
-	}
-}
-
-void SWB_GymSelectorPanel::OnMapOpened(const FString& Filename, bool bAsTemplate)
-{
-	Refresh();
-}
-
-void SWB_GymSelectorPanel::OnEndPIE(bool bIsSimulating)
-{
-	// The play world is still alive during EndPIE: read the map on the next tick.
-	if (GEditor)
-	{
-		GEditor->GetTimerManager()->SetTimerForNextTick(FTimerDelegate::CreateSP(this, &SWB_GymSelectorPanel::Refresh));
 	}
 }
 

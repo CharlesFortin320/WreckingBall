@@ -1,6 +1,6 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
-#include "Retarget/SWB_RetargetPanel.h"
+#include "Tools/Retarget/SWB_RetargetPanel.h"
 
 #include "Animation/AnimBlueprint.h"
 #include "Animation/AnimSequenceBase.h"
@@ -14,20 +14,19 @@
 #include "Misc/MessageDialog.h"
 #include "Misc/PackageName.h"
 #include "PropertyCustomizationHelpers.h"
-#include "Retarget/WB_RetargetProfile.h"
-#include "Retarget/WB_RetargetToolset.h"
+#include "Tools/Retarget/WB_RetargetProfile.h"
+#include "Tools/Retarget/WB_RetargetToolset.h"
 #include "Retargeter/IKRetargeter.h"
 #include "Rig/IKRigDefinition.h"
-#include "Styling/AppStyle.h"
 #include "Subsystems/AssetEditorSubsystem.h"
+#include "Tools/Framework/WB_ToolIds.h"
+#include "Tools/Framework/WB_ToolsEditorUtils.h"
 #include "Tools/WB_ToolsStyle.h"
-#include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SCheckBox.h"
 #include "Widgets/Input/SComboBox.h"
 #include "Widgets/Input/SEditableTextBox.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SScrollBox.h"
-#include "Widgets/Layout/SSeparator.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Text/STextBlock.h"
 #include "Widgets/Views/STableRow.h"
@@ -68,14 +67,43 @@ namespace WBRetargetPanel
 		return Name;
 	}
 
-	TSharedRef<SWidget> Heading(const FText& Text)
-	{
-		return SNew(STextBlock).Text(Text).Font(FAppStyle::GetFontStyle(TEXT("HeadingExtraSmall")));
-	}
-
+	/** Label in front of a field: fixed width (a multiple of the grid step), body font of the kit. */
 	TSharedRef<SWidget> Label(const FText& Text)
 	{
-		return SNew(SBox).WidthOverride(130.0f).VAlign(VAlign_Center)[SNew(STextBlock).Text(Text)];
+		FWB_ToolsStyle& S = FWB_ToolsStyle::Get();
+		return SNew(SBox).WidthOverride(S.Step() * 33.f).VAlign(VAlign_Center)[SNew(STextBlock).Text(Text).Font(S.BodyFont())];
+	}
+
+	/** Kit button shown only while bVisible is true. */
+	TSharedRef<SWidget> ShownButton(const FText& Text, const FText& Tip, TAttribute<bool> bEnabled, FOnClicked OnClicked, TAttribute<EVisibility> Visibility)
+	{
+		return SNew(SBox).Visibility(Visibility)[FWB_ToolsStyle::Get().MakeButton(Text, bEnabled, OnClicked, false, TOptional<FLinearColor>(), Tip)];
+	}
+
+	/** Kit text box bound to a string of the panel. */
+	TSharedRef<SWidget> TextField(FString& Value, const FText& Hint)
+	{
+		FWB_ToolsStyle& S = FWB_ToolsStyle::Get();
+		return SNew(SEditableTextBox)
+			.Style(&S.TextBoxStyle())
+			.Font(S.MonoFont())
+			.Text_Lambda([&Value]() { return FText::FromString(Value); })
+			.HintText(Hint)
+			.OnTextChanged_Lambda([&Value](const FText& Text) { Value = Text.ToString(); });
+	}
+
+	/** Kit check box with a body text label. */
+	TSharedRef<SWidget> CheckField(bool& Value, TAttribute<FText> Text, TAttribute<bool> bEnabled = true)
+	{
+		FWB_ToolsStyle& S = FWB_ToolsStyle::Get();
+		return SNew(SCheckBox)
+			.Style(&S.CheckBoxStyle())
+			.IsEnabled(bEnabled)
+			.IsChecked_Lambda([&Value]() { return Value ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
+			.OnCheckStateChanged_Lambda([&Value](ECheckBoxState State) { Value = State == ECheckBoxState::Checked; })
+			[
+				SNew(STextBlock).Text(Text).Font(S.BodyFont()).AutoWrapText(true)
+			];
 	}
 
 	/** Height of a bone in the reference pose, compared to the mesh: a retarget root on the ground breaks the pelvis height ratio. */
@@ -99,6 +127,8 @@ namespace WBRetargetPanel
 void SWB_RetargetPanel::Construct(const FArguments& InArgs)
 {
 	using namespace WBRetargetPanel;
+	FWB_ToolsStyle& S = FWB_ToolsStyle::Get();
+	const float Step = S.Step();
 
 	auto MeshPicker = [this](bool bSource)
 	{
@@ -108,62 +138,60 @@ void SWB_RetargetPanel::Construct(const FArguments& InArgs)
 			.OnObjectChanged_Lambda([this, bSource](const FAssetData& Asset) { SetMesh(bSource, Cast<USkeletalMesh>(Asset.GetAsset())); })
 			.DisplayThumbnail(false);
 	};
-	auto RigRow = [this](bool bSource)
+	auto RigRow = [this, &S](bool bSource)
 	{
 		return SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().AutoWidth()[Label(LOCTEXT("IKRig", "  IK Rig"))]
 			+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
 			[
-				SNew(STextBlock).Text_Lambda([this, bSource]() { return RigStatus(bSource); })
+				SNew(STextBlock).Font(S.MonoFont()).Text_Lambda([this, bSource]() { return RigStatus(bSource); })
 			]
 			+ SHorizontalBox::Slot().AutoWidth()
 			[
-				SNew(SButton)
-				.Text(LOCTEXT("CreateRig", "Create automatically"))
-				.ToolTipText(LOCTEXT("CreateRigTip", "Creates the IK Rig next to the mesh (Retarget folder) and generates its chains. Check them in step 2."))
-				.Visibility_Lambda([this, bSource]() { return (bSource ? SourceMesh : TargetMesh).IsValid() && !(bSource ? SourceRig : TargetRig).IsValid() ? EVisibility::Visible : EVisibility::Collapsed; })
-				.OnClicked(this, &SWB_RetargetPanel::CreateRig, bSource)
+				ShownButton(LOCTEXT("CreateRig", "Create automatically"),
+					LOCTEXT("CreateRigTip", "Creates the IK Rig next to the mesh (Retarget folder) and generates its chains. Check them in step 2."), true,
+					FOnClicked::CreateSP(this, &SWB_RetargetPanel::CreateRig, bSource),
+					TAttribute<EVisibility>::CreateLambda([this, bSource]() { return (bSource ? SourceMesh : TargetMesh).IsValid() && !(bSource ? SourceRig : TargetRig).IsValid() ? EVisibility::Visible : EVisibility::Collapsed; }))
 			];
 	};
-	auto RootRow = [this](bool bSource)
+	auto RootRow = [this, &S](bool bSource)
 	{
-		return SNew(STextBlock)
-			.AutoWrapText(true)
-			.ColorAndOpacity(FWB_ToolsStyle::Get().StatusColor(EWB_ToolsStatus::Warning))
-			.Text_Lambda([this, bSource]() { return RootWarning(bSource); })
-			.Visibility_Lambda([this, bSource]() { return RootWarning(bSource).IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible; });
+		return SNew(SBox)
+			.Visibility_Lambda([this, bSource]() { return RootWarning(bSource).IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible; })
+			[
+				S.MakeStatusLine(TAttribute<FText>::CreateLambda([this, bSource]() { return RootWarning(bSource); }), EWB_ToolsStatus::Warning)
+			];
 	};
-	auto TextField = [](FString& Value, const FText& Hint)
+	auto Section = [&S, Step](const FText& Title)
 	{
-		return SNew(SEditableTextBox)
-			.Text_Lambda([&Value]() { return FText::FromString(Value); })
-			.HintText(Hint)
-			.OnTextChanged_Lambda([&Value](const FText& Text) { Value = Text.ToString(); });
+		return SNew(SBox).Padding(0.f, Step * 4.f, 0.f, Step * 1.5f)[S.MakeToolSectionTitle(Title)];
 	};
+	auto Gap = [Step](float Steps) { return FMargin(0.f, Step * Steps, 0.f, 0.f); };
 
-	ChildSlot
-	[
+	FWB_ToolPanelLayout Layout;
+	Layout.Description = LOCTEXT("Help", "Copies animations from one character to another in 4 steps: the characters and their IK Rigs, the mapping of the chains, the animations, then the run and the touch-ups of the target profile. Never apply a profile twice to the same animations: the rotations add up.");
+	Layout.Content =
 		SNew(SScrollBox)
-		+ SScrollBox::Slot().Padding(8.0f)
+		+ SScrollBox::Slot()
 		[
 			SNew(SVerticalBox)
 			// ---------------------------------------------------------------- 1 Characters
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 4.0f)[Heading(LOCTEXT("Step1", "Characters"))]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, Step * 1.5f)[S.MakeToolSectionTitle(LOCTEXT("Step1", "1  Characters"))]
 			+ SVerticalBox::Slot().AutoHeight()
 			[
 				SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().AutoWidth()[Label(LOCTEXT("Source", "Source (copy from)"))]
 				+ SHorizontalBox::Slot().FillWidth(1.0f)[MeshPicker(true)]
 			]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)[RigRow(true)]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 18.0f, 0.0f, 0.0f)
+			+ SVerticalBox::Slot().AutoHeight().Padding(Gap(0.5f))[RigRow(true)]
+			+ SVerticalBox::Slot().AutoHeight().Padding(Gap(4.f))
 			[
 				SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().AutoWidth()[Label(LOCTEXT("Target", "Target (copy to)"))]
 				+ SHorizontalBox::Slot().FillWidth(1.0f)[MeshPicker(false)]
 			]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)[RigRow(false)]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 18.0f, 0.0f, 0.0f)
+			+ SVerticalBox::Slot().AutoHeight().Padding(Gap(0.5f))[RigRow(false)]
+			+ SVerticalBox::Slot().AutoHeight().Padding(Gap(4.f))
 			[
 				SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().AutoWidth()[Label(LOCTEXT("Retargeter", "Retargeter"))]
@@ -175,78 +203,78 @@ void SWB_RetargetPanel::Construct(const FArguments& InArgs)
 					.OnObjectChanged_Lambda([this](const FAssetData& Asset) { Retargeter = Cast<UIKRetargeter>(Asset.GetAsset()); RebuildMapping(); })
 					.DisplayThumbnail(false)
 				]
-				+ SHorizontalBox::Slot().AutoWidth().Padding(4.0f, 0.0f, 0.0f, 0.0f)
+				+ SHorizontalBox::Slot().AutoWidth().Padding(Step, 0.f, 0.f, 0.f)
 				[
-					SNew(SButton)
-					.Text(LOCTEXT("CreateRetargeter", "Create"))
-					.ToolTipText(LOCTEXT("CreateRetargeterTip", "Creates a retargeter between the two IK Rigs (RTG_<Source>_To_<Target>)."))
-					.Visibility_Lambda([this]() { return SourceRig.IsValid() && TargetRig.IsValid() && !Retargeter.IsValid() ? EVisibility::Visible : EVisibility::Collapsed; })
-					.OnClicked(this, &SWB_RetargetPanel::CreateRetargeter)
+					ShownButton(LOCTEXT("CreateRetargeter", "Create"),
+						LOCTEXT("CreateRetargeterTip", "Creates a retargeter between the two IK Rigs (RTG_<Source>_To_<Target>)."), true,
+						FOnClicked::CreateSP(this, &SWB_RetargetPanel::CreateRetargeter),
+						TAttribute<EVisibility>::CreateLambda([this]() { return SourceRig.IsValid() && TargetRig.IsValid() && !Retargeter.IsValid() ? EVisibility::Visible : EVisibility::Collapsed; }))
 				]
-				+ SHorizontalBox::Slot().AutoWidth().Padding(4.0f, 0.0f, 0.0f, 0.0f)
+				+ SHorizontalBox::Slot().AutoWidth().Padding(Step, 0.f, 0.f, 0.f)
 				[
-					SNew(SButton)
-					.Text(LOCTEXT("OpenEditor", "Open editor"))
-					.ToolTipText(LOCTEXT("OpenEditorTip", "Opens the Unreal retargeter editor: visual preview of the two characters and every advanced setting."))
-					.IsEnabled_Lambda([this]() { return Retargeter.IsValid(); })
-					.OnClicked_Lambda([this]()
-					{
-						if (GEditor && Retargeter.IsValid())
+					S.MakeButton(LOCTEXT("OpenEditor", "Open editor"), TAttribute<bool>::CreateLambda([this]() { return Retargeter.IsValid(); }),
+						FOnClicked::CreateLambda([this]()
 						{
-							GEditor->GetEditorSubsystem<UAssetEditorSubsystem>()->OpenEditorForAsset(Retargeter.Get());
-						}
-						return FReply::Handled();
-					})
+							if (GEditor && Retargeter.IsValid())
+							{
+								GEditor->GetEditorSubsystem<UAssetEditorSubsystem>()->OpenEditorForAsset(Retargeter.Get());
+							}
+							return FReply::Handled();
+						}), false, TOptional<FLinearColor>(),
+						LOCTEXT("OpenEditorTip", "Opens the Unreal retargeter editor: visual preview of the two characters and every advanced setting."))
 				]
 			]
 			// ---------------------------------------------------------------- 2 Mapping
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 16.0f, 0.0f, 0.0f)[SNew(SSeparator).Thickness(2.0f)]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 10.0f, 0.0f, 6.0f)[Heading(LOCTEXT("Step2", "Mapping (target <- source)"))]
+			+ SVerticalBox::Slot().AutoHeight()[Section(LOCTEXT("Step2", "2  Mapping (target <- source)"))]
 			+ SVerticalBox::Slot().AutoHeight()[RootRow(true)]
 			+ SVerticalBox::Slot().AutoHeight()[RootRow(false)]
 			+ SVerticalBox::Slot().AutoHeight()[SAssignNew(MappingBox, SVerticalBox)]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 6.0f, 0.0f, 0.0f)
+			+ SVerticalBox::Slot().AutoHeight().Padding(Gap(1.5f))
 			[
 				SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().AutoWidth()[Label(LOCTEXT("Pose", "Target pose"))]
 				+ SHorizontalBox::Slot().AutoWidth()
 				[
-					SNew(SButton)
-					.Text(LOCTEXT("AutoAlign", "Align automatically"))
-					.ToolTipText(LOCTEXT("AutoAlignTip", "Aligns the target retarget pose on the source (chain to chain). Use it when one character is in T-pose and the other in A-pose. Check with Open editor."))
-					.IsEnabled_Lambda([this]() { return Retargeter.IsValid(); })
-					.OnClicked_Lambda([this]() { UWB_RetargetToolset::AutoAlignRetargetPose(Retargeter.Get(), ERetargetSourceOrTarget::Target, ERetargetAutoAlignMethod::ChainToChain, {}); return FReply::Handled(); })
+					S.MakeButton(LOCTEXT("AutoAlign", "Align automatically"), TAttribute<bool>::CreateLambda([this]() { return Retargeter.IsValid(); }),
+						FOnClicked::CreateLambda([this]()
+						{
+							UWB_RetargetToolset::AutoAlignRetargetPose(Retargeter.Get(), ERetargetSourceOrTarget::Target, ERetargetAutoAlignMethod::ChainToChain, {});
+							FWB_ToolsEditorUtils::Report(WBToolIds::Retarget, FWB_ToolResult::Make(EWB_ToolsStatus::Success, TEXT("Target retarget pose aligned on the source (chain to chain). Check it with Open editor.")));
+							return FReply::Handled();
+						}), false, TOptional<FLinearColor>(),
+						LOCTEXT("AutoAlignTip", "Aligns the target retarget pose on the source (chain to chain). Use it when one character is in T-pose and the other in A-pose. Check with Open editor."))
 				]
-				+ SHorizontalBox::Slot().AutoWidth().Padding(4.0f, 0.0f, 0.0f, 0.0f)
+				+ SHorizontalBox::Slot().AutoWidth().Padding(Step, 0.f, 0.f, 0.f)
 				[
-					SNew(SButton)
-					.Text(LOCTEXT("ResetPose", "Reset"))
-					.ToolTipText(LOCTEXT("ResetPoseTip", "Puts the target retarget pose back to the reference pose of the mesh."))
-					.IsEnabled_Lambda([this]() { return Retargeter.IsValid(); })
-					.OnClicked_Lambda([this]() { UWB_RetargetToolset::ResetRetargetPose(Retargeter.Get(), ERetargetSourceOrTarget::Target, {}); return FReply::Handled(); })
+					S.MakeButton(LOCTEXT("ResetPose", "Reset"), TAttribute<bool>::CreateLambda([this]() { return Retargeter.IsValid(); }),
+						FOnClicked::CreateLambda([this]()
+						{
+							UWB_RetargetToolset::ResetRetargetPose(Retargeter.Get(), ERetargetSourceOrTarget::Target, {});
+							FWB_ToolsEditorUtils::Report(WBToolIds::Retarget, FWB_ToolResult::Make(EWB_ToolsStatus::Success, TEXT("Target retarget pose reset to the reference pose of the mesh.")));
+							return FReply::Handled();
+						}), false, TOptional<FLinearColor>(),
+						LOCTEXT("ResetPoseTip", "Puts the target retarget pose back to the reference pose of the mesh."))
 				]
 			]
 			// ---------------------------------------------------------------- 3 Animations
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 16.0f, 0.0f, 0.0f)[SNew(SSeparator).Thickness(2.0f)]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 10.0f, 0.0f, 6.0f)[Heading(LOCTEXT("Step3", "Animations"))]
+			+ SVerticalBox::Slot().AutoHeight()[Section(LOCTEXT("Step3", "3  Animations"))]
 			+ SVerticalBox::Slot().AutoHeight()
 			[
 				SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().AutoWidth()
 				[
-					SNew(SButton)
-					.Text(LOCTEXT("AddSelected", "Add the Content Browser selection"))
-					.ToolTipText(LOCTEXT("AddSelectedTip", "Adds the Anim Sequences, Montages, Blend Spaces and Animation Blueprints selected in the Content Browser."))
-					.OnClicked(this, &SWB_RetargetPanel::AddSelectedAnimations)
+					S.MakeButton(LOCTEXT("AddSelected", "Add the Content Browser selection"), true,
+						FOnClicked::CreateSP(this, &SWB_RetargetPanel::AddSelectedAnimations), false, TOptional<FLinearColor>(),
+						LOCTEXT("AddSelectedTip", "Adds the Anim Sequences, Montages, Blend Spaces and Animation Blueprints selected in the Content Browser."))
 				]
-				+ SHorizontalBox::Slot().AutoWidth().Padding(4.0f, 0.0f, 0.0f, 0.0f)
+				+ SHorizontalBox::Slot().AutoWidth().Padding(Step, 0.f, 0.f, 0.f)
 				[
-					SNew(SButton)
-					.Text(LOCTEXT("Clear", "Clear"))
-					.OnClicked_Lambda([this]() { Anims.Reset(); AnimList->RequestListRefresh(); return FReply::Handled(); })
+					S.MakeButton(LOCTEXT("Clear", "Clear"), true,
+						FOnClicked::CreateLambda([this]() { Anims.Reset(); AnimList->RequestListRefresh(); return FReply::Handled(); }), false, TOptional<FLinearColor>(),
+						LOCTEXT("ClearTip", "Empties the list of animations to retarget."))
 				]
 			]
-			+ SVerticalBox::Slot().AutoHeight().MaxHeight(220.0f).Padding(0.0f, 4.0f)
+			+ SVerticalBox::Slot().AutoHeight().MaxHeight(Step * 55.f).Padding(0.f, Step)
 			[
 				SAssignNew(AnimList, SListView<TSharedPtr<FWB_RetargetAnimItem>>)
 				.ListItemsSource(&Anims)
@@ -257,65 +285,50 @@ void SWB_RetargetPanel::Construct(const FArguments& InArgs)
 				SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().AutoWidth()[Label(LOCTEXT("Rename", "Rename"))]
 				+ SHorizontalBox::Slot().FillWidth(1.0f)[TextField(Search, LOCTEXT("Search", "text to replace (e.g. SoccerPlayer)"))]
-				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(6.0f, 0.0f)[SNew(STextBlock).Text(FText::FromString(TEXT("->")))]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(Step * 1.5f, 0.f)[SNew(STextBlock).Font(S.MonoFont()).Text(FText::FromString(TEXT("->")))]
 				+ SHorizontalBox::Slot().FillWidth(1.0f)[TextField(Replace, LOCTEXT("Replace", "new text (e.g. SoccerCharacter)"))]
 			]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f)
+			+ SVerticalBox::Slot().AutoHeight().Padding(Gap(0.5f))
 			[
 				SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().AutoWidth()[Label(LOCTEXT("PrefixSuffix", "Prefix / suffix"))]
 				+ SHorizontalBox::Slot().FillWidth(1.0f)[TextField(Prefix, LOCTEXT("Prefix", "prefix (optional)"))]
-				+ SHorizontalBox::Slot().AutoWidth().Padding(6.0f, 0.0f)[SNullWidget::NullWidget]
+				+ SHorizontalBox::Slot().AutoWidth().Padding(Step * 1.5f, 0.f)[SNullWidget::NullWidget]
 				+ SHorizontalBox::Slot().FillWidth(1.0f)[TextField(Suffix, LOCTEXT("Suffix", "suffix (optional)"))]
 			]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f)
+			+ SVerticalBox::Slot().AutoHeight().Padding(Gap(0.5f))
 			[
 				SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().AutoWidth()[Label(LOCTEXT("Output", "Output folder"))]
 				+ SHorizontalBox::Slot().FillWidth(1.0f)[TextField(OutputFolder, LOCTEXT("OutputHint", "/Game/Art/Character/<Character>/Animation"))]
-				+ SHorizontalBox::Slot().AutoWidth().Padding(4.0f, 0.0f, 0.0f, 0.0f)
+				+ SHorizontalBox::Slot().AutoWidth().Padding(Step, 0.f, 0.f, 0.f)
 				[
-					SNew(SButton)
-					.Text(LOCTEXT("UseCBFolder", "Use Content Browser folder"))
-					.OnClicked_Lambda([this]()
-					{
-						OutputFolder = FModuleManager::LoadModuleChecked<FContentBrowserModule>(TEXT("ContentBrowser")).Get().GetCurrentPath().GetInternalPathString();
-						return FReply::Handled();
-					})
+					S.MakeButton(LOCTEXT("UseCBFolder", "Use Content Browser folder"), true,
+						FOnClicked::CreateLambda([this]()
+						{
+							OutputFolder = FModuleManager::LoadModuleChecked<FContentBrowserModule>(TEXT("ContentBrowser")).Get().GetCurrentPath().GetInternalPathString();
+							return FReply::Handled();
+						}), false, TOptional<FLinearColor>(), LOCTEXT("UseCBFolderTip", "Takes the folder open in the Content Browser."))
 				]
 			]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 4.0f, 0.0f, 0.0f)
+			+ SVerticalBox::Slot().AutoHeight().Padding(Gap(1.f))
 			[
-				SNew(SCheckBox)
-				.IsChecked_Lambda([this]() { return bIncludeReferenced ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
-				.OnCheckStateChanged_Lambda([this](ECheckBoxState State) { bIncludeReferenced = State == ECheckBoxState::Checked; })
-				[
-					SNew(STextBlock).Text(LOCTEXT("IncludeRefs", "Also retarget the animations used by the Blend Spaces and Animation Blueprints"))
-				]
+				CheckField(bIncludeReferenced, LOCTEXT("IncludeRefs", "Also retarget the animations used by the Blend Spaces and Animation Blueprints"))
 			]
-			+ SVerticalBox::Slot().AutoHeight()
+			+ SVerticalBox::Slot().AutoHeight().Padding(Gap(0.5f))
 			[
-				SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().AutoWidth()
+				CheckField(bOverwrite, LOCTEXT("Overwrite", "Overwrite existing assets"))
+			]
+			+ SVerticalBox::Slot().AutoHeight().Padding(Gap(0.5f))
+			[
+				SNew(SBox)
+				.Visibility_Lambda([this]() { return bOverwrite ? EVisibility::Visible : EVisibility::Collapsed; })
 				[
-					SNew(SCheckBox)
-					.IsChecked_Lambda([this]() { return bOverwrite ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
-					.OnCheckStateChanged_Lambda([this](ECheckBoxState State) { bOverwrite = State == ECheckBoxState::Checked; })
-					[
-						SNew(STextBlock).Text(LOCTEXT("Overwrite", "Overwrite existing assets"))
-					]
-				]
-				+ SHorizontalBox::Slot().AutoWidth().Padding(8.0f, 0.0f).VAlign(VAlign_Center)
-				[
-					SNew(STextBlock)
-					.ColorAndOpacity(FWB_ToolsStyle::Get().StatusColor(EWB_ToolsStatus::Warning))
-					.Visibility_Lambda([this]() { return bOverwrite ? EVisibility::Visible : EVisibility::Collapsed; })
-					.Text(LOCTEXT("OverwriteWarn", "erases manual touch-ups: the profile of step 4 redoes them. An Animation Blueprint is never overwritten (a copy ending with 1 is made)."))
+					S.MakeStatusLine(LOCTEXT("OverwriteWarn", "Overwrite erases manual touch-ups: the profile of step 4 redoes them. An Animation Blueprint is never overwritten (a copy ending with 1 is made)."), EWB_ToolsStatus::Warning)
 				]
 			]
 			// ---------------------------------------------------------------- 4 Run
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 16.0f, 0.0f, 0.0f)[SNew(SSeparator).Thickness(2.0f)]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 10.0f, 0.0f, 6.0f)[Heading(LOCTEXT("Step4", "Run"))]
+			+ SVerticalBox::Slot().AutoHeight()[Section(LOCTEXT("Step4", "4  Run"))]
 			+ SVerticalBox::Slot().AutoHeight()
 			[
 				SNew(SHorizontalBox)
@@ -329,36 +342,32 @@ void SWB_RetargetPanel::Construct(const FArguments& InArgs)
 					.DisplayThumbnail(false)
 				]
 			]
-			+ SVerticalBox::Slot().AutoHeight().Padding(130.0f, 2.0f, 0.0f, 0.0f)
+			+ SVerticalBox::Slot().AutoHeight().Padding(Step * 33.f, Step * 0.5f, 0.f, 0.f)
 			[
-				SNew(SCheckBox)
-				.IsEnabled_Lambda([this]() { return Profile.IsValid(); })
-				.IsChecked_Lambda([this]() { return bApplyProfile ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
-				.OnCheckStateChanged_Lambda([this](ECheckBoxState State) { bApplyProfile = State == ECheckBoxState::Checked; })
-				[
-					SNew(STextBlock).Text_Lambda([this]()
-					{
-						return Profile.IsValid()
-							? FText::Format(LOCTEXT("ProfileApply", "Apply the profile after the retarget: {0} notify bone rename(s), {1} rotation fix(es)"), Profile->NotifyBoneRenames.Num(), Profile->RotationFixes.Num())
-							: LOCTEXT("NoProfile", "No profile for this target: no touch-up (create a Retarget Profile Data Asset to add some)");
-					})
-				]
+				CheckField(bApplyProfile, TAttribute<FText>::CreateLambda([this]()
+				{
+					return Profile.IsValid()
+						? FText::Format(LOCTEXT("ProfileApply", "Apply the profile after the retarget: {0} notify bone rename(s), {1} rotation fix(es)"), Profile->NotifyBoneRenames.Num(), Profile->RotationFixes.Num())
+						: LOCTEXT("NoProfile", "No profile for this target: no touch-up (create a Retarget Profile Data Asset to add some)");
+				}), TAttribute<bool>::CreateLambda([this]() { return Profile.IsValid(); }))
 			]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 8.0f)
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, Step * 2.f).HAlign(HAlign_Left)
 			[
-				SNew(SButton)
-				.HAlign(HAlign_Center)
-				.Text(LOCTEXT("Run", "Run the retarget"))
-				.IsEnabled(this, &SWB_RetargetPanel::CanRun)
-				.OnClicked(this, &SWB_RetargetPanel::Run)
+				S.MakeButton(LOCTEXT("Run", "Run the retarget"), TAttribute<bool>::CreateSP(this, &SWB_RetargetPanel::CanRun),
+					FOnClicked::CreateSP(this, &SWB_RetargetPanel::Run), false, TOptional<FLinearColor>(),
+					LOCTEXT("RunTip", "Retargets the checked animations into the output folder, then applies the touch-up profile when checked."))
 			]
-			+ SVerticalBox::Slot().AutoHeight()
-			[
-				SAssignNew(ReportText, STextBlock).AutoWrapText(true)
-			]
-		]
-	];
-	RebuildMapping();
+		];
+
+	ConstructToolPanel(WBToolIds::Retarget, Layout);
+}
+
+void SWB_RetargetPanel::Refresh()
+{
+	if (MappingBox.IsValid())
+	{
+		DetectRigsAndRetargeter();
+	}
 }
 
 // ======================================================================== Step 1
@@ -424,11 +433,14 @@ FReply SWB_RetargetPanel::CreateRig(bool bSource)
 	if (Rig)
 	{
 		UWB_RetargetToolset::AutoGenerateRetargetChains(Rig);
-		ReportText->SetText(FText::Format(LOCTEXT("RigCreated", "{0} created in {1} (not saved yet). Check its retarget root and chains in step 2."), FText::FromString(Rig->GetName()), FText::FromString(Folder)));
+		FWB_ToolResult Result = FWB_ToolResult::Make(EWB_ToolsStatus::Success,
+			FString::Printf(TEXT("%s created in %s (not saved yet). Check its retarget root and chains in step 2."), *Rig->GetName(), *Folder));
+		Result.AddInfo(Rig->GetPathName(), FSoftObjectPath(Rig));
+		FWB_ToolsEditorUtils::Report(WBToolIds::Retarget, Result);
 	}
 	else
 	{
-		ReportText->SetText(LOCTEXT("RigFailed", "The IK Rig could not be created: see the Output Log."));
+		FWB_ToolsEditorUtils::Report(WBToolIds::Retarget, FWB_ToolResult::Make(EWB_ToolsStatus::Error, TEXT("The IK Rig could not be created: see the Output Log.")));
 	}
 	DetectRigsAndRetargeter();
 	return FReply::Handled();
@@ -445,9 +457,17 @@ FReply SWB_RetargetPanel::CreateRetargeter()
 	const FString Folder = FPackageName::GetLongPackagePath(TargetRig->GetPackage()->GetName());
 	const FString Name = FString::Printf(TEXT("RTG_%s_To_%s"), *ShortName(SourceRig.Get()), *ShortName(TargetRig.Get()));
 	Retargeter = UWB_RetargetToolset::CreateRetargeter(Folder, Name, SourceRig.Get(), TargetRig.Get());
-	ReportText->SetText(Retargeter.IsValid()
-		? FText::Format(LOCTEXT("RtgCreated", "{0} created in {1} (not saved yet). Check the mapping and the pose in step 2."), FText::FromString(Name), FText::FromString(Folder))
-		: LOCTEXT("RtgFailed", "The retargeter could not be created: see the Output Log."));
+	if (Retargeter.IsValid())
+	{
+		FWB_ToolResult Result = FWB_ToolResult::Make(EWB_ToolsStatus::Success,
+			FString::Printf(TEXT("%s created in %s (not saved yet). Check the mapping and the pose in step 2."), *Name, *Folder));
+		Result.AddInfo(Retargeter->GetPathName(), FSoftObjectPath(Retargeter.Get()));
+		FWB_ToolsEditorUtils::Report(WBToolIds::Retarget, Result);
+	}
+	else
+	{
+		FWB_ToolsEditorUtils::Report(WBToolIds::Retarget, FWB_ToolResult::Make(EWB_ToolsStatus::Error, TEXT("The retargeter could not be created: see the Output Log.")));
+	}
 	RebuildMapping();
 	return FReply::Handled();
 }
@@ -535,7 +555,7 @@ void SWB_RetargetPanel::RebuildMapping()
 	{
 		MappingBox->AddSlot().AutoHeight()
 		[
-			SNew(STextBlock).ColorAndOpacity(FWB_ToolsStyle::Get().Color(&UWB_ToolsStyleProfile::TextSecondary)).Text(LOCTEXT("NoMapping", "Pick the two characters and a retargeter to see the chain mapping."))
+			FWB_ToolsStyle::Get().MakeSecondaryText(LOCTEXT("NoMapping", "Pick the two characters and a retargeter to see the chain mapping."))
 		];
 		return;
 	}
@@ -556,7 +576,7 @@ void SWB_RetargetPanel::RebuildMapping()
 		[
 			SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().AutoWidth()[Label(FText::FromName(TargetChain))]
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 6.0f, 0.0f)[SNew(STextBlock).Text(FText::FromString(TEXT("<-")))]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 6.0f, 0.0f)[SNew(STextBlock).Font(FWB_ToolsStyle::Get().MonoFont()).Text(FText::FromString(TEXT("<-")))]
 			+ SHorizontalBox::Slot().AutoWidth()
 			[
 				SNew(SComboBox<TSharedPtr<FName>>)
@@ -599,20 +619,26 @@ FReply SWB_RetargetPanel::AddSelectedAnimations()
 		}
 	}
 	AnimList->RequestListRefresh();
-	ReportText->SetText(FText::Format(LOCTEXT("Added", "{0} animation asset(s) added ({1} selected)."), Added, Selected.Num()));
+	FWB_ToolsEditorUtils::Report(WBToolIds::Retarget, FWB_ToolResult::Make(Added > 0 ? EWB_ToolsStatus::Success : EWB_ToolsStatus::Warning,
+		FString::Printf(TEXT("%d animation asset(s) added (%d selected in the Content Browser)."), Added, Selected.Num())), EWB_ToolChannels::Toast);
 	return FReply::Handled();
 }
 
 TSharedRef<ITableRow> SWB_RetargetPanel::OnGenerateAnimRow(TSharedPtr<FWB_RetargetAnimItem> Item, const TSharedRef<STableViewBase>& OwnerTable)
 {
 	const UObject* Asset = Item->Asset.Get();
+	FWB_ToolsStyle& S = FWB_ToolsStyle::Get();
 	return SNew(STableRow<TSharedPtr<FWB_RetargetAnimItem>>, OwnerTable)
+		.Style(&S.ListRowStyle())
+		.Padding(S.CellPadding())
 		[
 			SNew(SCheckBox)
+			.Style(&S.CheckBoxStyle())
 			.IsChecked_Lambda([Item]() { return Item->bChecked ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
 			.OnCheckStateChanged_Lambda([Item](ECheckBoxState State) { Item->bChecked = State == ECheckBoxState::Checked; })
 			[
 				SNew(STextBlock)
+				.Font(S.MonoFont(true))
 				.Text(FText::FromString(Asset ? FString::Printf(TEXT("%s   (%s)"), *Asset->GetName(), *Asset->GetClass()->GetName()) : TEXT("(deleted)")))
 				.ToolTipText(FText::FromString(Asset ? Asset->GetPathName() : FString()))
 			]
@@ -644,30 +670,40 @@ FReply SWB_RetargetPanel::Run()
 
 	const TArray<UObject*> Created = UWB_RetargetToolset::RetargetAnimations(Retargeter.Get(), Assets, OutputFolder, Search, Replace, Prefix, Suffix, bIncludeReferenced, bOverwrite);
 
-	TArray<FString> Lines;
-	Lines.Add(FString::Printf(TEXT("Retarget done: %d asset(s) created in %s (not saved yet: File > Save All)."), Created.Num(), *OutputFolder));
+	FWB_ToolResult Result;
 	if (Created.Num() == 0)
 	{
-		Lines.Add(TEXT("Nothing was created: see the Output Log."));
+		Result = FWB_ToolResult::Make(EWB_ToolsStatus::Error, TEXT("Nothing was created: see the Output Log."));
+		FWB_ToolsEditorUtils::Report(WBToolIds::Retarget, Result);
+		return FReply::Handled();
 	}
-	if (Profile.IsValid() && bApplyProfile && Created.Num() > 0)
+	Result.Summary = FString::Printf(TEXT("Retarget done: %d asset(s) created in %s (not saved yet: File > Save All)."), Created.Num(), *OutputFolder);
+	if (Profile.IsValid() && bApplyProfile)
 	{
 		TArray<FString> Log;
 		const int32 Changes = Profile->ApplyFixes(Created, Log);
-		Lines.Add(FString::Printf(TEXT("Profile %s: %d touch-up(s)."), *Profile->GetName(), Changes));
+		Result.AddInfo(FString::Printf(TEXT("Profile %s: %d touch-up(s)."), *Profile->GetName(), Changes), FSoftObjectPath(Profile.Get()));
 		for (const FString& Line : Log)
 		{
-			Lines.Add(TEXT("  ") + Line);
+			Result.AddInfo(TEXT("  ") + Line);
 		}
 	}
 	for (const UObject* Asset : Created)
 	{
 		if (Asset && Asset->IsA<UAnimBlueprint>() && bOverwrite)
 		{
-			Lines.Add(FString::Printf(TEXT("  Check %s: an Animation Blueprint is never overwritten, delete the old one if this is a copy."), *Asset->GetName()));
+			Result.AddWarning(FString::Printf(TEXT("Check %s: an Animation Blueprint is never overwritten, delete the old one if this is a copy."), *Asset->GetName()), FSoftObjectPath(Asset));
+		}
+		else if (Asset)
+		{
+			Result.AddInfo(Asset->GetName(), FSoftObjectPath(Asset));
 		}
 	}
-	ReportText->SetText(FText::FromString(FString::Join(Lines, TEXT("\n"))));
+	if (Result.Status == EWB_ToolsStatus::Neutral)
+	{
+		Result.Status = EWB_ToolsStatus::Success;
+	}
+	FWB_ToolsEditorUtils::Report(WBToolIds::Retarget, Result);
 	return FReply::Handled();
 }
 
