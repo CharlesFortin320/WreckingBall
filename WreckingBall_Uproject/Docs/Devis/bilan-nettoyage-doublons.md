@@ -191,3 +191,33 @@ Devis : `devis-nettoyage-doublons.md`. Bilan tenu lot par lot.
 - `GetSharedCameraView` renvoie la caméra.
 - `DebugCycleBall` passe de Soccer à Beach, puis à Snow, avec un seul ballon en jeu.
 - Aucun avertissement nouveau dans le log.
+
+## Lot D1 — Profils en C++ (2026-12-08)
+
+### C++ (module `WreckingBall`, une compilation éditeur fermé : réussie)
+- Nouveaux fichiers dans `Public/Impact/Profile/` :
+  - `UWB_ImpactFeedbackProfile`, parent de `PDA_ImpactFeedback` : sons et FX par Physical Surface, variation de pitch et de volume, atténuation, concurrence ;
+  - `UWB_DestructibleProfile_Base` (abstraite), parent de `PDA_DestructibleProfile` : vie, armure, courbe énergie → dégâts, cooldown, feedback, wobble ;
+  - ses enfants `UWB_DestructibleWallProfile`, `UWB_DestructibleGlassProfile` et `UWB_DestructibleColumnProfile`, parents des PDA `_Wall`, `_Glass` et `_Column`.
+- Mêmes noms de propriétés, mêmes Categories, mêmes Descriptions et mêmes défauts que les variables Blueprint.
+  - Les défauts qui sont des assets (courbe, feedback, FX de la vitre) ne sont pas en C++ : ils restent sur les classes Blueprint.
+  - `CollapseImpulseRadius` du mur n'avait pas de Description : elle est ajoutée.
+- Tag de collection : `Collection.Design.Feedback` pour le feedback, `Collection.Design.Destruction` pour les destructibles.
+- `UWB_PhysicsProfile` (écrit au lot 0) est maintenant utilisé.
+
+### Blueprints et assets
+- **Reparentés** : `PDA_ImpactFeedback`, `PDA_DestructibleProfile` et ses 3 enfants, `PDA_PhysicsProfile`. Le reparent a retiré toutes leurs variables Blueprint.
+- **Écart corrigé** : après le reparent des enfants, `EnergyToDamageCurve` et `ImpactFeedback` étaient vides sur les 9 DA mur, vitre et colonne. Ces valeurs venaient du défaut hérité de `PDA_DestructibleProfile`. Elles sont remises sur les 3 PDA enfants et sur les 9 DA.
+- **`BP_Destructible_Base`** :
+  - la variable `Profile` est retapée en `UWB_DestructibleProfile_Base`. Sans ce changement, un DA de mur, de vitre ou de colonne n'y entrait plus, parce que ces PDA ne descendent plus de `PDA_DestructibleProfile` ;
+  - le paramètre `Feedback` de `GetFeedbackSound` et `GetFeedbackFX` est retapé en `UWB_ImpactFeedbackProfile`. Les 2 appels de `PlayImpactFeedback` sont recréés et rebranchés. Seul l'ordre des pins change.
+- **`BP_GenericCharacter.HandleFeintSurfaceHit`** : le node `Get Wobble` est recréé sur la classe C++.
+- **`PDA_PhysicsProfile`** est déplacé de `Ball/Data/` vers `Impact/Data/`.
+  - Ses 92 référenceurs sont resauvés : les Blueprints des ballons et des objets physiques, les DA, `BPI_ImpactSource`, `DA_Kick_Default`, `DA_Pass_Default` et `SubLv_000_Soccerfield_Layout`.
+  - Le redirecteur est supprimé (`git rm`). Plus aucun fichier ne cite l'ancien chemin.
+  - Les `DA_Physics_*` étaient déjà dans `Impact/Data/`.
+
+### Vérifié
+- **Valeurs** : les 37 DA de l'export du lot 0 ont été comparés après un redémarrage de l'éditeur, donc relus depuis le disque. Sur 658 valeurs, il y a 0 écart.
+- **Compilation** : les 89 Blueprints qui dépendent de ces profils compilent sans erreur.
+- **PIE** sur `Lv_000_Soccerfield` : aucune erreur. Le seul avertissement, `BuildRoster: no Player place left for player 1`, était déjà dans les logs du lot C.
