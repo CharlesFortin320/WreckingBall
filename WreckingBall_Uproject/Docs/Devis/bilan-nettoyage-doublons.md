@@ -303,3 +303,27 @@ La partie 1 couvre la struct, les types d'impact, l'interface de réception et l
 - **Compilation** : les 18 Blueprints de destruction, `BP_GenericCharacter`, `BP_SoccerPlayer` et les 7 `BP_GRP_*` compilent sans erreur.
 - **PIE** sur `Lv_000_Soccerfield` (gym 7, destruction activée, environ 60 s avec bots) : aucune erreur.
 - **Testé par le lead (2026-12-08), validé** : les états des murs, vitres, colonnes et portes, la vitre qui casse avec son parent, et les fissures du côté frappé.
+
+## Lot D4 — Fin de la lecture par nom (2026-12-08)
+
+### C++ (module `WreckingBall`, une compilation éditeur fermé : réussie)
+- **`UWB_DataReadLibrary` est supprimée** : plus aucun appelant, ni en C++ ni en Blueprint.
+- Ses deux derniers appelants passent par des interfaces C++ :
+  - nouvelle interface `UWB_DestructibleHealthInterface` (`Public/Impact/Interface/`) : `GetCurrentHealth` et `GetMaxHealth`. `UWB_DestructibleLibrary::GetDestructibleHealth` l'utilise au lieu de lire `CurrentHealth`, `Profile.MaxHealth` et `HealthMultiplier` par nom ;
+  - nouvelle interface `UWB_MatchScoreInterface` (`Public/Match/`) : `GetTeamScore(TeamIndex)`. Le rubber band du Dash des bots l'utilise au lieu de lire `ScoreRed` et `ScoreBlue` par nom. Si le GameMode ne l'implémente pas : un avertissement dans le log et le `DashCooldown` de base, comme avant.
+- `UWB_SoccerAIProfile` : les réglages `ScoreTeam0Variable` et `ScoreTeam1Variable` sont retirés (des noms de variables, pas des valeurs de calibrage).
+
+### Blueprints et assets
+- `BP_Destructible_Base` implémente `WB_DestructibleHealthInterface`. `GetMaxHealth` reprend le calcul d'`InitializeDestructible` : `Profile.MaxHealth × HealthMultiplier`.
+- `BP_SoccerGamemode` implémente `WB_MatchScoreInterface` : `GetTeamScore` renvoie `ScoreRed` pour l'équipe 0, `ScoreBlue` pour l'équipe 1. `GM_Gym` en hérite.
+
+### Vérifié
+- **Compilation** : les 2 GameModes, les 18 Blueprints de destruction et les 7 `BP_GRP_*` compilent sans erreur.
+- **PIE** : la vie d'un mur se lit par l'interface (mur de 2 m : 36 / 36), et le score du GameMode aussi (`GM_Gym` : 0 à 0). Aucune erreur pendant environ 45 s sur `Lv_000_Soccerfield`.
+- **Preset de test** : `DA_AIDebugPreset_D4Test` (calques Path vs wall, Unbreakable walls, Tokens et Destination ; aucun switch forcé, pour tester la vraie lecture de la vie).
+- **Testé par le lead (2026-12-08), validé** : percée de mur par les bots et rubber band du Dash.
+
+### Hors devis : lectures par nom qui restent (pour un prochain chantier, état du joueur)
+- `UWB_PlayerCommandComponent` : appel d'un event par son nom (`ProcessEvent`), lecture de variables numériques par nom, et `WalkTypeVariable`.
+- `UWB_AIDebugSubsystem` : `EnergyPercentVariable`, lu sur le pion.
+- `WB_FieldBTUtils` lit un champ de `FWB_FieldPlayerAISettings` par nom. C'est une struct C++, pas un Blueprint : ce n'est pas un doublon, je le laisse.

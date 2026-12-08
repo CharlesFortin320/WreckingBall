@@ -5,7 +5,7 @@
 #include "AI/WB_SoccerAIProfile.h"
 #include "AI/Debug/WB_AIDebugSubsystem.h"
 #include "AI/Debug/WB_AIDebugTags.h"
-#include "Data/WB_DataReadLibrary.h"
+#include "Match/WB_MatchScoreInterface.h"
 #include "GameFramework/GameModeBase.h"
 #include "AI/Team/WB_TeamCoordinatorComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -135,22 +135,22 @@ float AWB_SoccerAIController_Base::GetDashCooldown() const
 		return Profile->DashCooldown;
 	}
 
-	float Score0 = 0.f;
-	float Score1 = 0.f;
-	if (!UWB_DataReadLibrary::ReadNumber(GameMode, Profile->ScoreTeam0Variable, Score0) || !UWB_DataReadLibrary::ReadNumber(GameMode, Profile->ScoreTeam1Variable, Score1))
+	if (!GameMode->GetClass()->ImplementsInterface(UWB_MatchScoreInterface::StaticClass()))
 	{
 		static bool bWarned = false;
 		if (!bWarned)
 		{
 			bWarned = true;
-			UE_LOG(LogTemp, Warning, TEXT("%s: rubber band on, but the game mode %s has no score variables '%s' / '%s'. The bots use DashCooldown."),
-				*GetName(), *GetNameSafe(GameMode), *Profile->ScoreTeam0Variable.ToString(), *Profile->ScoreTeam1Variable.ToString());
+			UE_LOG(LogTemp, Warning, TEXT("%s: rubber band on, but the game mode %s does not implement WB_MatchScoreInterface. The bots use DashCooldown."),
+				*GetName(), *GetNameSafe(GameMode));
 		}
 		return Profile->DashCooldown;
 	}
+	const int32 Score0 = IWB_MatchScoreInterface::Execute_GetTeamScore(GameMode, 0);
+	const int32 Score1 = IWB_MatchScoreInterface::Execute_GetTeamScore(GameMode, 1);
 
 	// Goals behind the other team. Tied or leading: the base cooldown.
-	const int32 Gap = FMath::RoundToInt(Team == 0 ? Score1 - Score0 : Score0 - Score1);
+	const int32 Gap = Team == 0 ? Score1 - Score0 : Score0 - Score1;
 	if (Gap <= 0)
 	{
 		return Profile->DashCooldown;

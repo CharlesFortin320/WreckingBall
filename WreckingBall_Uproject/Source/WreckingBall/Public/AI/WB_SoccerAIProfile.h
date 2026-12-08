@@ -165,14 +165,6 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SoccerAI|Dash|Rubber Band", meta = (EditCondition = "bUseRubberBandDash"))
 	TArray<float> RubberBandDashCooldowns = { 5.f, 4.f };
 
-	/** Rubber band: number variable of the game mode holding the score of team 0 (red). BP_SoccerGamemode: ScoreRed. Technical. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SoccerAI|Dash|Rubber Band", meta = (EditCondition = "bUseRubberBandDash"))
-	FName ScoreTeam0Variable = TEXT("ScoreRed");
-
-	/** Rubber band: number variable of the game mode holding the score of team 1 (blue). BP_SoccerGamemode: ScoreBlue. Technical. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SoccerAI|Dash|Rubber Band", meta = (EditCondition = "bUseRubberBandDash"))
-	FName ScoreTeam1Variable = TEXT("ScoreBlue");
-
 	/** Seconds between two Dashes of the bot into a wall it breaks through (bAllowBreach). Separate from DashCooldown. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SoccerAI|Dash", meta = (ClampMin = "0", Units = "Seconds"))
 	float BreachDashCooldown = 2.5f;

@@ -50,7 +50,7 @@ public:
 	static FVector OrientNormalTowardSource(FVector Normal, FVector ImpactPoint, const AActor* Source);
 
 	/**
-	 * Health of a destructible (devis IA champ, path or wall): BP_Destructible_Base reads CurrentHealth, and Profile MaxHealth times HealthMultiplier;
+	 * Health of a destructible (devis IA champ, path or wall): through WB_DestructibleHealthInterface (BP_Destructible_Base);
 	 * a locked door reads its lock health. False when Actor is not a destructible with a readable health.
 	 */
 	UFUNCTION(BlueprintPure, Category = "Destructible|Health")

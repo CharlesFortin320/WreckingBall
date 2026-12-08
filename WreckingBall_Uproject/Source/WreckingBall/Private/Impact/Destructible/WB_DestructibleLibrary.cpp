@@ -1,11 +1,11 @@
 #include "Impact/Destructible/WB_DestructibleLibrary.h"
-#include "Data/WB_DataReadLibrary.h"
 #include "Impact/Destructible/Door/WB_HingedDoorComponent.h"
 #include "Impact/Destructible/Door/WB_HingedDoorProfile.h"
 
 #include "Components/MeshComponent.h"
 #include "Curves/CurveFloat.h"
 #include "Impact/WB_ImpactTags.h"
+#include "Impact/Interface/WB_DestructibleHealthInterface.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Actor.h"
@@ -252,25 +252,13 @@ bool UWB_DestructibleLibrary::GetDestructibleHealth(const AActor* Actor, float& 
 		OutMaxHealth = Door->Profile ? FMath::Max(Door->Profile->LockHealth, OutCurrentHealth) : OutCurrentHealth;
 		return true;
 	}
-	// Names of the variables of BP_Destructible_Base and of its profile (PDA): the Blueprint interface, not tuning values.
-	float Current = 0.f;
-	if (!UWB_DataReadLibrary::ReadNumber(Actor, TEXT("CurrentHealth"), Current))
+	// BP_Destructible_Base implements the health interface.
+	if (!Actor->GetClass()->ImplementsInterface(UWB_DestructibleHealthInterface::StaticClass()))
 	{
 		return false;
 	}
-	float Max = Current;
-	if (const UObject* Profile = UWB_DataReadLibrary::ReadObject(Actor, TEXT("Profile")))
-	{
-		float ProfileMax = 0.f;
-		if (UWB_DataReadLibrary::ReadNumber(Profile, TEXT("MaxHealth"), ProfileMax))
-		{
-			float Multiplier = 1.f;
-			UWB_DataReadLibrary::ReadNumber(Actor, TEXT("HealthMultiplier"), Multiplier);
-			Max = ProfileMax * Multiplier;
-		}
-	}
-	OutCurrentHealth = Current;
-	OutMaxHealth = FMath::Max(Max, Current);
+	OutCurrentHealth = IWB_DestructibleHealthInterface::Execute_GetCurrentHealth(Actor);
+	OutMaxHealth = FMath::Max(IWB_DestructibleHealthInterface::Execute_GetMaxHealth(Actor), OutCurrentHealth);
 	return true;
 }
 

@@ -123,7 +123,7 @@ public:
 
 	/**
 	 * Seconds the bot waits after a Dash on a player: DashCooldown, or with bUseRubberBandDash and the bot's team trailing in score,
-	 * RubberBandDashCooldowns for the goal gap (score read on the game mode, ScoreTeam0Variable / ScoreTeam1Variable).
+	 * RubberBandDashCooldowns for the goal gap (score read on the game mode through WB_MatchScoreInterface).
 	 */
 	UFUNCTION(BlueprintPure, Category = "SoccerAI")
 	float GetDashCooldown() const;
