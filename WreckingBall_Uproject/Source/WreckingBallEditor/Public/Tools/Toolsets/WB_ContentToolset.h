@@ -78,7 +78,7 @@ public:
 	/**
 	 * Removes an interface from a Blueprint (the ones it lists itself, not those of its parent). Save the Blueprint after.
 	 * @param Blueprint The Blueprint asset.
-	 * @param Interface The interface class, e.g. /Game/Blueprint/Interfaces/BPI_ImpactSource.BPI_ImpactSource_C.
+	 * @param Interface The interface class, e.g. /Script/WreckingBall.WB_ImpactSourceInterface.
 	 * @param bKeepFunctions True: the implemented graphs stay as ordinary functions; false: they are deleted.
 	 * @return Success, Neutral when the Blueprint does not list it, or Error.
 	 */
@@ -112,7 +112,7 @@ public:
 	 * Select nodes. Values are matched by display name, never by index; links and default values are kept. Then refreshes and compiles.
 	 * Run it on every Blueprint that references the old enum, declaring Blueprints first. Save after.
 	 * @param Blueprint The Blueprint asset to update.
-	 * @param OldEnum The enum to replace, e.g. /Game/Blueprint/Impact/E_Wallside.E_Wallside.
+	 * @param OldEnum The enum to replace, e.g. a Blueprint enum /Game/Folder/E_MyEnum.E_MyEnum.
 	 * @param NewEnum The new enum, e.g. /Script/WreckingBall.EWB_WallSide.
 	 * @return Success with the counts, Warning when the compile has errors, or Error (a value has no match: nothing changed).
 	 */

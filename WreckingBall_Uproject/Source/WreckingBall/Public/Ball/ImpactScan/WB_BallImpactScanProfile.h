@@ -8,7 +8,7 @@
 /**
  * Settings of the impact scan of a kicked ball (DA_BallImpactScan_Default), read by UWB_BallImpactScanComponent.
  * While the ball goes fast, a sphere is swept ahead of it along its velocity; every blocking hit is reported to the ball Blueprint,
- * which applies the impact (BPI_ImpactReceiver) before the physics contact happens.
+ * which applies the impact (WB_ImpactReceiverInterface) before the physics contact happens.
  */
 UCLASS(BlueprintType, meta = (WBCollection = "Collection.Design.Ball"))
 class WRECKINGBALL_API UWB_BallImpactScanProfile : public UPrimaryDataAsset

@@ -264,7 +264,7 @@ bool UWB_DestructibleLibrary::GetDestructibleHealth(const AActor* Actor, float& 
 
 void UWB_DestructibleLibrary::ComputeImpactDamage(const FWB_ImpactData& ImpactData, float MassKg, float DamageMultiplier, float MinImpactSpeed, const UCurveFloat* EnergyToDamageCurve, float& Damage, float& Energy)
 {
-	// Same math as BPFL_Destruction.ComputeImpactDamage: a Dash takes the whole speed, other impacts the speed along the normal.
+	// A Dash takes the whole speed, other impacts the speed along the normal.
 	const float Speed = ImpactData.ImpactType.MatchesTagExact(WBTags::Impact_Type_Dash)
 		? ImpactData.Velocity.Size()
 		: FMath::Abs(FVector::DotProduct(ImpactData.Velocity, ImpactData.Normal.GetSafeNormal()));

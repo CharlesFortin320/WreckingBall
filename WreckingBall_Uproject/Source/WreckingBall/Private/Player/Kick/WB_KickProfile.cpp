@@ -37,7 +37,7 @@ float UWB_KickProfile::ComputeKickSpeed(float Strength, float& OutUncappedSpeed)
 
 float UWB_KickProfile::ComputeWallDamage(float Speed, float& OutEnergy) const
 {
-	// BPFL_Destruction::ComputeImpactDamage: energy = 0.5 x mass x (speed in m/s)^2, then the wall's curve x the ball's DamageMultiplier.
+	// Same math as UWB_DestructibleLibrary::ComputeImpactDamage (head-on hit): energy = 0.5 x mass x (speed in m/s)^2, then the wall's curve x the ball's DamageMultiplier.
 	OutEnergy = 0.5f * PreviewBallMassKg * FMath::Square(Speed / 100.f);
 	const float DamageMultiplier = SimulatedBallPhysics ? static_cast<float>(SimulatedBallPhysics->DamageMultiplier) : 1.f;
 	const float MinImpactSpeed = SimulatedBallPhysics ? static_cast<float>(SimulatedBallPhysics->MinImpactSpeed) : 0.f;

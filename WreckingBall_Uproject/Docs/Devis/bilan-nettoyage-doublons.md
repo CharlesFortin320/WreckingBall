@@ -327,3 +327,45 @@ La partie 1 couvre la struct, les types d'impact, l'interface de réception et l
 - `UWB_PlayerCommandComponent` : appel d'un event par son nom (`ProcessEvent`), lecture de variables numériques par nom, et `WalkTypeVariable`.
 - `UWB_AIDebugSubsystem` : `EnergyPercentVariable`, lu sur le pion.
 - `WB_FieldBTUtils` lit un champ de `FWB_FieldPlayerAISettings` par nom. C'est une struct C++, pas un Blueprint : ce n'est pas un doublon, je le laisse.
+
+## Lot V — Vérification (2026-12-08)
+
+### 1. Recherche des anciens noms
+- **Content** : aucun asset ne porte ni ne référence `BP_TeamZone`, `BPI_Impact*`, `STR_ImpactData`, `E_ImpactType`, `BPFL_Destruction`, `E_DestructibleState` ou `E_Wallside`.
+- **C++** : `UWB_DataReadLibrary` n'existe plus. Il reste :
+  - les commentaires « Replaces … », gardés comme historique ;
+  - `UWB_GoalkeeperZoneComponent::FindZoneForTeam`, la fonction C++ qui remplace l'ancienne fonction Blueprint (voulue).
+- 5 commentaires qui désignaient encore d'anciens assets comme existants sont corrigés : `WB_BallImpactScanComponent.h`, `WB_BallImpactScanProfile.h`, `WB_KickProfile.cpp`, `WB_DestructibleLibrary.cpp` et `WB_ContentToolset.h`.
+
+### 2. Maps, Map Check, redirecteurs
+- Les 13 maps (`Game`, `GYM`, `Art`, `Templates`) s'ouvrent sans classe manquante. Map Check : **0 erreur partout**.
+- Les avertissements restants ne viennent pas de ce chantier :
+  - `Lv_100_Bungalow` (13) et `Lv_200_SuperMarket` (5) : « No components found to joint » sur les portes `Dependent_Door` (Child Actors de `BP_Destructible_HingedDoor_Base`) ; la contrainte reçoit ses composants à l'exécution ;
+  - `Lv_Normandie_ArtTest` : 70 Static Mesh Actors sans mesh ;
+  - `LV_999_IntroMenu` : 4 meshes en double au même endroit ;
+  - `Lv_Gym` : 1 mesh avec plus de matériaux surchargés que de slots.
+- 2 packages d'art référencent un asset absent : `GC_SM_Wall_Concrete_Test_Chaos` (son mesh `SM_Wall_Concrete_Test_Chaos`) et `SM_Ash_Pile_01` (un matériau FAB `MI_tchpcfh`).
+- **Redirecteurs dans `/Game/Blueprint`** : aucun.
+
+### 3. Compilation
+- Compilation complète avec `-WarningsAsErrors` : réussie, sans avertissement. Les 2 DLL sont à jour.
+
+### 4. Jeu
+- PIE sur `Lv_000_Soccerfield` (gym 7, 4 bots, destruction activée, environ 105 s) : aucune erreur, aucun « Accessed None ».
+- Les matchs complets à 2 et à 4 joueurs demandent des joueurs humains : test du lead.
+
+### 5. Docs
+- `CLAUDE.md` :
+  - section 5 : un `.h` modifié, même un commentaire, se compile éditeur fermé, jamais en Live Coding ;
+  - section 7 : les outils sans menu de `WB_ContentToolset` (interfaces et signatures des Blueprints).
+- `README.md` : l'arborescence ne change pas (le dossier `Blueprint/Interfaces`, vidé, a disparu ; il n'y était pas listé).
+- `backlog-technique.md` : ce fichier n'existe pas dans le dépôt, rien à cocher.
+
+### 6. Ce qui reste en Blueprint, et pourquoi
+Critères de `CLAUDE.md` section 4 : l'assemblage, le réglage, le visuel et ce qu'on itère vite restent en Blueprint ; le calcul, la logique partagée et les API absentes vont en C++.
+- **`BP_Destructible_Base` et ses enfants** : la machine d'états (`SetDestructibleState`, `HandleImpact`), les dispatchers et le feedback (son, FX, wobble, fissures de `BreakSideAtImpact`, éclatement de la vitre). C'est de l'assemblage d'effets propre à chaque type de destructible. Les calculs (dégâts, côté du mur, vie) sont en C++ (`UWB_DestructibleLibrary`).
+- **`BP_GenericCharacter` / `BP_SoccerPlayer`** : Dash, plongeon et réaction aux impacts, branchés sur les composants C++ (commande, feinte, grab). Ce sont des réglages de feel qu'on itère en jeu.
+- **`BPC_HeldObjectActions`** : l'enchaînement prendre / lancer / frapper. Les calculs (profils, puissance, taille) sont en C++.
+- **`BP_PO_Master_Ball_01`** : la réaction au scan d'impact (`ApplyScanImpact`). Le scan lui-même est en C++ (`UWB_BallImpactScanComponent`).
+- **`BP_SoccerGamemode`** : le déroulement du match (phases, timer, buts, célébration, fondus). C'est l'assemblage des systèmes, qu'on itère vite.
+- **Hors devis, à reprendre plus tard** : `BPC_PlayAreaResponse` en C++, `UWB_SoccerBotManagerComponent`, le menu pause et les Options, le découpage des gros fichiers de l'IA, et les lectures par nom de l'état du joueur (voir lot D4).

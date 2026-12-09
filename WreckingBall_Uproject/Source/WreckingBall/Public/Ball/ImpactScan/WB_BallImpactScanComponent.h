@@ -13,7 +13,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FWB_OnBallScanStopped);
 /**
  * Impact scan of a kicked ball (replaces the KickScan timer of BP_PO_Master_Ball_01). StartScan, called on a kick, sweeps a sphere ahead
  * of the ball every ScanInterval while it goes faster than MinSpeed, and fires OnScanHit for each blocking hit. The scan stops by itself
- * when the ball slows down (OnScanStopped). The impact itself stays in the ball Blueprint (BPI_ImpactReceiver).
+ * when the ball slows down (OnScanStopped). The impact itself stays in the ball Blueprint (WB_ImpactReceiverInterface).
  */
 UCLASS(Blueprintable, ClassGroup = (WreckingBall), meta = (BlueprintSpawnableComponent))
 class WRECKINGBALL_API UWB_BallImpactScanComponent : public UActorComponent
