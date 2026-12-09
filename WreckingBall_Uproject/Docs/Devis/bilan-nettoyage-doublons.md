@@ -352,7 +352,7 @@ La partie 1 couvre la struct, les types d'impact, l'interface de réception et l
 
 ### 4. Jeu
 - PIE sur `Lv_000_Soccerfield` (gym 7, 4 bots, destruction activée, environ 105 s) : aucune erreur, aucun « Accessed None ».
-- Les matchs complets à 2 et à 4 joueurs demandent des joueurs humains : test du lead.
+- **Testé par le lead (2026-12-08), validé** : un match complet à 2 joueurs et un à 4 joueurs dans `Lv_000_Soccerfield`.
 
 ### 5. Docs
 - `CLAUDE.md` :
