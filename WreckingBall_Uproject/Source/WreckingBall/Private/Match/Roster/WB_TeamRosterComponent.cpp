@@ -22,7 +22,7 @@
 #include "Match/Roster/WB_TeamSpawnPoint.h"
 #include "Match/WB_GoalkeeperSpawnComponent.h"
 #include "Match/WB_MatchPlaceTags.h"
-#include "Match/WB_SoccerPlayerState.h"
+#include "Session/WB_PlayerState.h"
 #include "Match/WB_TeamGoalComponent.h"
 #include "Match/WB_TeamLibrary.h"
 #include "Gym/WB_GymTags.h"
@@ -379,7 +379,7 @@ void UWB_TeamRosterComponent::BuildFromSlots(AWB_TeamSpawnPoint* SpawnPoints[2])
 			continue;
 		}
 		// The place decides the team (the look follows the PlayerState team).
-		if (AWB_SoccerPlayerState* PlayerState = PlayerController->GetPlayerState<AWB_SoccerPlayerState>())
+		if (AWB_PlayerState* PlayerState = PlayerController->GetPlayerState<AWB_PlayerState>())
 		{
 			PlayerState->SetTeam(Slot.Team);
 		}
@@ -556,14 +556,14 @@ AWB_SoccerAIController_Base* UWB_TeamRosterComponent::SpawnBot(int32 TeamIndex, 
 	{
 		Bot->InitPlayerState();
 	}
-	if (AWB_SoccerPlayerState* PlayerState = Bot->GetPlayerState<AWB_SoccerPlayerState>())
+	if (AWB_PlayerState* PlayerState = Bot->GetPlayerState<AWB_PlayerState>())
 	{
 		PlayerState->SetPlayerName(FString::Printf(TEXT("COM %d"), ++SpawnedBotCount));
 		PlayerState->SetTeam(TeamIndex);
 	}
 	else
 	{
-		UE_LOG(LogWBTeamRoster, Warning, TEXT("%s: the bot has no AWB_SoccerPlayerState (Player State Class of the GameMode?), its team is unknown."), *Bot->GetName());
+		UE_LOG(LogWBTeamRoster, Warning, TEXT("%s: the bot has no AWB_PlayerState (Player State Class of the GameMode?), its team is unknown."), *Bot->GetName());
 	}
 	Bot->SetBrainPaused(!bBotsActive);
 	return Bot;

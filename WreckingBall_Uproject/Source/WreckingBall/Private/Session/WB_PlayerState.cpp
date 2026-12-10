@@ -1,6 +1,35 @@
-#include "Match/WB_SoccerPlayerState.h"
+#include "Session/WB_PlayerState.h"
 
-void AWB_SoccerPlayerState::SetTeam(int32 NewTeamIndex)
+#include "Ball/Type/WB_BallType.h"
+#include "GameFramework/Pawn.h"
+#include "Net/UnrealNetwork.h"
+#include "Player/Look/WB_CharacterLookComponent.h"
+
+AWB_PlayerState::AWB_PlayerState()
+{
+	bReplicates = true;
+}
+
+void AWB_PlayerState::BeginPlay()
+{
+	Super::BeginPlay();
+	OnPawnSet.AddUniqueDynamic(this, &AWB_PlayerState::HandlePawnSet);
+	ApplyLookToPawn();
+}
+
+void AWB_PlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AWB_PlayerState, TeamIndex);
+	DOREPLIFETIME(AWB_PlayerState, LocalDisplayIndex);
+	DOREPLIFETIME(AWB_PlayerState, Look);
+	DOREPLIFETIME(AWB_PlayerState, ChosenBall);
+	DOREPLIFETIME(AWB_PlayerState, HubPresence);
+}
+
+// ---- Team ----
+
+void AWB_PlayerState::SetTeam(int32 NewTeamIndex)
 {
 	NewTeamIndex = FMath::Max(NewTeamIndex, -1);
 	if (NewTeamIndex == TeamIndex)
@@ -8,16 +37,100 @@ void AWB_SoccerPlayerState::SetTeam(int32 NewTeamIndex)
 		return;
 	}
 	TeamIndex = NewTeamIndex;
+	OnRep_TeamIndex();
+}
+
+void AWB_PlayerState::OnRep_TeamIndex()
+{
 	OnTeamChanged.Broadcast(TeamIndex);
 }
 
-void AWB_SoccerPlayerState::CopyProperties(APlayerState* PlayerState)
+// ---- Local index ----
+
+void AWB_PlayerState::SetLocalDisplayIndex(int32 NewIndex)
+{
+	LocalDisplayIndex = FMath::Max(NewIndex, 0);
+}
+
+// ---- Look ----
+
+void AWB_PlayerState::SetLook(const FWB_PlayerLook& NewLook)
+{
+	if (NewLook == Look)
+	{
+		return;
+	}
+	Look = NewLook;
+	OnRep_Look();
+}
+
+void AWB_PlayerState::OnRep_Look()
+{
+	ApplyLookToPawn();
+	OnLookChanged.Broadcast(Look);
+}
+
+void AWB_PlayerState::HandlePawnSet(APlayerState* Player, APawn* NewPawn, APawn* OldPawn)
+{
+	ApplyLookToPawn();
+}
+
+void AWB_PlayerState::ApplyLookToPawn() const
+{
+	const APawn* Pawn = GetPawn();
+	if (UWB_CharacterLookComponent* LookComponent = Pawn ? Pawn->FindComponentByClass<UWB_CharacterLookComponent>() : nullptr)
+	{
+		LookComponent->ApplyLook(Look);
+	}
+}
+
+// ---- Ball ----
+
+void AWB_PlayerState::SetChosenBall(UWB_BallType* NewBall)
+{
+	if (NewBall == ChosenBall)
+	{
+		return;
+	}
+	ChosenBall = NewBall;
+	OnRep_ChosenBall();
+}
+
+void AWB_PlayerState::OnRep_ChosenBall()
+{
+	OnChosenBallChanged.Broadcast(ChosenBall);
+}
+
+// ---- Hub presence ----
+
+void AWB_PlayerState::SetHubPresence(FGameplayTag NewPresence)
+{
+	if (NewPresence == HubPresence)
+	{
+		return;
+	}
+	HubPresence = NewPresence;
+	OnRep_HubPresence();
+}
+
+void AWB_PlayerState::OnRep_HubPresence()
+{
+	OnHubPresenceChanged.Broadcast(HubPresence);
+}
+
+// ---- Travel ----
+
+void AWB_PlayerState::CopyProperties(APlayerState* PlayerState)
 {
 	Super::CopyProperties(PlayerState);
 
-	// Seamless travel / reconnection: the new PlayerState keeps the team.
-	if (AWB_SoccerPlayerState* Other = Cast<AWB_SoccerPlayerState>(PlayerState))
+	// Seamless travel / reconnection: the new PlayerState keeps the choices of the player. The hub presence is not kept:
+	// the hub GameMode sets it when the player comes back (D5).
+	if (AWB_PlayerState* Other = Cast<AWB_PlayerState>(PlayerState))
 	{
 		Other->SetTeam(TeamIndex);
+		Other->SetLocalDisplayIndex(LocalDisplayIndex);
+		Other->SetLook(Look);
+		Other->SetChosenBall(ChosenBall);
 	}
 }

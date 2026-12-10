@@ -7,22 +7,22 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "Match/Roster/WB_TeamRosterComponent.h"
-#include "Match/WB_SoccerPlayerState.h"
+#include "Session/WB_PlayerState.h"
 #include "Player/Hit/WB_PlayerHitComponent.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogWBTeam, Log, All);
 
-AWB_SoccerPlayerState* UWB_TeamLibrary::GetSoccerPlayerState(const AActor* Actor)
+AWB_PlayerState* UWB_TeamLibrary::GetWBPlayerState(const AActor* Actor)
 {
 	if (const APawn* Pawn = Cast<APawn>(Actor))
 	{
-		return Pawn->GetPlayerState<AWB_SoccerPlayerState>();
+		return Pawn->GetPlayerState<AWB_PlayerState>();
 	}
 	if (const AController* Controller = Cast<AController>(Actor))
 	{
-		return Controller->GetPlayerState<AWB_SoccerPlayerState>();
+		return Controller->GetPlayerState<AWB_PlayerState>();
 	}
-	return const_cast<AWB_SoccerPlayerState*>(Cast<AWB_SoccerPlayerState>(Actor));
+	return const_cast<AWB_PlayerState*>(Cast<AWB_PlayerState>(Actor));
 }
 
 int32 UWB_TeamLibrary::GetTeamOf(const AActor* Actor)
@@ -31,7 +31,7 @@ int32 UWB_TeamLibrary::GetTeamOf(const AActor* Actor)
 	{
 		return -1;
 	}
-	if (const AWB_SoccerPlayerState* PlayerState = GetSoccerPlayerState(Actor))
+	if (const AWB_PlayerState* PlayerState = GetWBPlayerState(Actor))
 	{
 		return PlayerState->GetTeam();
 	}

@@ -24,7 +24,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FWB_OnRosterBotsToggled, bool, bBot
  * The match roster (devis match 3v3, lot A; devis match 4v4). Added to BP_SoccerGamemode.
  * At kickoff, each team gets the places of the match format (GetMatchFormat: 4v4 = Center, Left, Right + Goalkeeper; 3v3 = Center, Left + Goalkeeper):
  * the humans (P1 = gamepad 1 + keyboard, P2..P4 = gamepads 2..4) take the field places of their team in ID order (Center first), bots
- * (BotControllerClass, each with its own AWB_SoccerPlayerState) fill the rest. The Goalkeeper place is always a bot goalkeeper (AI.ForcedRole.Goalkeeper):
+ * (BotControllerClass, each with its own AWB_PlayerState) fill the rest. The Goalkeeper place is always a bot goalkeeper (AI.ForcedRole.Goalkeeper):
  * no switch, pass, carrier rule or late join ever gives it to a human.
  * Each character keeps its place: it appears there at kickoff and after each goal (field places: AWB_TeamSpawnPoint; Goalkeeper: UWB_GoalkeeperSpawnComponent
  * on its goal; else a fallback around the origin or in front of the goal).
@@ -74,7 +74,7 @@ public:
 	int32 CreateGamepadPlayers();
 
 	/**
-	 * Builds the roster once the teams of the local players are registered (their AWB_SoccerPlayerState): humans first in ID order,
+	 * Builds the roster once the teams of the local players are registered (their AWB_PlayerState): humans first in ID order,
 	 * then one bot character per free place, then everyone to its place. Bots start paused unless RosterProfile->bStartBotsOnPlay.
 	 * Returns false when the roster cannot be built (warning in the log).
 	 */

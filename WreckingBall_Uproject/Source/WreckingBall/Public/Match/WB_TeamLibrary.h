@@ -5,11 +5,11 @@
 #include "Match/WB_TeamDefinitionData.h"
 #include "WB_TeamLibrary.generated.h"
 
-class AWB_SoccerPlayerState;
+class AWB_PlayerState;
 
 /**
  * Team helpers shared by every system (UI 3D devis, lot A): HUD, ground ring, overhead label, GameMode, bots.
- * The team lives in AWB_SoccerPlayerState. A pawn driven by a bot has no PlayerState: its team is then read from the copy kept by
+ * The team lives in AWB_PlayerState. A pawn driven by a bot has no PlayerState: its team is then read from the copy kept by
  * its UWB_PlayerHitComponent (TeamIndex).
  */
 UCLASS()
@@ -20,7 +20,7 @@ class WRECKINGBALL_API UWB_TeamLibrary : public UBlueprintFunctionLibrary
 public:
 	/**
 	 * Team of Actor: 0 = red, 1 = blue, -1 = no team or invalid Actor.
-	 * Actor may be a pawn (its AWB_SoccerPlayerState, else the TeamIndex of its UWB_PlayerHitComponent), a controller or a PlayerState.
+	 * Actor may be a pawn (its AWB_PlayerState, else the TeamIndex of its UWB_PlayerHitComponent), a controller or a PlayerState.
 	 */
 	UFUNCTION(BlueprintPure, Category = "Team")
 	static int32 GetTeamOf(const AActor* Actor);
@@ -45,9 +45,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Team")
 	static APawn* FindDirectionalAlly(const APawn* From, FVector Direction, bool bOnlyAIControlled, bool bExcludeGoalkeeper = false, float GoalkeeperPenalty = 0.f);
 
-	/** AWB_SoccerPlayerState of Actor (a pawn, a controller or the PlayerState itself). None for a pawn driven by a bot. */
+	/** AWB_PlayerState of Actor (a pawn, a controller or the PlayerState itself). None for a pawn driven by a bot. */
 	UFUNCTION(BlueprintPure, Category = "Team")
-	static AWB_SoccerPlayerState* GetSoccerPlayerState(const AActor* Actor);
+	static AWB_PlayerState* GetWBPlayerState(const AActor* Actor);
 
 	/** Team definitions set in Project Settings > Game > Wrecking Ball Teams. None, with a warning in the log, when the setting is empty. */
 	UFUNCTION(BlueprintPure, Category = "Team")

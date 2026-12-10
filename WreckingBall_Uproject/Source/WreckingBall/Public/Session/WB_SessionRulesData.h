@@ -1,0 +1,86 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Engine/DataAsset.h"
+#include "Engine/DeveloperSettings.h"
+#include "Player/Look/WB_PlayerLook.h"
+#include "WB_SessionRulesData.generated.h"
+
+class UWorld;
+
+/**
+ * Rules of a play session (devis fondations-hub, section 3.1): player caps, arrival and departure timings in the hub, travel maps.
+ * The single place for the session rules (DA_SessionRules_Default, set in Project Settings > Game > Wrecking Ball Session).
+ * The fields of the later hub chantiers (vote, map carousel, teams) are added here.
+ */
+UCLASS(BlueprintType, meta = (WBCollection = "Collection.Design"))
+class WRECKINGBALL_API UWB_SessionRulesData : public UPrimaryDataAsset
+{
+	GENERATED_BODY()
+
+public:
+	/** Most humans in one session, all machines together (HM-01). A new human is refused beyond it. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Session|Players", meta = (ClampMin = "1"))
+	int32 MaxHumansPerSession = 6;
+
+	/** Most local players on one machine (HM-01): keyboard + gamepads. A new local player is refused beyond it. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Session|Players", meta = (ClampMin = "1", ClampMax = "4"))
+	int32 MaxLocalPlayersPerMachine = 4;
+
+	/** Most humans in one team (HM-01). Used by the provisional team split before a match (D4) and by the team screen (H8). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Session|Players", meta = (ClampMin = "1"))
+	int32 MaxPlayersPerTeam = 3;
+
+	/** Seconds of the countdown between two steps of the match launch (HM-26). Used by the Launch station (H8). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Session|Launch", meta = (ClampMin = "0", Units = "s"))
+	float LaunchStepCountdown = 3.f;
+
+	/** Look of a player who never had one (no save game yet, or an unreadable one). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Session|Look")
+	FWB_PlayerLook DefaultPlayerLook;
+
+	/** Looks drawn at random for the match bots (HM-09). Empty: the bots get a random look (H7). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Session|Look")
+	TArray<FWB_PlayerLook> BotLookPresets;
+
+	/** Seconds of the Dash that brings an arriving player through the front door into the house (HM-07). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Session|Hub", meta = (ClampMin = "0", Units = "s"))
+	float EntryDashDuration = 0.6f;
+
+	/** Seconds between the "Ding dong!" of an arriving player and the start of his entry Dash (HM-07). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Session|Hub", meta = (ClampMin = "0", Units = "s"))
+	float EntryAnnounceDelay = 0.8f;
+
+	/** Seconds of the fade of a leaving player's character before it is removed (HM-08). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Session|Hub", meta = (ClampMin = "0", Units = "s"))
+	float LeaveFadeDuration = 1.f;
+
+	/** Empty map crossed by the seamless travel between the hub and a match (Lv_Transition). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Session|Travel")
+	TSoftObjectPtr<UWorld> TransitionMap;
+
+	/** Map loaded at start and when a match ends (the hub). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Session|Travel")
+	TSoftObjectPtr<UWorld> HubMap;
+
+	/**
+	 * Session rules of the project (Project Settings > Game > Wrecking Ball Session). None, with a warning in the log, when the setting is empty:
+	 * the caller must then cancel its action.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Session")
+	static const UWB_SessionRulesData* GetSessionRules();
+};
+
+/** Project setting that points to the session rules used in game. */
+UCLASS(Config = Game, DefaultConfig, meta = (DisplayName = "Wrecking Ball Session"))
+class WRECKINGBALL_API UWB_SessionDeveloperSettings : public UDeveloperSettings
+{
+	GENERATED_BODY()
+
+public:
+	/** Session rules (DA_SessionRules_Default) read by UWB_SessionRulesData::GetSessionRules. Empty: arrivals, saves and travels are refused, with a warning. */
+	UPROPERTY(Config, EditAnywhere, Category = "Session")
+	TSoftObjectPtr<UWB_SessionRulesData> SessionRules;
+
+	virtual FName GetCategoryName() const override { return TEXT("Game"); }
+};
