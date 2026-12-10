@@ -1,9 +1,13 @@
 #include "Session/WB_PlayerState.h"
 
 #include "Ball/Type/WB_BallType.h"
+#include "Engine/LocalPlayer.h"
+#include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
 #include "Net/UnrealNetwork.h"
 #include "Player/Look/WB_CharacterLookComponent.h"
+#include "Session/LocalPlayers/WB_LocalPlayersSubsystem.h"
+#include "Session/WB_SessionTags.h"
 
 AWB_PlayerState::AWB_PlayerState()
 {
@@ -115,6 +119,21 @@ void AWB_PlayerState::SetHubPresence(FGameplayTag NewPresence)
 
 void AWB_PlayerState::OnRep_HubPresence()
 {
+	// On the player's own machine: no input while entering through the front door.
+	const APlayerController* PlayerController = Cast<APlayerController>(GetOwningController());
+	ULocalPlayer* LocalPlayer = PlayerController && PlayerController->IsLocalController() ? PlayerController->GetLocalPlayer() : nullptr;
+	UWB_LocalPlayersSubsystem* LocalPlayers = LocalPlayer ? GetGameInstance()->GetSubsystem<UWB_LocalPlayersSubsystem>() : nullptr;
+	if (LocalPlayers)
+	{
+		if (HubPresence == WBTags::Hub_Presence_Entering)
+		{
+			LocalPlayers->PushInputBlock(LocalPlayer, WBTags::Input_Block_Entering);
+		}
+		else
+		{
+			LocalPlayers->PopInputBlock(LocalPlayer, WBTags::Input_Block_Entering);
+		}
+	}
 	OnHubPresenceChanged.Broadcast(HubPresence);
 }
 

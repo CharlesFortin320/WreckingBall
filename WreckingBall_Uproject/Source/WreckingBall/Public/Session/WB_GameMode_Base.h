@@ -41,4 +41,11 @@ public:
 
 	/** Refuses a network client when CanAcceptNewHuman is false (local players are checked by UWB_LocalPlayersSubsystem). */
 	virtual void PreLogin(const FString& Options, const FString& Address, const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage) override;
+
+	/**
+	 * Called by AWB_PlayerController when its player leaves (local player removed or network disconnection) while it still has a pawn.
+	 * Return true to take the departure: the pawn is released and this GameMode destroys it later (the hub fades it out first).
+	 * False (default): the engine behavior is kept (the match is unchanged).
+	 */
+	virtual bool HandlePawnLeaving(AController* Exiting, APawn* LeavingPawn) { return false; }
 };

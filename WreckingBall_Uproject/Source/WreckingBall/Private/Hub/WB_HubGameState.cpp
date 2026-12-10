@@ -1,11 +1,36 @@
 #include "Hub/WB_HubGameState.h"
 
+#include "Engine/GameInstance.h"
+#include "GameFramework/PlayerState.h"
 #include "Net/UnrealNetwork.h"
+#include "Session/LocalPlayers/WB_LocalPlayersSubsystem.h"
 #include "Session/WB_SessionTags.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogWBHub, Log, All);
 
 AWB_HubGameState::AWB_HubGameState()
 {
 	HubPhase = WBTags::Hub_Phase_Free;
+}
+
+void AWB_HubGameState::BeginPlay()
+{
+	Super::BeginPlay();
+	const UGameInstance* GameInstance = GetGameInstance();
+	if (UWB_LocalPlayersSubsystem* LocalPlayers = GameInstance ? GameInstance->GetSubsystem<UWB_LocalPlayersSubsystem>() : nullptr)
+	{
+		LocalPlayers->SetJoinRequestsEnabled(true);
+	}
+}
+
+void AWB_HubGameState::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	const UGameInstance* GameInstance = GetGameInstance();
+	if (UWB_LocalPlayersSubsystem* LocalPlayers = GameInstance ? GameInstance->GetSubsystem<UWB_LocalPlayersSubsystem>() : nullptr)
+	{
+		LocalPlayers->SetJoinRequestsEnabled(false);
+	}
+	Super::EndPlay(EndPlayReason);
 }
 
 void AWB_HubGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -27,4 +52,10 @@ void AWB_HubGameState::SetHubPhase(FGameplayTag NewPhase)
 void AWB_HubGameState::OnRep_HubPhase()
 {
 	OnHubPhaseChanged.Broadcast(HubPhase);
+}
+
+void AWB_HubGameState::MulticastPlayerAnnounced_Implementation(APlayerState* ArrivingPlayer)
+{
+	UE_LOG(LogWBHub, Display, TEXT("Ding dong! %s rings at the front door."), *GetNameSafe(ArrivingPlayer));
+	OnPlayerAnnounced.Broadcast(ArrivingPlayer);
 }

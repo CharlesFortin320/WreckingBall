@@ -1,0 +1,151 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Subsystems/GameInstanceSubsystem.h"
+#include "GameplayTagContainer.h"
+#include "InputCoreTypes.h"
+#include "WB_LocalPlayersSubsystem.generated.h"
+
+class APawn;
+class APlayerController;
+class ULocalPlayer;
+class FWB_LocalPlayersInputProcessor;
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FWB_OnUnassignedDevicePressed, FInputDeviceId, Device);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FWB_OnLocalPlayersChanged);
+
+/**
+ * Local players of this machine (hub foundations, lot 2): gamepads <-> local players, P1-P4 index, input blocks.
+ *
+ * - P1 owns the keyboard and the first gamepad that presses a button (not the Windows order).
+ * - A gamepad that belongs to no local player and presses A raises OnUnassignedDevicePressed, without creating anything;
+ *   the answer is ConfirmNewLocalPlayer (new player) or AssignDeviceToPlayerOne (one more gamepad for P1). One request at a time.
+ * - The P1-P4 index of a local player stays the same for the whole session; a freed place goes to the next arrival.
+ * - Input blocks are stacked by reason (Input.Block.* tags) and use the native APlayerController / APawn DisableInput.
+ *
+ * Settings: DA_SessionRules_Default (MaxLocalPlayersPerMachine, MaxHumansPerSession). Console: WB.LocalPlayers.*.
+ */
+UCLASS()
+class WRECKINGBALL_API UWB_LocalPlayersSubsystem : public UGameInstanceSubsystem
+{
+	GENERATED_BODY()
+
+public:
+	/** Hard limit of local players on one machine (size of the P1-P4 table). The tuned limit is MaxLocalPlayersPerMachine. */
+	static constexpr int32 MaxLocalSlots = 4;
+
+	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+	virtual void Deinitialize() override;
+
+	/** Fires when a gamepad that belongs to no local player presses A, while join requests are enabled (hub). Answer with ConfirmNewLocalPlayer or AssignDeviceToPlayerOne. */
+	UPROPERTY(BlueprintAssignable, Category = "LocalPlayers")
+	FWB_OnUnassignedDevicePressed OnUnassignedDevicePressed;
+
+	/** Fires when a local player arrives or leaves. */
+	UPROPERTY(BlueprintAssignable, Category = "LocalPlayers")
+	FWB_OnLocalPlayersChanged OnLocalPlayersChanged;
+
+	// ---- Arrivals and departures ----
+
+	/** Turns on the "new gamepad" requests. On in the hub only (set by AWB_HubGameState), off everywhere else so the match keeps its own flow. */
+	UFUNCTION(BlueprintCallable, Category = "LocalPlayers")
+	void SetJoinRequestsEnabled(bool bEnabled);
+
+	/** True while the "new gamepad" requests are on. */
+	UFUNCTION(BlueprintPure, Category = "LocalPlayers")
+	bool AreJoinRequestsEnabled() const { return bJoinRequestsEnabled; }
+
+	/** True while a gamepad request waits for its answer. */
+	UFUNCTION(BlueprintPure, Category = "LocalPlayers")
+	bool HasPendingDevice() const { return PendingDevice.IsValid(); }
+
+	/** Gamepad of the request that waits for its answer (invalid when none). */
+	UFUNCTION(BlueprintPure, Category = "LocalPlayers")
+	FInputDeviceId GetPendingDevice() const { return PendingDevice; }
+
+	/** Creates a new local player driven by Device. Refused (false, reason in the log) when arrivals are locked, the machine already has its maximum of local players, or the session is full. Answers the pending request. */
+	UFUNCTION(BlueprintCallable, Category = "LocalPlayers")
+	bool ConfirmNewLocalPlayer(FInputDeviceId Device);
+
+	/** Gives Device to P1 (one more gamepad for P1). Refused when Device already drives another local player. Answers the pending request. */
+	UFUNCTION(BlueprintCallable, Category = "LocalPlayers")
+	bool AssignDeviceToPlayerOne(FInputDeviceId Device);
+
+	/** Creates a local player without a gamepad (debug, WB.LocalPlayers.Add). Same refusals as ConfirmNewLocalPlayer. Returns null when refused. */
+	UFUNCTION(BlueprintCallable, Category = "LocalPlayers")
+	ULocalPlayer* AddLocalPlayerWithoutDevice();
+
+	/** True when one more local player may arrive now. OutReason tells why not. */
+	UFUNCTION(BlueprintPure, Category = "LocalPlayers")
+	bool CanAddLocalPlayer(FString& OutReason) const;
+
+	/** Removes LocalPlayer from the game (its pawn is destroyed). P1 cannot leave: P1 quits the game through the pause menu. */
+	UFUNCTION(BlueprintCallable, Category = "LocalPlayers")
+	bool RequestLeave(ULocalPlayer* LocalPlayer);
+
+	// ---- P1-P4 index ----
+
+	/** P1-P4 number of LocalPlayer (1 to 4), 0 when unknown. Stable for the whole session. */
+	UFUNCTION(BlueprintPure, Category = "LocalPlayers")
+	int32 GetLocalDisplayIndex(const ULocalPlayer* LocalPlayer) const;
+
+	/** Local player shown as P<DisplayIndex> (1 to 4), null when the place is free. */
+	UFUNCTION(BlueprintPure, Category = "LocalPlayers")
+	ULocalPlayer* GetLocalPlayerByDisplayIndex(int32 DisplayIndex) const;
+
+	/** Number of local players on this machine. */
+	UFUNCTION(BlueprintPure, Category = "LocalPlayers")
+	int32 GetLocalPlayerCount() const;
+
+	// ---- Input blocks ----
+
+	/** Blocks the inputs of LocalPlayer for Reason (Input.Block.* tag). Several reasons can stack; inputs come back when the last one is removed. */
+	UFUNCTION(BlueprintCallable, Category = "LocalPlayers|Input", meta = (Categories = "Input.Block"))
+	void PushInputBlock(ULocalPlayer* LocalPlayer, FGameplayTag Reason);
+
+	/** Removes Reason from the input blocks of LocalPlayer. */
+	UFUNCTION(BlueprintCallable, Category = "LocalPlayers|Input", meta = (Categories = "Input.Block"))
+	void PopInputBlock(ULocalPlayer* LocalPlayer, FGameplayTag Reason);
+
+	/** True when LocalPlayer has at least one input block. */
+	UFUNCTION(BlueprintPure, Category = "LocalPlayers|Input")
+	bool IsInputBlocked(const ULocalPlayer* LocalPlayer) const;
+
+	/** Current input block reasons of LocalPlayer. */
+	UFUNCTION(BlueprintPure, Category = "LocalPlayers|Input")
+	FGameplayTagContainer GetInputBlocks(const ULocalPlayer* LocalPlayer) const;
+
+	/** Writes the local players, their gamepads, P1-P4 index and input blocks to the log (WB.LocalPlayers.List). */
+	void LogState() const;
+
+	/** Called by the input processor for every key press of the machine. */
+	void HandleKeyDown(const FKey& Key, FInputDeviceId Device, FPlatformUserId User, bool bRepeat);
+
+private:
+	void HandleLocalPlayerAdded(ULocalPlayer* LocalPlayer);
+	void HandleLocalPlayerRemoved(ULocalPlayer* LocalPlayer);
+	void HandlePostLoadMap(UWorld* World);
+
+	UFUNCTION()
+	void HandlePossessedPawnChanged(APawn* OldPawn, APawn* NewPawn);
+
+	/** Gives the first gamepad press to P1 at start (P1 = keyboard + first gamepad that presses). True when the press was used. */
+	bool TryClaimGamepadForPlayerOne(FInputDeviceId Device, FPlatformUserId User);
+
+	ULocalPlayer* FindLocalPlayerForUser(FPlatformUserId User) const;
+	int32 FindSlot(const ULocalPlayer* LocalPlayer) const;
+	void ApplyInputBlock(ULocalPlayer* LocalPlayer) const;
+	bool IsOwnViewportActive() const;
+
+	/** P1-P4 table: index 0 is P1. */
+	TWeakObjectPtr<ULocalPlayer> Slots[MaxLocalSlots];
+
+	/** Input block reasons per local player. */
+	TMap<TWeakObjectPtr<ULocalPlayer>, FGameplayTagContainer> InputBlocks;
+
+	TSharedPtr<FWB_LocalPlayersInputProcessor> InputProcessor;
+	FDelegateHandle PostLoadMapHandle;
+	FInputDeviceId PendingDevice;
+	bool bJoinRequestsEnabled = false;
+	bool bPlayerOneGamepadClaimed = false;
+};

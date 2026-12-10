@@ -23,11 +23,12 @@ public class WreckingBall : ModuleRules
 		PrivateDependencyModuleNames.Add("Niagara");
 
 		// Energy bar widget base class (UWB_EnergyBarWidget_Base derives from UUserWidget).
+		// Slate also hosts the input pre-processor of UWB_LocalPlayersSubsystem (gamepads without a local player).
 		PublicDependencyModuleNames.Add("UMG");
 		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore" });
 
 		// Soccer bots: AWB_SoccerAIController_Base derives from AAIController (public header), NavMesh paths,
-		// and the input device mapper to tell which local players have a gamepad.
+		// and the input device mapper to tell which local players have a gamepad (also gamepad <-> local player in UWB_LocalPlayersSubsystem).
 		PublicDependencyModuleNames.AddRange(new string[] { "AIModule", "GameplayTasks" });
 		PrivateDependencyModuleNames.AddRange(new string[] { "NavigationSystem", "ApplicationCore" });
 
