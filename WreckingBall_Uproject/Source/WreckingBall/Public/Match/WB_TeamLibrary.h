@@ -40,10 +40,11 @@ public:
 	 * bExcludeGoalkeeper: never the goalkeeper of the roster (UWB_TeamRosterComponent::IsGoalkeeper), for a character switch.
 	 * GoalkeeperPenalty: subtracted from the alignment score (cosine of the angle, -1..1) of the goalkeeper, so a pass toward the front does not pick a
 	 * goalkeeper standing behind; with the stick at rest the goalkeeper is picked only when no other teammate is left. 0: no penalty.
+	 * bAnyTeamHumansOnly (off by default; the hub pass turns it on): no team filter, but only characters controlled by a human.
 	 * None when no teammate matches.
 	 */
 	UFUNCTION(BlueprintPure, Category = "Team")
-	static APawn* FindDirectionalAlly(const APawn* From, FVector Direction, bool bOnlyAIControlled, bool bExcludeGoalkeeper = false, float GoalkeeperPenalty = 0.f);
+	static APawn* FindDirectionalAlly(const APawn* From, FVector Direction, bool bOnlyAIControlled, bool bExcludeGoalkeeper = false, float GoalkeeperPenalty = 0.f, bool bAnyTeamHumansOnly = false);
 
 	/** AWB_PlayerState of Actor (a pawn, a controller or the PlayerState itself). None for a pawn driven by a bot. */
 	UFUNCTION(BlueprintPure, Category = "Team")

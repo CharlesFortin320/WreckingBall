@@ -19,6 +19,9 @@ public class WreckingBall : ModuleRules
 		// Lot 10: player feedback catalog (Gameplay Tags, project setting).
 		PrivateDependencyModuleNames.AddRange(new string[] { "GameplayTags", "DeveloperSettings" });
 
+		// Hub lot 6: seamless travel hub <-> match sets the transition map (UGameMapsSettings) from the session rules.
+		PrivateDependencyModuleNames.Add("EngineSettings");
+
 		// Footstep dust puff anim notify (UWB_AnimNotify_FootstepPuff spawns a Niagara system).
 		PrivateDependencyModuleNames.Add("Niagara");
 

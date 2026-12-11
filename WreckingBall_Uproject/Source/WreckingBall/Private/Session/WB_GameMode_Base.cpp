@@ -1,13 +1,84 @@
 #include "Session/WB_GameMode_Base.h"
 
+#include "Ball/Type/WB_BallSelectionSubsystem.h"
+#include "Ball/Type/WB_BallType.h"
+#include "Components/CapsuleComponent.h"
+#include "Engine/World.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/PlayerStart.h"
+#include "GameMapsSettings.h"
+#include "HAL/IConsoleManager.h"
+#include "Kismet/GameplayStatics.h"
+#include "Match/Roster/WB_TeamSpawnPoint.h"
+#include "Misc/PackageName.h"
 #include "Session/WB_GameState_Base.h"
 #include "Session/WB_PlayerState.h"
 #include "Session/WB_SessionRulesData.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogWBSessionTravel, Log, All);
+
+namespace
+{
+	/** URL option that tells the new GameMode where the session comes from: WBFrom=Hub or WBFrom=Match (a newer value replaces the old one). */
+	const TCHAR* FromOption = TEXT("WBFrom");
+	const TCHAR* FromHub = TEXT("Hub");
+	const TCHAR* FromMatch = TEXT("Match");
+
+	/** Long package name of MapName: kept when it starts with '/', otherwise searched among the maps of the project. Empty when not found. */
+	FString ResolveMapPath(const FString& MapName)
+	{
+		FString LongName = MapName;
+		if (!MapName.StartsWith(TEXT("/")) && !FPackageName::SearchForPackageOnDisk(MapName + FPackageName::GetMapPackageExtension(), &LongName))
+		{
+			return FString();
+		}
+		return FPackageName::DoesPackageExist(LongName) ? LongName : FString();
+	}
+
+	AWB_GameMode_Base* GetSessionGameMode(UWorld* World)
+	{
+		AWB_GameMode_Base* GameMode = World ? World->GetAuthGameMode<AWB_GameMode_Base>() : nullptr;
+		if (!GameMode)
+		{
+			UE_LOG(LogWBSessionTravel, Warning, TEXT("No AWB_GameMode_Base on this machine (client, or another GameMode): no travel."));
+		}
+		return GameMode;
+	}
+
+	FAutoConsoleCommandWithWorldAndArgs GTravelToMatchCommand(
+		TEXT("WB.Hub.TravelToMatch"),
+		TEXT("WB.Hub.TravelToMatch <Map>: the session leaves for the match map <Map> (name or /Game/... path), teams split in turn (D4)."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			if (Args.Num() < 1)
+			{
+				UE_LOG(LogWBSessionTravel, Warning, TEXT("WB.Hub.TravelToMatch: give the map, for example WB.Hub.TravelToMatch Lv_000_Test."));
+				return;
+			}
+			if (AWB_GameMode_Base* GameMode = GetSessionGameMode(World))
+			{
+				GameMode->TravelToMatch(Args[0]);
+			}
+		}));
+
+	FAutoConsoleCommandWithWorld GReturnToHubCommand(
+		TEXT("WB.Match.ReturnToHub"),
+		TEXT("WB.Match.ReturnToHub: the session goes back to the hub, everyone in the house (D5)."),
+		FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* World)
+		{
+			if (AWB_GameMode_Base* GameMode = GetSessionGameMode(World))
+			{
+				GameMode->ReturnToHub();
+			}
+		}));
+}
 
 AWB_GameMode_Base::AWB_GameMode_Base()
 {
 	PlayerStateClass = AWB_PlayerState::StaticClass();
 	GameStateClass = AWB_GameState_Base::StaticClass();
+	// The PlayerStates (team, look, chosen ball) must survive the travel hub <-> match.
+	bUseSeamlessTravel = true;
 }
 
 AWB_GameState_Base* AWB_GameMode_Base::GetSessionGameState() const
@@ -47,4 +118,184 @@ void AWB_GameMode_Base::PreLogin(const FString& Options, const FString& Address,
 	{
 		ErrorMessage = IsJoinLocked() ? TEXT("A match is about to start.") : TEXT("The session is full.");
 	}
+}
+
+// ---- Travel ----
+
+AActor* AWB_GameMode_Base::ChoosePlayerStart_Implementation(AController* Player)
+{
+	AActor* Start = Super::ChoosePlayerStart_Implementation(Player);
+	if (Start && Start->IsA<APlayerStart>())
+	{
+		return Start;
+	}
+	const AWB_PlayerState* PlayerState = Player ? Player->GetPlayerState<AWB_PlayerState>() : nullptr;
+	const int32 Team = PlayerState && PlayerState->HasTeam() ? PlayerState->GetTeam() : 0;
+	if (AWB_TeamSpawnPoint* SpawnPoint = AWB_TeamSpawnPoint::FindForTeam(this, Team))
+	{
+		return SpawnPoint;
+	}
+	return Start;
+}
+
+void AWB_GameMode_Base::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
+{
+	Super::InitGame(MapName, Options, ErrorMessage);
+	const FString From = UGameplayStatics::ParseOption(Options, FromOption);
+	bArrivedFromHub = From == FromHub;
+	bArrivedFromMatch = From == FromMatch;
+}
+
+void AWB_GameMode_Base::InitGameState()
+{
+	Super::InitGameState();
+	// The GameState is new on each map: a match reached from the hub stays closed to arrivals; the hub reopens them (D5).
+	SetJoinLocked(bArrivedFromHub);
+}
+
+bool AWB_GameMode_Base::TravelToMatch(const FString& MapName)
+{
+	const FString MapPath = ResolveMapPath(MapName);
+	if (MapPath.IsEmpty())
+	{
+		UE_LOG(LogWBSessionTravel, Warning, TEXT("TravelToMatch: map '%s' not found, no travel."), *MapName);
+		return false;
+	}
+	if (!UWB_SessionRulesData::GetSessionRules())
+	{
+		return false;
+	}
+	SetJoinLocked(true);
+	AssignHumanTeams();
+	return StartSessionTravel(MapPath, FromHub);
+}
+
+bool AWB_GameMode_Base::ReturnToHub()
+{
+	const UWB_SessionRulesData* Rules = UWB_SessionRulesData::GetSessionRules();
+	if (!Rules)
+	{
+		return false;
+	}
+	if (Rules->HubMap.IsNull())
+	{
+		UE_LOG(LogWBSessionTravel, Warning, TEXT("ReturnToHub: DA_SessionRules HubMap is empty, no travel."));
+		return false;
+	}
+	return StartSessionTravel(Rules->HubMap.GetLongPackageName(), FromMatch);
+}
+
+bool AWB_GameMode_Base::StartSessionTravel(const FString& MapPath, const TCHAR* From)
+{
+	const UWB_SessionRulesData* Rules = UWB_SessionRulesData::GetSessionRules();
+	UWorld* World = GetWorld();
+	if (!Rules || !World)
+	{
+		return false;
+	}
+	if (Rules->TransitionMap.IsNull())
+	{
+		UE_LOG(LogWBSessionTravel, Warning, TEXT("DA_SessionRules TransitionMap is empty: the engine crosses an empty temporary world."));
+	}
+	// The engine reads its transition map from the project maps settings: the session rules are the only place that sets it.
+	GetMutableDefault<UGameMapsSettings>()->TransitionMap = Rules->TransitionMap.ToSoftObjectPath();
+
+	const FString URL = FString::Printf(TEXT("%s?%s=%s"), *MapPath, FromOption, From);
+	UE_LOG(LogWBSessionTravel, Log, TEXT("Session travel to %s."), *URL);
+	// Relative: the network clients follow the server and the session options (listen...) are kept; WBFrom replaces its previous value.
+	return World->ServerTravel(URL, false);
+}
+
+void AWB_GameMode_Base::AssignHumanTeams()
+{
+	const UWB_SessionRulesData* Rules = UWB_SessionRulesData::GetSessionRules();
+	const AGameStateBase* State = GameState;
+	if (!Rules || !State)
+	{
+		return;
+	}
+	constexpr int32 NumTeams = 2;
+	int32 Counts[NumTeams] = { 0, 0 };
+	int32 Turn = 0;
+	for (APlayerState* Player : State->PlayerArray)
+	{
+		AWB_PlayerState* WBPlayer = Cast<AWB_PlayerState>(Player);
+		if (!WBPlayer || WBPlayer->IsABot())
+		{
+			continue;
+		}
+		int32 Team = Turn % NumTeams;
+		if (Counts[Team] >= Rules->MaxPlayersPerTeam)
+		{
+			Team = 1 - Team;
+		}
+		if (Counts[Team] >= Rules->MaxPlayersPerTeam)
+		{
+			UE_LOG(LogWBSessionTravel, Warning, TEXT("D4: both teams are full (MaxPlayersPerTeam %d), %s gets no team."), Rules->MaxPlayersPerTeam, *WBPlayer->GetPlayerName());
+			WBPlayer->SetTeam(-1);
+			continue;
+		}
+		WBPlayer->SetTeam(Team);
+		++Counts[Team];
+		++Turn;
+		UE_LOG(LogWBSessionTravel, Log, TEXT("D4: %s -> team %d."), *WBPlayer->GetPlayerName(), Team);
+	}
+}
+
+APawn* AWB_GameMode_Base::SpawnDefaultPawnFor_Implementation(AController* NewPlayer, AActor* StartSpot)
+{
+	if (!Cast<AWB_TeamSpawnPoint>(StartSpot))
+	{
+		return Super::SpawnDefaultPawnFor_Implementation(NewPlayer, StartSpot);
+	}
+	UClass* PawnClass = GetDefaultPawnClassForController(NewPlayer);
+	const ACharacter* CharacterDefaults = PawnClass ? Cast<ACharacter>(PawnClass->GetDefaultObject()) : nullptr;
+	const float HalfHeight = CharacterDefaults && CharacterDefaults->GetCapsuleComponent() ? CharacterDefaults->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 0.f;
+	// 1 cm of clearance above the floor (technical, no gameplay effect): the roster puts the character exactly on its place afterwards.
+	const FTransform SpawnTransform(StartSpot->GetActorRotation(), StartSpot->GetActorLocation() + FVector(0.f, 0.f, HalfHeight + 1.f));
+
+	FActorSpawnParameters SpawnInfo;
+	SpawnInfo.Instigator = GetInstigator();
+	SpawnInfo.ObjectFlags |= RF_Transient;
+	SpawnInfo.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+	APawn* Pawn = GetWorld()->SpawnActor<APawn>(PawnClass, SpawnTransform, SpawnInfo);
+	if (!Pawn)
+	{
+		UE_LOG(LogWBSessionTravel, Warning, TEXT("Could not spawn %s at the team spawn point %s."), *GetNameSafe(PawnClass), *StartSpot->GetName());
+	}
+	return Pawn;
+}
+
+// ---- Match content ----
+
+UWB_BallType* AWB_GameMode_Base::PickMatchBallType() const
+{
+	if (!bArrivedFromHub)
+	{
+		// Legacy (D2, removed at H10): the choices of the old menu slots.
+		return UWB_BallSelectionSubsystem::PickMatchBallType(this);
+	}
+	TArray<UWB_BallType*> Chosen;
+	if (GameState)
+	{
+		for (APlayerState* Player : GameState->PlayerArray)
+		{
+			const AWB_PlayerState* WBPlayer = Cast<AWB_PlayerState>(Player);
+			if (WBPlayer && !WBPlayer->IsABot() && WBPlayer->GetChosenBall())
+			{
+				Chosen.Add(WBPlayer->GetChosenBall());
+			}
+		}
+	}
+	return Chosen.Num() > 0 ? Chosen[FMath::RandRange(0, Chosen.Num() - 1)] : nullptr;
+}
+
+FWB_PlayerLook AWB_GameMode_Base::PickBotLook() const
+{
+	const UWB_SessionRulesData* Rules = UWB_SessionRulesData::GetSessionRules();
+	if (!Rules)
+	{
+		return FWB_PlayerLook();
+	}
+	return Rules->BotLookPresets.Num() > 0 ? Rules->BotLookPresets[FMath::RandRange(0, Rules->BotLookPresets.Num() - 1)] : Rules->DefaultPlayerLook;
 }

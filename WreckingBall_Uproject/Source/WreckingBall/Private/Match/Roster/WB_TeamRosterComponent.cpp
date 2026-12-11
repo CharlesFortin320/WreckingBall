@@ -22,7 +22,9 @@
 #include "Match/Roster/WB_TeamSpawnPoint.h"
 #include "Match/WB_GoalkeeperSpawnComponent.h"
 #include "Match/WB_MatchPlaceTags.h"
+#include "Session/WB_GameMode_Base.h"
 #include "Session/WB_PlayerState.h"
+#include "Player/Look/WB_CharacterLookComponent.h"
 #include "Match/WB_TeamGoalComponent.h"
 #include "Match/WB_TeamLibrary.h"
 #include "Gym/WB_GymTags.h"
@@ -603,6 +605,14 @@ APawn* UWB_TeamRosterComponent::SpawnBotCharacter(int32 TeamIndex, const FGamepl
 		return nullptr;
 	}
 	Bot->Possess(Pawn);
+
+	// Bots have no PlayerState: their look comes from the session rules (preset), applied to the character directly.
+	const AWB_GameMode_Base* SessionGameMode = Cast<AWB_GameMode_Base>(GameMode);
+	UWB_CharacterLookComponent* Look = Pawn->FindComponentByClass<UWB_CharacterLookComponent>();
+	if (SessionGameMode && Look)
+	{
+		Look->ApplyLook(SessionGameMode->PickBotLook());
+	}
 	return Pawn;
 }
 

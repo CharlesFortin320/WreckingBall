@@ -7,6 +7,7 @@
 #include "WB_SessionRulesData.generated.h"
 
 class UWorld;
+class UWB_PassProfile;
 
 /**
  * Rules of a play session (devis fondations-hub, section 3.1): player caps, arrival and departure timings in the hub, travel maps.
@@ -54,6 +55,13 @@ public:
 	/** Seconds of the fade of a leaving player's character before it is removed (HM-08). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Session|Hub", meta = (ClampMin = "0", Units = "s"))
 	float LeaveFadeDuration = 1.f;
+
+	/**
+	 * Pass settings of every character in the hub (HM-10, DA_Pass_Hub): replaces the PassProfile of the character's UWB_PlayerCommandComponent
+	 * when it appears in the hub. Expected: bPassToAnyHuman on, aim assist on, no lift (flat free pass). Empty: the match pass stays, with a warning.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Session|Hub")
+	TObjectPtr<UWB_PassProfile> HubPassProfile;
 
 	/** Empty map crossed by the seamless travel between the hub and a match (Lv_Transition). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Session|Travel")

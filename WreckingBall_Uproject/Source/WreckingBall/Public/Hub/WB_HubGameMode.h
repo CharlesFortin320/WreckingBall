@@ -14,7 +14,8 @@ class AWB_PlayerState;
  * - Any other player (local or network client) appears at the AWB_HubEntryPoint: Hub.Presence.Entering (its inputs are blocked on its machine),
  *   "Ding dong!" on every machine, then after EntryAnnounceDelay a forced Dash toward the arrival point; after EntryDashDuration, Hub.Presence.Present.
  * - A leaving player (local or network): Hub.Presence.Leaving, its character fades out over LeaveFadeDuration, then is destroyed. No bot.
- * Timings: DA_SessionRules_Default. The travel to a match is added by the lot 6.
+ * - Back from a match (seamless travel, D5): every travelled player appears in the house (PlayerStarts), present at once, no door, no "Ding dong!".
+ * Timings: DA_SessionRules_Default.
  */
 UCLASS(Blueprintable)
 class WRECKINGBALL_API AWB_HubGameMode : public AWB_GameMode_Base
@@ -41,8 +42,15 @@ public:
 protected:
 	virtual AActor* ChoosePlayerStart_Implementation(AController* Player) override;
 	virtual void FinishRestartPlayer(AController* NewPlayer, const FRotator& StartRotation) override;
+	virtual void HandleSeamlessTravelPlayer(AController*& C) override;
 
 private:
+	/** True while a player brought by the seamless travel (back from a match) is set up: it appears in the house (D5). */
+	bool bRestartingTravelledPlayer = false;
+
+	/** Gives Pawn the hub pass (DA_SessionRules HubPassProfile): any human as target, flat free pass, never a character switch. */
+	void ApplyHubPassProfile(APawn* Pawn) const;
+
 	/** Entry sequence of a player at the front door (server). */
 	void StartEntry(AController* Player);
 	void DoEntryDash(TWeakObjectPtr<AController> Player);

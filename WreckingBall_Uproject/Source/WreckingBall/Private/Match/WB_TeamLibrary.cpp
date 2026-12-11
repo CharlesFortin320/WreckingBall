@@ -61,7 +61,7 @@ bool UWB_TeamLibrary::IsHumanControlled(const APawn* Pawn)
 	return Pawn && Cast<APlayerController>(Pawn->GetController()) != nullptr;
 }
 
-APawn* UWB_TeamLibrary::FindDirectionalAlly(const APawn* From, FVector Direction, bool bOnlyAIControlled, bool bExcludeGoalkeeper, float GoalkeeperPenalty)
+APawn* UWB_TeamLibrary::FindDirectionalAlly(const APawn* From, FVector Direction, bool bOnlyAIControlled, bool bExcludeGoalkeeper, float GoalkeeperPenalty, bool bAnyTeamHumansOnly)
 {
 	UWorld* World = From ? From->GetWorld() : nullptr;
 	if (!World)
@@ -81,7 +81,11 @@ APawn* UWB_TeamLibrary::FindDirectionalAlly(const APawn* From, FVector Direction
 	for (TActorIterator<APawn> It(World); It; ++It)
 	{
 		APawn* Candidate = *It;
-		if (Candidate == From || !AreTeammates(From, Candidate))
+		if (Candidate == From)
+		{
+			continue;
+		}
+		if (bAnyTeamHumansOnly ? !IsHumanControlled(Candidate) : !AreTeammates(From, Candidate))
 		{
 			continue;
 		}

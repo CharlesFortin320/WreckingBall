@@ -9,6 +9,7 @@
 #include "Hub/WB_HubEntryPoint.h"
 #include "Hub/WB_HubGameState.h"
 #include "Player/Command/WB_PlayerCommandComponent.h"
+#include "Player/Pass/WB_PassProfile.h"
 #include "Player/Look/WB_CharacterLookComponent.h"
 #include "Session/WB_PlayerState.h"
 #include "Session/WB_SessionRulesData.h"
@@ -53,7 +54,7 @@ bool AWB_HubGameMode::IsHostPlayerOne(const AController* Player) const
 
 AActor* AWB_HubGameMode::ChoosePlayerStart_Implementation(AController* Player)
 {
-	if (!IsHostPlayerOne(Player))
+	if (!IsHostPlayerOne(Player) && !bRestartingTravelledPlayer)
 	{
 		if (AWB_HubEntryPoint* EntryPoint = GetEntryPoint())
 		{
@@ -72,12 +73,36 @@ void AWB_HubGameMode::FinishRestartPlayer(AController* NewPlayer, const FRotator
 	{
 		return;
 	}
-	if (IsHostPlayerOne(NewPlayer) || !GetEntryPoint())
+	ApplyHubPassProfile(NewPlayer->GetPawn());
+	if (IsHostPlayerOne(NewPlayer) || bRestartingTravelledPlayer || !GetEntryPoint())
 	{
 		PlayerState->SetHubPresence(WBTags::Hub_Presence_Present);
 		return;
 	}
 	StartEntry(NewPlayer);
+}
+
+void AWB_HubGameMode::HandleSeamlessTravelPlayer(AController*& C)
+{
+	// Back from a match (D5): the pawn is spawned inside this call (HandleStartingNewPlayer), in the house.
+	TGuardValue<bool> TravelledGuard(bRestartingTravelledPlayer, true);
+	Super::HandleSeamlessTravelPlayer(C);
+}
+
+void AWB_HubGameMode::ApplyHubPassProfile(APawn* Pawn) const
+{
+	UWB_PlayerCommandComponent* Commands = Pawn ? Pawn->FindComponentByClass<UWB_PlayerCommandComponent>() : nullptr;
+	const UWB_SessionRulesData* Rules = UWB_SessionRulesData::GetSessionRules();
+	if (!Commands || !Rules)
+	{
+		return;
+	}
+	if (!Rules->HubPassProfile)
+	{
+		UE_LOG(LogWBHubGameMode, Warning, TEXT("DA_SessionRules: HubPassProfile is empty, %s keeps the match pass (teammates only)."), *Pawn->GetName());
+		return;
+	}
+	Commands->PassProfile = Rules->HubPassProfile;
 }
 
 void AWB_HubGameMode::StartEntry(AController* Player)

@@ -117,6 +117,17 @@ public:
 	UFUNCTION(BlueprintPure, Category = "PlayerCommand|Pass")
 	float GetPassCharge() const;
 
+	/**
+	 * Pass button pressed, without the match roster (hub): never switches character. Holding the ball: starts the charge
+	 * (PassProfile->bUseChargedPass), else passes at once toward the stick (RequestDirectionalPass). Returns true when something happened.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "PlayerCommand|Pass")
+	bool PressPass();
+
+	/** Pass button released, without the match roster (hub): sends the charged pass toward the stick (RequestDirectionalPass). Returns true when the ball left. */
+	UFUNCTION(BlueprintCallable, Category = "PlayerCommand|Pass")
+	bool ReleasePass();
+
 	/** True while the owner holds the ball (Player.Holding.Ball). */
 	UFUNCTION(BlueprintPure, Category = "PlayerCommand")
 	bool IsHoldingBall() const;

@@ -1,16 +1,18 @@
 #include "Ball/Spawn/WB_BallSpawnComponent.h"
 
-#include "Ball/Type/WB_BallSelectionSubsystem.h"
 #include "Ball/Type/WB_BallType.h"
 #include "Ball/WB_BallPossessionSubsystem.h"
 #include "Debug/WB_DebugTextSubsystem.h"
 #include "Engine/World.h"
 #include "Match/Roster/WB_TeamSpawnPoint.h"
 #include "Player/Command/WB_PlayerCommandComponent.h"
+#include "Session/WB_GameMode_Base.h"
 
 AActor* UWB_BallSpawnComponent::SpawnMatchBall()
 {
-	const UWB_BallType* BallType = UWB_BallSelectionSubsystem::PickMatchBallType(this);
+	// The session GameMode is the only place that decides the ball of the match (hub choices, or Legacy menu slots).
+	const AWB_GameMode_Base* SessionGameMode = GetWorld() ? GetWorld()->GetAuthGameMode<AWB_GameMode_Base>() : nullptr;
+	const UWB_BallType* BallType = SessionGameMode ? SessionGameMode->PickMatchBallType() : nullptr;
 	if (!BallType)
 	{
 		BallType = DefaultBallType;

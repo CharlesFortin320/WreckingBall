@@ -73,6 +73,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Pass|Aim", meta = (ClampMin = "0", ClampMax = "2"))
 	float GoalkeeperPassTargetPenalty = 0.f;
 
+	/**
+	 * Pass target choice without teams (hub, HM-10): the pass goes to any character controlled by a human, whatever its team; bots and
+	 * characters without a human are never a target. Off (default, match): teammates only.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Pass|Aim")
+	bool bPassToAnyHuman = false;
+
 	// ---- Charge: weak pass (tap) to full pass (full charge) ----
 
 	/**

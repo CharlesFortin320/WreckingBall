@@ -10,7 +10,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FWB_OnBallSpawned, AActor*, Ball);
 
 /**
  * Spawns the match ball at the kickoff spot (devis nettoyage-doublons, lot B). Lives on BP_SoccerGamemode, replaces the placed BP_SpawnManager.
- * The ball is drawn among the choices of the players (UWB_BallSelectionSubsystem), else DefaultBallType. Bind OnBallSpawned to make it the active ball.
+ * The ball is drawn among the choices of the players (AWB_GameMode_Base::PickMatchBallType), else DefaultBallType. Bind OnBallSpawned to make it the active ball.
  */
 UCLASS(ClassGroup = (WreckingBall), meta = (BlueprintSpawnableComponent))
 class WRECKINGBALL_API UWB_BallSpawnComponent : public UActorComponent

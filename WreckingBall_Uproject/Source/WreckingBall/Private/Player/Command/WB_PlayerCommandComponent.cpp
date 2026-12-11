@@ -367,7 +367,7 @@ bool UWB_PlayerCommandComponent::RequestDirectionalPass(FVector Direction, APawn
 	if (!PassProfile->bUsePassAimAssist)
 	{
 		// Legacy: the teammate best aligned with the stick, whatever the angle.
-		APawn* Receiver = UWB_TeamLibrary::FindDirectionalAlly(Owner, Direction, false, false, PassProfile->GoalkeeperPassTargetPenalty);
+		APawn* Receiver = UWB_TeamLibrary::FindDirectionalAlly(Owner, Direction, false, false, PassProfile->GoalkeeperPassTargetPenalty, PassProfile->bPassToAnyHuman);
 		if (!Receiver || !RequestPass(Receiver, Charge))
 		{
 			return false;
@@ -383,7 +383,7 @@ bool UWB_PlayerCommandComponent::RequestDirectionalPass(FVector Direction, APawn
 	}
 
 	// The best aligned teammate gets the pass only inside the cone.
-	if (APawn* Candidate = UWB_TeamLibrary::FindDirectionalAlly(Owner, Direction, false, false, PassProfile->GoalkeeperPassTargetPenalty))
+	if (APawn* Candidate = UWB_TeamLibrary::FindDirectionalAlly(Owner, Direction, false, false, PassProfile->GoalkeeperPassTargetPenalty, PassProfile->bPassToAnyHuman))
 	{
 		const FVector ToCandidate = (Candidate->GetActorLocation() - Owner->GetActorLocation()).GetSafeNormal2D();
 		if (FVector::DotProduct(ToCandidate, Direction) >= FMath::Cos(FMath::DegreesToRadians(PassProfile->PassAimAssistAngle)))
@@ -407,6 +407,39 @@ bool UWB_PlayerCommandComponent::RequestDirectionalPass(FVector Direction, APawn
 		return false;
 	}
 	return FirePass(nullptr, Velocity, Charge);
+}
+
+bool UWB_PlayerCommandComponent::PressPass()
+{
+	const APawn* Owner = Cast<APawn>(GetOwner());
+	if (!Owner || !IsHoldingBall())
+	{
+		return false;
+	}
+	if (BeginPassCharge())
+	{
+		return true;
+	}
+	APawn* Receiver = nullptr;
+	return RequestDirectionalPass(Owner->GetLastMovementInputVector(), Receiver, 0.f);
+}
+
+bool UWB_PlayerCommandComponent::ReleasePass()
+{
+	const APawn* Owner = Cast<APawn>(GetOwner());
+	if (!Owner || !IsChargingPass())
+	{
+		return false;
+	}
+	const float Charge = GetPassCharge();
+	CancelPassCharge();
+	// The ball was lost during the charge (Dash, steal): nothing to pass.
+	if (!IsHoldingBall())
+	{
+		return false;
+	}
+	APawn* Receiver = nullptr;
+	return RequestDirectionalPass(Owner->GetLastMovementInputVector(), Receiver, Charge);
 }
 
 void UWB_PlayerCommandComponent::SetFacingDirection(FVector WorldDirection)

@@ -33,7 +33,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Ball|Selection", meta = (WorldContext = "WorldContextObject"))
 	static void ResetSlotBallTypes(const UObject* WorldContextObject);
 
-	/** Ball of the match: one of the balls chosen by the slots, with equal chances. None when no slot has chosen. */
+	/**
+	 * Legacy (D2, removed at H10): one of the balls chosen by the old menu slots, with equal chances. None when no slot has chosen.
+	 * Called only by AWB_GameMode_Base::PickMatchBallType, the one place that decides the match ball: use that one.
+	 */
 	UFUNCTION(BlueprintCallable, Category = "Ball|Selection", meta = (WorldContext = "WorldContextObject"))
 	static UWB_BallType* PickMatchBallType(const UObject* WorldContextObject);
 
