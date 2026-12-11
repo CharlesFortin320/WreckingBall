@@ -3,10 +3,14 @@
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "Hub/Station/WB_HubStation_Base.h"
+#include "Hub/WB_HubGameMode.h"
 #include "Match/Roster/WB_TeamRosterComponent.h"
 #include "Player/Command/WB_PlayerCommandComponent.h"
 #include "Session/WB_GameMode_Base.h"
 #include "Session/WB_PlayerRequestComponent.h"
+#include "Session/WB_PlayerState.h"
+#include "Session/WB_SessionRulesData.h"
+#include "Session/WB_SessionTags.h"
 
 bool AWB_PlayerController::PressSwitchOrPass()
 {
@@ -57,4 +61,65 @@ void AWB_PlayerController::Destroyed()
 		UnPossess();
 	}
 	Super::Destroyed();
+}
+
+// ---- Hub entry walk ----
+
+void AWB_PlayerController::ClientWalkToEntryAnchor_Implementation(FVector_NetQuantize AnchorLocation)
+{
+	const UWB_SessionRulesData* Rules = UWB_SessionRulesData::GetSessionRules();
+	if (!Rules || !GetWorld())
+	{
+		// Without the session rules there is no walk: the control comes at once.
+		ServerEntryWalkDone();
+		return;
+	}
+	bEntryWalking = true;
+	EntryWalkAnchor = AnchorLocation;
+	EntryWalkEndTime = GetWorld()->GetTimeSeconds() + Rules->EntryWalkMaxDuration;
+}
+
+void AWB_PlayerController::PlayerTick(float DeltaTime)
+{
+	Super::PlayerTick(DeltaTime);
+	if (bEntryWalking)
+	{
+		TickEntryWalk();
+	}
+}
+
+void AWB_PlayerController::TickEntryWalk()
+{
+	APawn* ControlledPawn = GetPawn();
+	const AWB_PlayerState* WBPlayerState = GetPlayerState<AWB_PlayerState>();
+	const UWB_SessionRulesData* Rules = UWB_SessionRulesData::GetSessionRules();
+	// The walk belongs to the entry: it stops when the player is no longer entering (left, travelled).
+	if (!ControlledPawn || !WBPlayerState || !Rules || WBPlayerState->GetHubPresence() != WBTags::Hub_Presence_Entering
+		|| GetWorld()->GetTimeSeconds() >= EntryWalkEndTime)
+	{
+		EndEntryWalk();
+		return;
+	}
+	const FVector ToAnchor = (EntryWalkAnchor - ControlledPawn->GetActorLocation()) * FVector(1.0, 1.0, 0.0);
+	if (ToAnchor.Size() <= Rules->EntryWalkAcceptanceRadius)
+	{
+		EndEntryWalk();
+		return;
+	}
+	// bForce: the walk is not the player's input, it goes through while his inputs are blocked.
+	ControlledPawn->AddMovementInput(ToAnchor.GetSafeNormal(), 1.f, true);
+}
+
+void AWB_PlayerController::EndEntryWalk()
+{
+	bEntryWalking = false;
+	ServerEntryWalkDone();
+}
+
+void AWB_PlayerController::ServerEntryWalkDone_Implementation()
+{
+	if (AWB_HubGameMode* HubGameMode = GetWorld() ? GetWorld()->GetAuthGameMode<AWB_HubGameMode>() : nullptr)
+	{
+		HubGameMode->NotifyEntryWalkDone(this);
+	}
 }

@@ -9,8 +9,8 @@ class UBillboardComponent;
 
 /**
  * Front door of the hub (hub foundations, lot 4): placed outside, in front of the door. A player who arrives (any player but P1 of the host)
- * appears here, faces ArrivalPoint, then enters with a forced Dash toward it. One per hub map.
- * Editor preview: the arrow shows the Dash direction; drag the ArrivalPoint diamond to the spot inside the house.
+ * appears here, faces ArrivalPoint, enters with a forced Dash toward it, then walks on his own to ArrivalPoint before getting the control.
+ * One per hub map. Editor preview: the arrow shows the way in; drag the ArrivalPoint diamond to the spot inside the house.
  */
 UCLASS(Blueprintable)
 class WRECKINGBALL_API AWB_HubEntryPoint : public AActor
@@ -20,7 +20,10 @@ class WRECKINGBALL_API AWB_HubEntryPoint : public AActor
 public:
 	AWB_HubEntryPoint();
 
-	/** Spot inside the house the arrival Dash heads to, relative to this actor (drag the diamond in the viewport). Place it about one Dash away. */
+	/**
+	 * Anchor inside the house, relative to this actor (drag the diamond in the viewport): the arrival Dash heads to it, then the player walks
+	 * the rest of the way to it and gets the control there. Place it past the Dash end, out of the door's swing (about 3 m).
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hub|Entry", meta = (MakeEditWidget = "true"))
 	FVector ArrivalPoint = FVector(400.f, 0.f, 0.f);
 

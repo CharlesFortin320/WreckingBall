@@ -12,6 +12,7 @@
 #include "Player/Command/WB_PlayerCommandComponent.h"
 #include "Player/Pass/WB_PassProfile.h"
 #include "Player/Look/WB_CharacterLookComponent.h"
+#include "Session/WB_PlayerController.h"
 #include "Session/WB_PlayerState.h"
 #include "Session/WB_SessionRulesData.h"
 #include "Session/WB_SessionTags.h"
@@ -154,8 +155,39 @@ void AWB_HubGameMode::DoEntryDash(TWeakObjectPtr<AController> Player)
 	}
 
 	FTimerHandle Handle;
-	GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateUObject(this, &AWB_HubGameMode::FinishEntry, TWeakObjectPtr<AWB_PlayerState>(PlayerState)),
+	GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateUObject(this, &AWB_HubGameMode::StartEntryWalk, Player),
 		FMath::Max(Rules->EntryDashDuration, KINDA_SMALL_NUMBER), false);
+}
+
+void AWB_HubGameMode::StartEntryWalk(TWeakObjectPtr<AController> Player)
+{
+	AWB_PlayerState* PlayerState = Player.IsValid() ? Player->GetPlayerState<AWB_PlayerState>() : nullptr;
+	const UWB_SessionRulesData* Rules = UWB_SessionRulesData::GetSessionRules();
+	if (!PlayerState || !Rules)
+	{
+		return;
+	}
+	AWB_PlayerController* PlayerController = Cast<AWB_PlayerController>(Player.Get());
+	const AWB_HubEntryPoint* EntryPoint = GetEntryPoint();
+	if (!PlayerController || !EntryPoint)
+	{
+		// No anchor to walk to: the control is given at the Dash end.
+		FinishEntry(PlayerState);
+		return;
+	}
+
+	// The walk runs on the player's machine (its own movement input); it reports the arrival through NotifyEntryWalkDone.
+	PlayerController->ClientWalkToEntryAnchor(EntryPoint->GetArrivalLocation());
+
+	// Safety net on the server: the control is given back after EntryWalkMaxDuration even without the report (blocked path, lost client).
+	FTimerHandle Handle;
+	GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateUObject(this, &AWB_HubGameMode::FinishEntry, TWeakObjectPtr<AWB_PlayerState>(PlayerState)),
+		FMath::Max(Rules->EntryWalkMaxDuration, KINDA_SMALL_NUMBER), false);
+}
+
+void AWB_HubGameMode::NotifyEntryWalkDone(AController* Player)
+{
+	FinishEntry(Player ? Player->GetPlayerState<AWB_PlayerState>() : nullptr);
 }
 
 void AWB_HubGameMode::FinishEntry(TWeakObjectPtr<AWB_PlayerState> PlayerState)

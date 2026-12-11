@@ -52,6 +52,17 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Session|Hub", meta = (ClampMin = "0", Units = "s"))
 	float EntryAnnounceDelay = 0.8f;
 
+	/**
+	 * After the entry Dash, the arriving player walks on his own to the ArrivalPoint anchor of the AWB_HubEntryPoint, out of the door's swing,
+	 * then gets the control. Most seconds of that walk: past it, the control is given back where the player stands (blocked path).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Session|Hub", meta = (ClampMin = "0", Units = "s"))
+	float EntryWalkMaxDuration = 2.f;
+
+	/** Distance to the ArrivalPoint anchor (2D) at which the entry walk is over and the arriving player gets the control. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Session|Hub", meta = (ClampMin = "1", Units = "cm"))
+	float EntryWalkAcceptanceRadius = 30.f;
+
 	/** Seconds of the fade of a leaving player's character before it is removed (HM-08). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Session|Hub", meta = (ClampMin = "0", Units = "s"))
 	float LeaveFadeDuration = 1.f;

@@ -12,7 +12,9 @@ class AWB_PlayerState;
  * GameMode of the hub, the house (devis fondations-hub): base of BP_HubGameMode. Uses AWB_HubGameState.
  * - P1 of the host appears in the house (PlayerStart).
  * - Any other player (local or network client) appears at the AWB_HubEntryPoint: Hub.Presence.Entering (its inputs are blocked on its machine),
- *   "Ding dong!" on every machine, then after EntryAnnounceDelay a forced Dash toward the arrival point; after EntryDashDuration, Hub.Presence.Present.
+ *   "Ding dong!" on every machine, then after EntryAnnounceDelay a forced Dash toward the arrival anchor; after EntryDashDuration, a walk
+ *   to the anchor on the player's machine (AWB_PlayerController::ClientWalkToEntryAnchor); on arrival (or after EntryWalkMaxDuration),
+ *   Hub.Presence.Present.
  * - A leaving player (local or network): Hub.Presence.Leaving, its character fades out over LeaveFadeDuration, then is destroyed. No bot.
  * - Back from a match (seamless travel, D5): every travelled player appears in the house (PlayerStarts), present at once, no door, no "Ding dong!".
  * Timings: DA_SessionRules_Default.
@@ -37,6 +39,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Hub")
 	bool IsHostPlayerOne(const AController* Player) const;
 
+	/** Called (server) when the entry walk of Player is over, on arrival at the anchor: Player gets the control (Hub.Presence.Present). */
+	void NotifyEntryWalkDone(AController* Player);
+
 	virtual bool HandlePawnLeaving(AController* Exiting, APawn* LeavingPawn) override;
 
 	/** A leaving player also leaves the hub station it used (AWB_HubStation_Base). */
@@ -57,5 +62,6 @@ private:
 	/** Entry sequence of a player at the front door (server). */
 	void StartEntry(AController* Player);
 	void DoEntryDash(TWeakObjectPtr<AController> Player);
+	void StartEntryWalk(TWeakObjectPtr<AController> Player);
 	void FinishEntry(TWeakObjectPtr<AWB_PlayerState> PlayerState);
 };

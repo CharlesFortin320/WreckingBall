@@ -27,6 +27,30 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "PlayerController|Pass")
 	bool ReleaseSwitchOrPass();
 
+	/**
+	 * Hub entry (AWB_HubGameMode), on this player's machine: after the entry Dash, walks the pawn to AnchorLocation with its own movement
+	 * input (the player's inputs stay blocked), then tells the server (ServerEntryWalkDone). Stops after DA_SessionRules EntryWalkMaxDuration.
+	 */
+	UFUNCTION(Client, Reliable)
+	void ClientWalkToEntryAnchor(FVector_NetQuantize AnchorLocation);
+
+	virtual void PlayerTick(float DeltaTime) override;
+
 protected:
 	virtual void Destroyed() override;
+
+private:
+	/** End of the entry walk, sent by this player's machine: the hub GameMode gives the control. */
+	UFUNCTION(Server, Reliable)
+	void ServerEntryWalkDone();
+
+	/** Moves the pawn one frame toward EntryWalkAnchor; ends the walk on arrival or timeout. */
+	void TickEntryWalk();
+
+	/** Ends the entry walk and reports it to the server. */
+	void EndEntryWalk();
+
+	bool bEntryWalking = false;
+	FVector EntryWalkAnchor = FVector::ZeroVector;
+	double EntryWalkEndTime = 0.0;
 };
