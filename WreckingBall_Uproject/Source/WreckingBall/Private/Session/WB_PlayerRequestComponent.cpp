@@ -4,6 +4,7 @@
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
 #include "GameFramework/PlayerController.h"
+#include "Hub/Station/WB_HubStation_Base.h"
 #include "TimerManager.h"
 #include "Session/LocalPlayers/WB_LocalPlayersSubsystem.h"
 #include "Session/Profile/WB_ProfileSubsystem.h"
@@ -102,6 +103,21 @@ void UWB_PlayerRequestComponent::RequestSetLocalDisplayIndex(int32 DisplayIndex)
 	ServerSetLocalDisplayIndex(DisplayIndex);
 }
 
+void UWB_PlayerRequestComponent::RequestEnterStation(AWB_HubStation_Base* Station)
+{
+	ServerEnterStation(Station);
+}
+
+void UWB_PlayerRequestComponent::RequestLeaveStation()
+{
+	ServerLeaveStation();
+}
+
+void UWB_PlayerRequestComponent::RequestStationAction(FGameplayTag Action)
+{
+	ServerStationAction(Action);
+}
+
 // ---- Server side ----
 
 AWB_PlayerState* UWB_PlayerRequestComponent::GetServerPlayerState(const TCHAR* Request) const
@@ -147,4 +163,35 @@ void UWB_PlayerRequestComponent::ServerSetLocalDisplayIndex_Implementation(int32
 	{
 		PlayerState->SetLocalDisplayIndex(DisplayIndex);
 	}
+}
+
+void UWB_PlayerRequestComponent::ServerEnterStation_Implementation(AWB_HubStation_Base* Station)
+{
+	if (!Station)
+	{
+		UE_LOG(LogWBPlayerRequests, Warning, TEXT("RequestEnterStation refused: no station."));
+		return;
+	}
+	Station->TryEnter(GetPlayerController());
+}
+
+void UWB_PlayerRequestComponent::ServerLeaveStation_Implementation()
+{
+	AWB_PlayerState* PlayerState = GetServerPlayerState(TEXT("RequestLeaveStation"));
+	if (AWB_HubStation_Base* Station = AWB_HubStation_Base::FindStationOf(this, PlayerState))
+	{
+		Station->Leave(PlayerState);
+	}
+}
+
+void UWB_PlayerRequestComponent::ServerStationAction_Implementation(FGameplayTag Action)
+{
+	AWB_PlayerState* PlayerState = GetServerPlayerState(TEXT("RequestStationAction"));
+	AWB_HubStation_Base* Station = AWB_HubStation_Base::FindStationOf(this, PlayerState);
+	if (!Station)
+	{
+		UE_LOG(LogWBPlayerRequests, Warning, TEXT("RequestStationAction refused: %s uses no station."), *GetNameSafe(PlayerState));
+		return;
+	}
+	Station->HandleStationAction(PlayerState, Action);
 }

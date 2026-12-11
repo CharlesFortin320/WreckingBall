@@ -39,6 +39,9 @@ public:
 
 	virtual bool HandlePawnLeaving(AController* Exiting, APawn* LeavingPawn) override;
 
+	/** A leaving player also leaves the hub station it used (AWB_HubStation_Base). */
+	virtual void Logout(AController* Exiting) override;
+
 protected:
 	virtual AActor* ChoosePlayerStart_Implementation(AController* Player) override;
 	virtual void FinishRestartPlayer(AController* NewPlayer, const FRotator& StartRotation) override;

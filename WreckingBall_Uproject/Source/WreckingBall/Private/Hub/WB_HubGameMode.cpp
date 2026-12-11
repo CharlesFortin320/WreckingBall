@@ -8,6 +8,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Hub/WB_HubEntryPoint.h"
 #include "Hub/WB_HubGameState.h"
+#include "Hub/Station/WB_HubStation_Base.h"
 #include "Player/Command/WB_PlayerCommandComponent.h"
 #include "Player/Pass/WB_PassProfile.h"
 #include "Player/Look/WB_CharacterLookComponent.h"
@@ -166,6 +167,12 @@ void AWB_HubGameMode::FinishEntry(TWeakObjectPtr<AWB_PlayerState> PlayerState)
 }
 
 // ---- Departure ----
+
+void AWB_HubGameMode::Logout(AController* Exiting)
+{
+	AWB_HubStation_Base::RemoveFromAllStations(this, Exiting ? Exiting->GetPlayerState<AWB_PlayerState>() : nullptr);
+	Super::Logout(Exiting);
+}
 
 bool AWB_HubGameMode::HandlePawnLeaving(AController* Exiting, APawn* LeavingPawn)
 {

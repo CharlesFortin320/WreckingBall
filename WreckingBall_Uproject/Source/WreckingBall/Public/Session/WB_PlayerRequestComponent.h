@@ -2,11 +2,13 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "GameplayTagContainer.h"
 #include "Player/Look/WB_PlayerLook.h"
 #include "WB_PlayerRequestComponent.generated.h"
 
 class AWB_PlayerState;
 class APlayerController;
+class AWB_HubStation_Base;
 class UWB_BallType;
 
 /**
@@ -34,6 +36,18 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Requests")
 	void RequestSetLocalDisplayIndex(int32 DisplayIndex);
 
+	/** Asks the server to enter Station (hub). Refused when out of reach, already in a station, or the station is full for this machine. */
+	UFUNCTION(BlueprintCallable, Category = "Requests|Station")
+	void RequestEnterStation(AWB_HubStation_Base* Station);
+
+	/** Asks the server to leave the station this player uses. */
+	UFUNCTION(BlueprintCallable, Category = "Requests|Station")
+	void RequestLeaveStation();
+
+	/** Sends Action to the station this player uses (stations without a menu). */
+	UFUNCTION(BlueprintCallable, Category = "Requests|Station")
+	void RequestStationAction(FGameplayTag Action);
+
 	/** Sends the P1-P4 number, look and ball of the local save. Called at arrival; call it again after a manual change of the PlayerState. */
 	UFUNCTION(BlueprintCallable, Category = "Requests")
 	void SendLocalProfile();
@@ -50,6 +64,15 @@ protected:
 
 	UFUNCTION(Server, Reliable)
 	void ServerSetLocalDisplayIndex(int32 DisplayIndex);
+
+	UFUNCTION(Server, Reliable)
+	void ServerEnterStation(AWB_HubStation_Base* Station);
+
+	UFUNCTION(Server, Reliable)
+	void ServerLeaveStation();
+
+	UFUNCTION(Server, Reliable)
+	void ServerStationAction(FGameplayTag Action);
 
 private:
 	UFUNCTION()

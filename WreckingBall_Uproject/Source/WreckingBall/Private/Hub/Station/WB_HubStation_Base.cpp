@@ -1,0 +1,451 @@
+#include "Hub/Station/WB_HubStation_Base.h"
+
+#include "Components/BoxComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Engine/ChildConnection.h"
+#include "Engine/GameInstance.h"
+#include "Engine/LocalPlayer.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "Hub/Station/WB_HubStationData.h"
+#include "Net/UnrealNetwork.h"
+#include "Player/Command/WB_PlayerCommandComponent.h"
+#include "Session/LocalPlayers/WB_LocalPlayersSubsystem.h"
+#include "Session/WB_PlayerState.h"
+#include "Session/WB_SessionTags.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogWBHubStation, Log, All);
+
+AWB_HubStation_Base::AWB_HubStation_Base()
+{
+	PrimaryActorTick.bCanEverTick = false;
+	bReplicates = true;
+	bAlwaysRelevant = true;
+
+	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	SetRootComponent(Root);
+
+	InteractionZone = CreateDefaultSubobject<UBoxComponent>(TEXT("InteractionZone"));
+	InteractionZone->SetupAttachment(Root);
+	InteractionZone->SetCollisionProfileName(UCollisionProfile::CustomCollisionProfileName);
+	InteractionZone->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	InteractionZone->SetCollisionResponseToAllChannels(ECR_Ignore);
+	InteractionZone->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
+	InteractionZone->SetGenerateOverlapEvents(true);
+	InteractionZone->SetLineThickness(2.f);
+
+	CharacterAnchors = CreateDefaultSubobject<USceneComponent>(TEXT("CharacterAnchors"));
+	CharacterAnchors->SetupAttachment(Root);
+
+	CameraAnchor = CreateDefaultSubobject<USceneComponent>(TEXT("CameraAnchor"));
+	CameraAnchor->SetupAttachment(Root);
+}
+
+void AWB_HubStation_Base::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AWB_HubStation_Base, Users);
+}
+
+void AWB_HubStation_Base::BeginPlay()
+{
+	Super::BeginPlay();
+	const UGameInstance* GameInstance = GetGameInstance();
+	if (UWB_LocalPlayersSubsystem* LocalPlayers = GameInstance ? GameInstance->GetSubsystem<UWB_LocalPlayersSubsystem>() : nullptr)
+	{
+		// A local player who arrives while another one uses the station is blocked too.
+		LocalPlayers->OnLocalPlayersChanged.AddUniqueDynamic(this, &AWB_HubStation_Base::RefreshLocalUsers);
+	}
+}
+
+void AWB_HubStation_Base::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	const UGameInstance* GameInstance = GetGameInstance();
+	if (UWB_LocalPlayersSubsystem* LocalPlayers = GameInstance ? GameInstance->GetSubsystem<UWB_LocalPlayersSubsystem>() : nullptr)
+	{
+		LocalPlayers->OnLocalPlayersChanged.RemoveDynamic(this, &AWB_HubStation_Base::RefreshLocalUsers);
+	}
+	ReleaseLocalBlocks();
+	Super::EndPlay(EndPlayReason);
+}
+
+// ---- Queries ----
+
+bool AWB_HubStation_Base::IsUser(const APlayerState* PlayerState) const
+{
+	return PlayerState && Users.ContainsByPredicate([PlayerState](const FWB_HubStationUser& User) { return User.PlayerState == PlayerState; });
+}
+
+TArray<USceneComponent*> AWB_HubStation_Base::GetAnchors() const
+{
+	TArray<USceneComponent*> Anchors;
+	if (!CharacterAnchors)
+	{
+		return Anchors;
+	}
+	CharacterAnchors->GetChildrenComponents(false, Anchors);
+	Anchors.RemoveAll([](const USceneComponent* Anchor) { return Anchor == nullptr; });
+	Anchors.Sort([](const USceneComponent& A, const USceneComponent& B) { return A.GetName() < B.GetName(); });
+	if (Anchors.IsEmpty())
+	{
+		Anchors.Add(CharacterAnchors);
+	}
+	return Anchors;
+}
+
+int32 AWB_HubStation_Base::FindFreeAnchor() const
+{
+	const int32 AnchorCount = GetAnchors().Num();
+	for (int32 Index = 0; Index < AnchorCount; ++Index)
+	{
+		if (!Users.ContainsByPredicate([Index](const FWB_HubStationUser& User) { return User.AnchorIndex == Index; }))
+		{
+			return Index;
+		}
+	}
+	return INDEX_NONE;
+}
+
+AWB_HubStation_Base* AWB_HubStation_Base::FindStationOf(const UObject* WorldContext, const APlayerState* PlayerState)
+{
+	UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
+	if (!World || !PlayerState)
+	{
+		return nullptr;
+	}
+	for (TActorIterator<AWB_HubStation_Base> It(World); It; ++It)
+	{
+		if (It->IsUser(PlayerState))
+		{
+			return *It;
+		}
+	}
+	return nullptr;
+}
+
+AWB_HubStation_Base* AWB_HubStation_Base::FindStationInReach(const APawn* Pawn)
+{
+	if (!Pawn)
+	{
+		return nullptr;
+	}
+	TArray<AActor*> Overlapping;
+	Pawn->GetOverlappingActors(Overlapping, AWB_HubStation_Base::StaticClass());
+	AWB_HubStation_Base* Closest = nullptr;
+	float ClosestDistance = TNumericLimits<float>::Max();
+	for (AActor* Actor : Overlapping)
+	{
+		AWB_HubStation_Base* Station = Cast<AWB_HubStation_Base>(Actor);
+		if (!Station || !Station->InteractionZone || !Station->InteractionZone->IsOverlappingActor(Pawn))
+		{
+			continue;
+		}
+		const float Distance = FVector::DistSquared(Pawn->GetActorLocation(), Station->GetActorLocation());
+		if (Distance < ClosestDistance)
+		{
+			ClosestDistance = Distance;
+			Closest = Station;
+		}
+	}
+	return Closest;
+}
+
+UNetConnection* AWB_HubStation_Base::GetMachine(const APlayerController* PlayerController)
+{
+	if (!PlayerController || PlayerController->IsLocalController())
+	{
+		return nullptr;
+	}
+	UNetConnection* Connection = PlayerController->NetConnection;
+	if (const UChildConnection* Child = Cast<UChildConnection>(Connection))
+	{
+		return Child->Parent;
+	}
+	return Connection;
+}
+
+// ---- Server ----
+
+bool AWB_HubStation_Base::TryEnter(APlayerController* Requester)
+{
+	AWB_PlayerState* RequesterState = Requester ? Requester->GetPlayerState<AWB_PlayerState>() : nullptr;
+	if (!HasAuthority() || !RequesterState)
+	{
+		return false;
+	}
+	if (!StationData)
+	{
+		UE_LOG(LogWBHubStation, Warning, TEXT("%s: no StationData, entry of %s refused."), *GetName(), *GetNameSafe(RequesterState));
+		return false;
+	}
+	if (FindStationOf(this, RequesterState))
+	{
+		UE_LOG(LogWBHubStation, Log, TEXT("%s: %s already uses a station."), *GetName(), *GetNameSafe(RequesterState));
+		return false;
+	}
+	if (!InteractionZone->IsOverlappingActor(Requester->GetPawn()))
+	{
+		UE_LOG(LogWBHubStation, Log, TEXT("%s: %s is out of reach, entry refused."), *GetName(), *GetNameSafe(RequesterState));
+		return false;
+	}
+
+	// Users left the game without leaving the station: their place is free again.
+	Users.RemoveAll([](const FWB_HubStationUser& User) { return User.PlayerState == nullptr; });
+
+	const UNetConnection* Machine = GetMachine(Requester);
+	if (!StationData->bPullsAllLocalPlayers)
+	{
+		int32 SameMachineUsers = 0;
+		for (const FWB_HubStationUser& User : Users)
+		{
+			const APlayerController* UserController = User.PlayerState->GetPlayerController();
+			SameMachineUsers += (UserController && GetMachine(UserController) == Machine) ? 1 : 0;
+		}
+		if (SameMachineUsers >= StationData->MaxUsersPerMachine)
+		{
+			UE_LOG(LogWBHubStation, Log, TEXT("%s: %d user(s) of this machine already, entry of %s refused."), *GetName(), SameMachineUsers, *GetNameSafe(RequesterState));
+			return false;
+		}
+	}
+
+	const int32 RequesterAnchor = FindFreeAnchor();
+	if (RequesterAnchor == INDEX_NONE || !AddUser(Requester, RequesterAnchor))
+	{
+		UE_LOG(LogWBHubStation, Log, TEXT("%s: no free anchor, entry of %s refused."), *GetName(), *GetNameSafe(RequesterState));
+		return false;
+	}
+
+	if (StationData->bPullsAllLocalPlayers)
+	{
+		for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+		{
+			APlayerController* Other = It->Get();
+			const APlayerState* OtherState = Other ? Other->PlayerState.Get() : nullptr;
+			if (!Other || Other == Requester || !OtherState || GetMachine(Other) != Machine || FindStationOf(this, OtherState))
+			{
+				continue;
+			}
+			const int32 Anchor = FindFreeAnchor();
+			if (Anchor == INDEX_NONE)
+			{
+				UE_LOG(LogWBHubStation, Warning, TEXT("%s: no anchor left for %s."), *GetName(), *GetNameSafe(OtherState));
+				break;
+			}
+			AddUser(Other, Anchor);
+		}
+	}
+	RefreshLocalUsers();
+	return true;
+}
+
+bool AWB_HubStation_Base::AddUser(APlayerController* PlayerController, int32 AnchorIndex)
+{
+	AWB_PlayerState* PlayerState = PlayerController->GetPlayerState<AWB_PlayerState>();
+	const TArray<USceneComponent*> Anchors = GetAnchors();
+	if (!PlayerState || !Anchors.IsValidIndex(AnchorIndex))
+	{
+		return false;
+	}
+
+	if (ACharacter* Character = Cast<ACharacter>(PlayerController->GetPawn()))
+	{
+		// Rule of the hub pass: a held ball leaves first, toward the facing.
+		if (UWB_PlayerCommandComponent* Commands = Character->FindComponentByClass<UWB_PlayerCommandComponent>(); Commands && Commands->IsHoldingBall())
+		{
+			Commands->CancelPassCharge();
+			APawn* Receiver = nullptr;
+			Commands->RequestDirectionalPass(FVector::ZeroVector, Receiver, 0.f);
+		}
+		const USceneComponent* Anchor = Anchors[AnchorIndex];
+		const float HalfHeight = Character->GetCapsuleComponent() ? Character->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 0.f;
+		const FRotator Facing(0.f, Anchor->GetComponentRotation().Yaw, 0.f);
+		Character->SetActorLocationAndRotation(Anchor->GetComponentLocation() + FVector(0.f, 0.f, HalfHeight), Facing, false, nullptr, ETeleportType::TeleportPhysics);
+		if (UCharacterMovementComponent* Movement = Character->GetCharacterMovement())
+		{
+			Movement->StopMovementImmediately();
+			Movement->DisableMovement();
+		}
+	}
+
+	FWB_HubStationUser& User = Users.AddDefaulted_GetRef();
+	User.PlayerState = PlayerState;
+	User.AnchorIndex = AnchorIndex;
+	UE_LOG(LogWBHubStation, Log, TEXT("%s: %s entered at anchor %d."), *GetName(), *GetNameSafe(PlayerState), AnchorIndex);
+	OnStationEntered.Broadcast(PlayerState);
+	return true;
+}
+
+bool AWB_HubStation_Base::Leave(AWB_PlayerState* PlayerState)
+{
+	const int32 Index = Users.IndexOfByPredicate([PlayerState](const FWB_HubStationUser& User) { return User.PlayerState == PlayerState; });
+	if (!HasAuthority() || Index == INDEX_NONE)
+	{
+		return false;
+	}
+	const APlayerController* Controller = PlayerState->GetPlayerController();
+	RemoveUserAt(Index);
+
+	if (StationData && StationData->bPullsAllLocalPlayers && Controller)
+	{
+		// Brought in together, they leave together.
+		const UNetConnection* Machine = GetMachine(Controller);
+		for (int32 Other = Users.Num() - 1; Other >= 0; --Other)
+		{
+			const APlayerController* OtherController = Users[Other].PlayerState ? Users[Other].PlayerState->GetPlayerController() : nullptr;
+			if (OtherController && GetMachine(OtherController) == Machine)
+			{
+				RemoveUserAt(Other);
+			}
+		}
+	}
+	RefreshLocalUsers();
+	return true;
+}
+
+void AWB_HubStation_Base::RemoveUserAt(int32 Index)
+{
+	AWB_PlayerState* PlayerState = Users[Index].PlayerState;
+	Users.RemoveAt(Index);
+	const APlayerController* Controller = PlayerState ? PlayerState->GetPlayerController() : nullptr;
+	if (const ACharacter* Character = Controller ? Cast<ACharacter>(Controller->GetPawn()) : nullptr)
+	{
+		if (UCharacterMovementComponent* Movement = Character->GetCharacterMovement())
+		{
+			Movement->SetDefaultMovementMode();
+		}
+	}
+	UE_LOG(LogWBHubStation, Log, TEXT("%s: %s left."), *GetName(), *GetNameSafe(PlayerState));
+	OnStationLeft.Broadcast(PlayerState);
+}
+
+bool AWB_HubStation_Base::HandleStationAction(AWB_PlayerState* PlayerState, FGameplayTag Action)
+{
+	if (!HasAuthority() || !IsUser(PlayerState))
+	{
+		return false;
+	}
+	if (StationData && StationData->bHasMenu)
+	{
+		UE_LOG(LogWBHubStation, Warning, TEXT("%s has a menu: action %s refused (actions are for stations without a menu)."), *GetName(), *Action.ToString());
+		return false;
+	}
+	OnStationAction(PlayerState, Action);
+	return true;
+}
+
+void AWB_HubStation_Base::RemoveFromAllStations(const UObject* WorldContext, AWB_PlayerState* PlayerState)
+{
+	UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
+	if (!World || !PlayerState)
+	{
+		return;
+	}
+	for (TActorIterator<AWB_HubStation_Base> It(World); It; ++It)
+	{
+		It->Leave(PlayerState);
+	}
+}
+
+// ---- Local side ----
+
+void AWB_HubStation_Base::OnRep_Users()
+{
+	RefreshLocalUsers();
+}
+
+void AWB_HubStation_Base::RefreshLocalUsers()
+{
+	UGameInstance* GameInstance = GetGameInstance();
+	UWB_LocalPlayersSubsystem* LocalPlayers = GameInstance ? GameInstance->GetSubsystem<UWB_LocalPlayersSubsystem>() : nullptr;
+	if (!LocalPlayers || GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+
+	// Local players of this machine in the station now.
+	TArray<AWB_PlayerState*> LocalUsers;
+	for (const FWB_HubStationUser& User : Users)
+	{
+		const APlayerController* Controller = User.PlayerState ? User.PlayerState->GetPlayerController() : nullptr;
+		if (Controller && Controller->IsLocalController())
+		{
+			LocalUsers.Add(User.PlayerState);
+		}
+	}
+
+	for (const TWeakObjectPtr<AWB_PlayerState>& Known : KnownLocalUsers)
+	{
+		if (Known.IsValid() && !LocalUsers.Contains(Known.Get()))
+		{
+			if (APlayerController* Controller = Known->GetPlayerController())
+			{
+				Controller->SetIgnoreMoveInput(false);
+			}
+			if (!HasAuthority())
+			{
+				OnStationLeft.Broadcast(Known.Get());
+			}
+			OnLocalUserLeft(Known.Get());
+		}
+	}
+	for (AWB_PlayerState* LocalUser : LocalUsers)
+	{
+		if (!KnownLocalUsers.Contains(LocalUser))
+		{
+			if (APlayerController* Controller = LocalUser->GetPlayerController())
+			{
+				Controller->SetIgnoreMoveInput(true);
+			}
+			if (!HasAuthority())
+			{
+				OnStationEntered.Broadcast(LocalUser);
+			}
+			OnLocalUserEntered(LocalUser);
+		}
+	}
+	KnownLocalUsers.Reset();
+	for (AWB_PlayerState* LocalUser : LocalUsers)
+	{
+		KnownLocalUsers.Add(LocalUser);
+	}
+
+	// The other local players of this machine wait while one of them uses the station.
+	if (LocalUsers.IsEmpty())
+	{
+		ReleaseLocalBlocks();
+		return;
+	}
+	for (ULocalPlayer* LocalPlayer : GameInstance->GetLocalPlayers())
+	{
+		const APlayerController* Controller = LocalPlayer ? LocalPlayer->GetPlayerController(GetWorld()) : nullptr;
+		const bool bIsUser = Controller && LocalUsers.Contains(Controller->GetPlayerState<AWB_PlayerState>());
+		const bool bBlocked = BlockedLocalPlayers.Contains(LocalPlayer);
+		if (!bIsUser && !bBlocked)
+		{
+			LocalPlayers->PushInputBlock(LocalPlayer, WBTags::Input_Block_Station);
+			BlockedLocalPlayers.Add(LocalPlayer);
+		}
+		else if (bIsUser && bBlocked)
+		{
+			LocalPlayers->PopInputBlock(LocalPlayer, WBTags::Input_Block_Station);
+			BlockedLocalPlayers.Remove(LocalPlayer);
+		}
+	}
+}
+
+void AWB_HubStation_Base::ReleaseLocalBlocks()
+{
+	const UGameInstance* GameInstance = GetGameInstance();
+	UWB_LocalPlayersSubsystem* LocalPlayers = GameInstance ? GameInstance->GetSubsystem<UWB_LocalPlayersSubsystem>() : nullptr;
+	for (const TWeakObjectPtr<ULocalPlayer>& Blocked : BlockedLocalPlayers)
+	{
+		if (LocalPlayers && Blocked.IsValid())
+		{
+			LocalPlayers->PopInputBlock(Blocked.Get(), WBTags::Input_Block_Station);
+		}
+	}
+	BlockedLocalPlayers.Reset();
+}

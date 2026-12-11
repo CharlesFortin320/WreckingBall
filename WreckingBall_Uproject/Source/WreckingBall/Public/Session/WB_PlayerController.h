@@ -17,7 +17,8 @@ class WRECKINGBALL_API AWB_PlayerController : public APlayerController
 public:
 	/**
 	 * Switch / pass button pressed. In a match (UWB_TeamRosterComponent on the GameMode): the roster's SwitchOrPass (pass, or character switch).
-	 * Without a roster (hub): a pass only, never a character switch (UWB_PlayerCommandComponent::PressPass). Returns true when something happened.
+	 * Without a roster (hub): leaves the station the player uses, else enters the station in reach (AWB_HubStation_Base), else a pass only,
+	 * never a character switch (UWB_PlayerCommandComponent::PressPass). Returns true when something happened.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "PlayerController|Pass")
 	bool PressSwitchOrPass();

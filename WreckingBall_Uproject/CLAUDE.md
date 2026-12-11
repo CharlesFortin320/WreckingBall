@@ -127,7 +127,7 @@ L'outil Sort Level applique ces règles à partir de `DA_SortLevelRules`. Si le 
     - `04_Landscape` : le Landscape, ses volumes Runtime Virtual Texture et le foliage peint. Sort Level déplace les instances de foliage vers le foliage actor du sous-niveau Layout ;
     - `05_Decal` : les décals (lignes du terrain, taches…) ;
     - `06_Art` : les autres acteurs d'art (Skeletal Mesh Actors, Niagara Actors…).
-  - `01_Gameplay` : les éléments interactifs du jeu, chacun dans un sous-dossier descriptif numéroté : `00_GameModeSettings` (`BP_GymSettings`…), `01_Goal`, puis `02_Camera`, `03_Spawn`, `04_PlayArea` (dont `BP_FieldLayout`), etc.
+  - `01_Gameplay` : les éléments interactifs du jeu, chacun dans un sous-dossier descriptif numéroté : `00_GameModeSettings` (`BP_GymSettings`…), `01_Goal`, puis `02_Camera`, `03_Spawn`, `04_PlayArea` (dont `BP_FieldLayout`), `05_Ball`, `06_Station` (stations du hub), etc. Les `NavMeshBoundsVolume` vont dans `99_NavMesh` ; le `RecastNavMesh` reste ignoré par Sort Level.
   - `02_Light` : `01_Lighting` (lumières, Sky Light, Sky Atmosphere, brouillard…) et `02_PostProcess` (le Post Process Volume).
   - `99_Unsorted` : ce que Sort Level ne sait pas ranger. Il reste dans son niveau, avec un avertissement : à ranger à la main.
 - **Sous-niveaux** : un dossier racine de l'Outliner = un sous-niveau : `SubLv_<Map>_Layout` (`00_Layout`), `SubLv_<Map>_Gameplay` (`01_Gameplay`), `SubLv_<Map>_Light` (`02_Light`). D'autres pourront s'ajouter. Un ancien sous-niveau `_LD` se renomme `_Layout` : propose-le au lead quand tu en vois un.
