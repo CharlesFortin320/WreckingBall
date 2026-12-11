@@ -13,6 +13,7 @@
 #include "Tools/Gym/SWB_GymSelectorPanel.h"
 #include "Tools/LevelCreator/SWB_LevelCreatorPanel.h"
 #include "Tools/SortLevel/SWB_SortLevelPanel.h"
+#include "Tools/UIKit/SWB_UIKitPanel.h"
 
 #define LOCTEXT_NAMESPACE "WBToolRegistry"
 
@@ -46,6 +47,8 @@ namespace WBToolRegistry
 			LOCTEXT("FieldLayoutTip", "Tactical layout of the open map (BP_FieldLayout): Upper / Center / Lower bands and the zone of each team. Create, generate a default layout, validate, debug in Play."), EWB_ToolContext::OpenMap));
 		Tools.Add(Tool<SWB_CollectionsPanel>(WBToolIds::Collections, TEXT("Content"), LOCTEXT("Collections", "Collections"),
 			LOCTEXT("CollectionsTip", "Builds your local Content Browser collections from the collection tags (Collection.*) of the Blueprints, Data Assets and maps."), EWB_ToolContext::None));
+		Tools.Add(Tool<SWB_UIKitPanel>(WBToolIds::UIPalette, TEXT("Content"), LOCTEXT("UIPalette", "UI Palette"),
+			LOCTEXT("UIPaletteTip", "Copies the UI palette (DA_UIPalette) into the CommonUI text styles, button styles and the material instances of the UI kit."), EWB_ToolContext::None));
 		Tools.Add(Tool<SWB_RetargetPanel>(WBToolIds::Retarget, TEXT("Animation"), LOCTEXT("Retarget", "Retarget"),
 			LOCTEXT("RetargetTip", "Copies animations from one character to another: IK Rigs, retargeter, chain mapping, batch retarget and the touch-ups of the target character."), EWB_ToolContext::None));
 		Tools.Add(Tool<SWB_GymSelectorPanel>(WBToolIds::GymMode, TEXT("Gym"), LOCTEXT("GymMode", "Gym Mode"),

@@ -52,6 +52,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Team")
 	FWB_TeamDefinition NoTeam;
 
+	/**
+	 * Looks a team can choose in the hub before a match (HM-25, chantier H8): blue, red, green, yellow, purple, pink.
+	 * Not read by the match yet: Teams stays the look of team 0 and team 1 until the launch station applies the chosen ones.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Team|Hub")
+	TArray<FWB_TeamDefinition> ChoosableTeams;
+
 	/** Definition of TeamIndex. Returns false, and NoTeam in OutDefinition, when TeamIndex has no entry in Teams. */
 	UFUNCTION(BlueprintPure, Category = "Team", meta = (ReturnDisplayName = "Found"))
 	bool FindTeamDefinition(int32 TeamIndex, FWB_TeamDefinition& OutDefinition) const;

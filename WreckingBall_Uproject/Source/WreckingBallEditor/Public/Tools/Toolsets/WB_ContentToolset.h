@@ -118,4 +118,25 @@ public:
 	 */
 	UFUNCTION(meta = (AICallable), Category = "WB Tools|Blueprint Signatures")
 	static FWB_ToolResult ReplaceEnum(UBlueprint* Blueprint, UEnum* OldEnum, UEnum* NewEnum);
+
+	/** Lists the values of the CommonUI text styles, button styles and kit material instances that differ from the UI palette (DA_UIPalette). Changes nothing. */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|UI Palette")
+	static FWB_UIKitReport PreviewUIPalette();
+
+	/**
+	 * Writes the UI palette (Project Settings > Game > Wrecking Ball UI) into the text styles (TS_*), the button styles (BS_Toy_*) and the
+	 * material instances of the kit surfaces, then saves the changed assets. Run it after any change of DA_UIPalette.
+	 */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|UI Palette")
+	static FWB_UIKitReport ApplyUIPalette();
+
+	/**
+	 * Creates a composite Font (Runtime cache) from Font Faces, e.g. Font_UI_Body with Regular, SemiBold, ExtraBold (Python cannot fill
+	 * the typefaces of a font). Never overwrites an existing asset; saves the new one.
+	 * @param AssetPath Full asset path, e.g. /Game/Art/UI/Fonts/Font_UI_Body.
+	 * @param Typefaces One entry per typeface: Name (Regular...) and Face (a Font Face asset).
+	 * @return Success with the typefaces, or Error with the reason.
+	 */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|UI Palette")
+	static FWB_ToolResult CreateCompositeFont(const FString& AssetPath, const TArray<FWB_UIFontTypeface>& Typefaces);
 };

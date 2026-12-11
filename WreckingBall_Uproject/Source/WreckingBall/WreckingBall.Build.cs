@@ -30,6 +30,9 @@ public class WreckingBall : ModuleRules
 		PublicDependencyModuleNames.Add("UMG");
 		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore" });
 
+		// UI kit (devis main-menu-hub): UWB_UIPalette references the CommonUI text and button styles it fills (TS_*, BS_Toy_*).
+		PrivateDependencyModuleNames.Add("CommonUI");
+
 		// Soccer bots: AWB_SoccerAIController_Base derives from AAIController (public header), NavMesh paths,
 		// and the input device mapper to tell which local players have a gamepad (also gamepad <-> local player in UWB_LocalPlayersSubsystem).
 		PublicDependencyModuleNames.AddRange(new string[] { "AIModule", "GameplayTasks" });

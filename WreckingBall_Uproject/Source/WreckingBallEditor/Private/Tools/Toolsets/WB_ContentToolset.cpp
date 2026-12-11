@@ -77,3 +77,18 @@ FWB_ToolResult UWB_ContentToolset::ReplaceEnum(UBlueprint* Blueprint, UEnum* Old
 {
 	return UWB_BlueprintSignatureLibrary::ReplaceEnum(Blueprint, OldEnum, NewEnum);
 }
+
+FWB_UIKitReport UWB_ContentToolset::PreviewUIPalette()
+{
+	return UWB_UIKitLibrary::PreviewUIPalette();
+}
+
+FWB_UIKitReport UWB_ContentToolset::ApplyUIPalette()
+{
+	return UWB_UIKitLibrary::ApplyUIPalette();
+}
+
+FWB_ToolResult UWB_ContentToolset::CreateCompositeFont(const FString& AssetPath, const TArray<FWB_UIFontTypeface>& Typefaces)
+{
+	return UWB_UIKitLibrary::CreateCompositeFont(AssetPath, Typefaces);
+}

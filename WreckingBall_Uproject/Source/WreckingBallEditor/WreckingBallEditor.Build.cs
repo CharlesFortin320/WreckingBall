@@ -43,5 +43,7 @@ public class WreckingBallEditor : ModuleRules
 		// AI Inspector (devis outils de debug de l'IA): reads the field AI structs of the game module (AIModule types in their headers).
 		PublicDependencyModuleNames.Add("AIModule");
 		PrivateDependencyModuleNames.AddRange(new string[] { "AIGraph", "BehaviorTreeEditor", "Json", "GraphEditor" });
+		// WB Tools > Content > UI Palette (devis main-menu-hub): writes the CommonUI text and button styles of the UI kit.
+		PrivateDependencyModuleNames.Add("CommonUI");
 	}
 }

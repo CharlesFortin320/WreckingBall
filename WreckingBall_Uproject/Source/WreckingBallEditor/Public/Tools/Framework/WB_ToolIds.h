@@ -17,6 +17,7 @@ namespace WBToolIds
 	inline const FName Retarget(TEXT("WBTools_Retarget"));
 	inline const FName GymMode(TEXT("WBTools_Gym"));
 	inline const FName DebugKeys(TEXT("WBTools_DebugKeys"));
+	inline const FName UIPalette(TEXT("WBTools_UIPalette"));
 	inline const FName AIInspector(TEXT("WBTools_AIInspector"));
 	/** MCP-only tool (no panel): add or remove an interface on a Blueprint. */
 	inline const FName BlueprintInterfaces(TEXT("WBTools_BlueprintInterfaces"));
