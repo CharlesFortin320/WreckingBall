@@ -77,11 +77,26 @@ Pour `Set Timer by Event`, `Bind Event to …`, `Create Event` :
 - Le handle retourné (`Return Value`) va directement dans un `Set …Timer` placé à droite, sur la même ligne.
 - Contre-exemple à ne pas refaire : `OnSequenceFinished` à (0, 689) relié à `Bind Event to OnFinished` à (2021, 16), soit un fil rouge de 2000 px.
 
-### Modèle : animation par code (sans Timeline)
+### Quel temps pour quelle animation
 
-Si l'animation sert à plusieurs Blueprints ou tourne en continu dans le gameplay (ex. oscillation d'un destructible), elle va en C++, dans un composant (voir CLAUDE.md, section C++ : `UWB_WobbleComponent` en est l'exemple). Le modèle ci-dessous reste pour une animation propre à un seul Blueprint (UI, feedback ponctuel).
+Une animation suit l'un de deux temps :
+- le **temps du monde** : il s'arrête quand le jeu est en pause et ralentit avec `slomo` ;
+- le **temps réel** : il continue dans les deux cas.
 
-Pour une animation calculée image par image (secousse, rebond, déplacement de lettres…) :
+Les timers (`Set Timer by Event`), `Get World Delta Seconds` et le node `Time` d'un matériau suivent le temps du monde. Une animation d'UI qui les utilise se fige pendant la pause : la secousse de refus de `WBP_BaseButton` ne finissait jamais dans le menu pause.
+
+| Ce qui s'anime | Temps | Outil |
+|---|---|---|
+| **Widget** : transform, opacité, couleur, courbe fixe (pop, glisse, rebond, pulse) | réel | **Widget Animation** (UMG), jouée par `PlayAnimation`. Les courbes sont dans l'animation. Si la durée doit se régler dans un Data Asset, on passe `PlaybackSpeed` = durée de l'animation / durée voulue. |
+| **Widget** : animation procédurale (hasard, amplitude venue des données, confettis, suivi d'une position) | réel | **C++** : un lecteur en temps réel (`UWB_MotionPlayerComponent` ou `UWB_UILibrary`, devis motion et main-menu-hub). Le Blueprint appelle `Play…`, reçoit un dispatcher par image ou `OnFinished`, et applique la valeur. **Jamais de timer ni de `Get World Delta Seconds` dans un widget.** |
+| **Matériau d'UI** animé | réel | Paramètre scalaire `AnimTime` poussé par le widget sur son MID, jamais le node `Time`. |
+| **Acteur dans le monde** : feedback de gameplay (secousse d'un objet, rebond, ghosting) | monde | Le modèle par timer ci-dessous, ou un composant C++ s'il est partagé. Il doit s'arrêter en pause et suivre `slomo`. |
+
+### Modèle : animation par code (sans Timeline), acteurs seulement
+
+Ce modèle tourne sur le temps du monde : il sert aux **acteurs**, pas aux widgets (voir le tableau ci-dessus). Si l'animation sert à plusieurs Blueprints ou tourne en continu dans le gameplay (ex. oscillation d'un destructible), elle va en C++, dans un composant (voir CLAUDE.md, section C++ : `UWB_WobbleComponent` en est l'exemple). Le modèle ci-dessous reste pour une animation propre à un seul Blueprint d'acteur (feedback ponctuel).
+
+Pour une animation calculée image par image (secousse, rebond, déplacement…) :
 1. **`Play…Anim`** (ex. `PlayShakeAnim`) initialise l'état, puis lance un `Set Timer by Event` à **0,016 s, en boucle** (`Looping` = vrai), et stocke le handle.
 2. L'event **`…Step`** (ex. `ShakeAnimStep`) est branché sur la pin rouge et placé **juste sous le node `Set Timer by Event`**, pour garder le fil rouge court. Il avance le temps écoulé, applique la valeur, et arrête le timer (`Clear and Invalidate Timer by Handle`) quand l'animation est finie.
 3. **Les calculs mathématiques vont dans une fonction dédiée** (ex. `GetShakeOffset`), pure si possible. L'event `…Step` reste lisible : avancer le temps → appeler la fonction → appliquer le résultat → tester la fin.
@@ -200,7 +215,8 @@ Légende du projet (couleurs mesurées dans les BP de référence, avec Alpha 0.
 - [ ] Getters et `self` collés à leur pin, dupliqués si éloignés
 - [ ] Pas de reroute inutile ni superposé, pas de `MakeLiteral` restant
 - [ ] Fil rouge court : Custom Event juste sous le binding ou le timer, ou event relais
-- [ ] Animation par code : `Play…Anim` → timer 0,016 s en boucle → `…Step` juste dessous → maths dans une fonction
+- [ ] Animation de widget : Widget Animation, ou lecteur C++ en temps réel ; jamais de timer ni de `Get World Delta Seconds` dans un widget ; `AnimTime` sur les matériaux d'UI
+- [ ] Animation par code d'un acteur : `Play…Anim` → timer 0,016 s en boucle → `…Step` juste dessous → maths dans une fonction
 - [ ] BeginPlay court, la logique est dans des fonctions
 - [ ] Chaque variable dans une Category, avec une Description en anglais si son effet n'est pas évident
 - [ ] Nouvelle variable ou composant sur un acteur ou widget déjà placé : valeurs vérifiées sur les instances (`set_properties` si propriété C++)
@@ -212,4 +228,4 @@ Légende du projet (couleurs mesurées dans les BP de référence, avec Alpha 0.
 - [ ] Rapport concis ; Comments à poser (couleur par son nom + titre) ; Descriptions en tableau par Blueprint (Variable / fonction | Effet | Description en boîte de code)
 
 ---
-*Créé le 2026-11-01 à partir de l'analyse des positions de nodes de `BP_GenericCharacter`, `BP_SoccerPlayer`, `BP_MenuCinematicManager` et `BP_MenuCinematicTransition`. Section 7 ajoutée le 2026-11-01. Mise à jour du 2026-11-02 : leçons des autres conversations du projet (couleurs par leur nom, Descriptions en anglais, fonctions sans Comment, `reset_properties`, composants universels, animation par code, `self` dupliqué, leçons sur le DSL et limites des outils). Mise à jour du 2026-11-13 : format du rapport final (message concis, Descriptions en tableau par Blueprint) et pas de Comments sur les Blueprints de test temporaires. Mise à jour du 2026-11-15 (lot 9.5, faite dans le dépôt à la demande de l'utilisateur) : animation partagée en C++, instances déjà placées et `reset_properties`, nouvelles limites MCP, Descriptions C++. À mettre à jour uniquement dans la conversation dédiée à l'édition du guide.*
+*Créé le 2026-11-01 à partir de l'analyse des positions de nodes de `BP_GenericCharacter`, `BP_SoccerPlayer`, `BP_MenuCinematicManager` et `BP_MenuCinematicTransition`. Section 7 ajoutée le 2026-11-01. Mise à jour du 2026-11-02 : leçons des autres conversations du projet (couleurs par leur nom, Descriptions en anglais, fonctions sans Comment, `reset_properties`, composants universels, animation par code, `self` dupliqué, leçons sur le DSL et limites des outils). Mise à jour du 2026-11-13 : format du rapport final (message concis, Descriptions en tableau par Blueprint) et pas de Comments sur les Blueprints de test temporaires. Mise à jour du 2026-11-15 (lot 9.5, faite dans le dépôt à la demande de l'utilisateur) : animation partagée en C++, instances déjà placées et `reset_properties`, nouvelles limites MCP, Descriptions C++. Mise à jour du 2026-12-11 (devis main-menu-hub et motion, faite dans le dépôt à la demande du lead) : temps réel pour l'UI (Widget Animations, lecteur C++, `AnimTime`), le modèle par timer réservé aux acteurs. À mettre à jour uniquement dans la conversation dédiée à l'édition du guide.*
