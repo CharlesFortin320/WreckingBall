@@ -34,6 +34,44 @@ bool UWB_SoccerCameraProfile::ApplyCameraProfile(const UWB_SoccerCameraProfile* 
 	return true;
 }
 
+float UWB_SoccerCameraProfile::GetTransitionAlpha(float Time) const
+{
+	const float Duration = TransitionDuration;
+	if (Duration <= KINDA_SMALL_NUMBER || Time >= Duration)
+	{
+		return 1.f;
+	}
+	if (Time <= 0.f)
+	{
+		return 0.f;
+	}
+	float EaseIn = FMath::Max(TransitionEaseInTime, 0.f);
+	float EaseOut = FMath::Max(TransitionEaseOutTime, 0.f);
+	if (EaseIn + EaseOut > Duration)
+	{
+		const float Scale = Duration / (EaseIn + EaseOut);
+		EaseIn *= Scale;
+		EaseOut *= Scale;
+	}
+	// Speed profile: smoothstep ramp up to the cruise speed, constant, smoothstep ramp down. Each ramp covers half of what the cruise speed
+	// would in the same time, so the cruise speed that ends exactly at 1 is 1 / (Duration - (EaseIn + EaseOut) / 2).
+	// Integral of the smoothstep 3u^2 - 2u^3 from 0 to u: u^3 - u^4 / 2.
+	const float CruiseSpeed = 1.f / (Duration - 0.5f * (EaseIn + EaseOut));
+	if (Time < EaseIn)
+	{
+		const float U = Time / EaseIn;
+		return CruiseSpeed * EaseIn * (U * U * U - 0.5f * U * U * U * U);
+	}
+	const float CruiseEnd = Duration - EaseOut;
+	if (Time <= CruiseEnd)
+	{
+		return CruiseSpeed * (0.5f * EaseIn + (Time - EaseIn));
+	}
+	const float U = (Time - CruiseEnd) / EaseOut;
+	const float RampDown = U - (U * U * U - 0.5f * U * U * U * U);
+	return FMath::Clamp(CruiseSpeed * (0.5f * EaseIn + (CruiseEnd - EaseIn) + EaseOut * RampDown), 0.f, 1.f);
+}
+
 FVector UWB_SoccerCameraProfile::ComputeCameraTarget(const AActor* Ball, const USceneComponent* CameraView, FVector LastCarrierDirection, FVector& OutCarrierDirection) const
 {
 	OutCarrierDirection = FVector::ZeroVector;

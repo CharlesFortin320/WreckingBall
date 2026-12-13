@@ -4,7 +4,13 @@
 #include "Session/WB_GameMode_Base.h"
 #include "WB_HubGameMode.generated.h"
 
+class AActor;
+class APlayerStart;
 class AWB_HubEntryPoint;
+class UAnimSequenceBase;
+
+/** The camera move started by BeginWelcomeExit is over: the view is on the hub camera. */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FWB_HubWelcomeViewArrivedSignature);
 class AWB_HubGameState;
 class AWB_PlayerState;
 
@@ -17,8 +23,9 @@ class AWB_PlayerState;
  *   Hub.Presence.Present.
  * - A leaving player (local or network): Hub.Presence.Leaving, its character fades out over LeaveFadeDuration, then is destroyed. No bot.
  * - Back from a match (seamless travel, D5): every travelled player appears in the house (PlayerStarts), present at once, no door, no "Ding dong!".
- * - Welcome (option bStartWithWelcome, devis main-menu-hub lot A): at game start the hub is in Hub.Phase.Welcome, P1 has no character yet and
- *   sees the AWB_HubWelcomeCamera; the welcome UI calls EndWelcome once the logo is over, then P1 appears in the house. Never after a match.
+ * - Welcome (option bStartWithWelcome, devis main-menu-hub lots A and A2): at game start the hub is in Hub.Phase.Welcome. P1's character
+ *   appears at the PlayerStart tagged WelcomePlayerStartTag, its inputs off, holding WelcomePoseAnimation, seen by the AWB_HubWelcomeCamera.
+ *   Start pressed: BeginWelcomeExit (exit pose, camera hold then rise); OnWelcomeViewArrived: the UI shows the logo; the logo over: EndWelcome gives P1 the control. Never after a match.
  * Timings: DA_SessionRules_Default.
  */
 UCLASS(Blueprintable)
@@ -48,11 +55,59 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Hub|Welcome")
 	bool bStartWithWelcome = false;
 
+	/**
+	 * Pose P1's character holds in a loop during the welcome screen (AS_Welcome_Prone_Loop), played on the DefaultSlot of its Anim Blueprint
+	 * until EndWelcome. Empty: no pose (warning in the log).
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Hub|Welcome")
+	TObjectPtr<UAnimSequenceBase> WelcomePoseAnimation;
+
+	/**
+	 * Pose P1's character takes in a loop when Start is pressed (BeginWelcomeExit), held while the camera waits and rises (AS_Welcome_Idea_Loop).
+	 * Empty: P1 keeps WelcomePoseAnimation (warning in the log).
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Hub|Welcome")
+	TObjectPtr<UAnimSequenceBase> WelcomeExitPoseAnimation;
+
+	/** Seconds of the blend from the welcome pose to the exit pose, and from the exit pose back to the usual animations at EndWelcome. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Hub|Welcome", meta = (ClampMin = "0", Units = "Seconds"))
+	float WelcomePoseBlendTime = 0.25f;
+
+	/**
+	 * Progress in time (0 to 1) of the camera rise after Start at which OnWelcomeViewArrived fires and the logo shows: 0.75 = when 25% of the
+	 * move is left, 1 = once the camera has arrived. The start delay (camera hold) does not count.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Hub|Welcome", meta = (ClampMin = "0", ClampMax = "1"))
+	float WelcomeLogoTransitionProgress = 1.f;
+
+	/** PlayerStart Tag of the spot where P1's character lies during the welcome screen. Without such a PlayerStart: the usual one, with a warning. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Hub|Welcome")
+	FName WelcomePlayerStartTag = TEXT("Welcome");
+
 	/** True while the hub shows the welcome screen (Hub.Phase.Welcome). */
 	UFUNCTION(BlueprintPure, Category = "Hub|Welcome")
 	bool IsInWelcome() const;
 
-	/** Server only. Ends the welcome screen (called by the welcome UI after the logo): Hub.Phase.Free, P1 appears in the house with the hub camera. */
+	/**
+	 * Server only. Start pressed on the welcome screen (called by the welcome UI): the view of P1 moves smoothly from the
+	 * welcome camera to the hub camera (Camera|Transition settings of the hub camera's profile, start delay included); P1 takes
+	 * WelcomeExitPoseAnimation and keeps it until EndWelcome.
+	 */
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Hub|Welcome")
+	void BeginWelcomeExit();
+
+	/** Fired once after BeginWelcomeExit, when the camera rise of the held players reaches WelcomeLogoTransitionProgress: the welcome UI shows the logo. */
+	UPROPERTY(BlueprintAssignable, Category = "Hub|Welcome")
+	FWB_HubWelcomeViewArrivedSignature OnWelcomeViewArrived;
+
+	/** True once OnWelcomeViewArrived fired (the camera rise reached WelcomeLogoTransitionProgress). */
+	UFUNCTION(BlueprintPure, Category = "Hub|Welcome")
+	bool HasWelcomeViewArrived() const { return bWelcomeViewArrived; }
+
+	/**
+	 * Server only. Ends the welcome screen (called by the welcome UI after the logo): Hub.Phase.Free, P1's character leaves its pose and
+	 * gets its inputs back, once the camera move started by BeginWelcomeExit is over. Without BeginWelcomeExit before, the view cuts to the hub camera.
+	 */
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Hub|Welcome")
 	void EndWelcome();
 
@@ -76,11 +131,41 @@ private:
 	/** True while a player brought by the seamless travel (back from a match) is set up: it appears in the house (D5). */
 	bool bRestartingTravelledPlayer = false;
 
-	/** Players held without a character during the welcome screen (P1 of the host); they appear at EndWelcome. */
+	/** Players held in the welcome pose, inputs off, during the welcome screen (P1 of the host); released at EndWelcome. */
 	TArray<TWeakObjectPtr<APlayerController>> WelcomeHeldPlayers;
+
+	/** True once BeginWelcomeExit started the camera move of the held players. */
+	bool bWelcomeExitStarted = false;
 
 	/** Makes the AWB_HubWelcomeCamera the view of the held players (next frame, after their own camera set-up). */
 	void ApplyWelcomeView();
+
+	/** The PlayerStart tagged WelcomePlayerStartTag. None, with a warning, when the map has none. */
+	APlayerStart* FindWelcomePlayerStart() const;
+
+	/** Retries EndWelcome while a held player's camera is still moving. */
+	FTimerHandle EndWelcomeRetryTimer;
+
+	/** Watches the camera move started by BeginWelcomeExit, to fire OnWelcomeViewArrived when it is over. */
+	FTimerHandle WelcomeViewWatchTimer;
+
+	/** True once OnWelcomeViewArrived fired. */
+	bool bWelcomeViewArrived = false;
+
+	/** Fires OnWelcomeViewArrived once the camera rise of every held player reaches WelcomeLogoTransitionProgress. */
+	void CheckWelcomeViewArrived();
+
+	/** Player's character holds the welcome pose, its inputs off. */
+	void HoldWelcomePlayer(APlayerController* Player) const;
+
+	/** Plays Animation in a loop on the welcome pose slot of Player's character, blended in over BlendTime. */
+	void PlayWelcomePose(APlayerController* Player, UAnimSequenceBase* Animation, float BlendTime) const;
+
+	/** True while the camera of a held player is still holding or moving after BeginWelcomeExit. */
+	bool IsWelcomeCameraMoving() const;
+
+	/** Player's view goes to the hub camera: smooth move from From, or a hard cut when From is empty. */
+	void MoveToHubView(APlayerController* Player, AActor* From) const;
 
 	/** Gives Pawn the hub pass (DA_SessionRules HubPassProfile): any human as target, flat free pass, never a character switch. */
 	void ApplyHubPassProfile(APawn* Pawn) const;

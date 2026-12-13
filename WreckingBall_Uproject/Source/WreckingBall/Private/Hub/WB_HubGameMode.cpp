@@ -1,10 +1,15 @@
 #include "Hub/WB_HubGameMode.h"
 
+#include "Animation/AnimInstance.h"
+#include "Animation/AnimSequenceBase.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/Character.h"
 #include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerStart.h"
 #include "GameFramework/PlayerController.h"
 #include "Hub/WB_HubEntryPoint.h"
 #include "Hub/WB_HubGameState.h"
@@ -26,6 +31,15 @@ DEFINE_LOG_CATEGORY_STATIC(LogWBHubGameMode, Log, All);
 
 namespace
 {
+	/** Slot of the soccer character's Anim Blueprint that plays the welcome pose (full body, last node before the output). */
+	const FName WelcomePoseSlot = TEXT("DefaultSlot");
+
+	/** Loops of the welcome pose: far longer than any welcome screen (the pose is stopped by EndWelcome). */
+	constexpr int32 WelcomePoseLoopCount = 100000;
+
+	/** Seconds between two checks of the end of the welcome camera move (technical cadence). */
+	constexpr float WelcomeCameraCheckInterval = 0.05f;
+
 	TAutoConsoleVariable<bool> CVarSkipWelcome(
 		TEXT("WB.Hub.SkipWelcome"),
 		false,
@@ -101,14 +115,18 @@ void AWB_HubGameMode::PostSeamlessTravel()
 
 void AWB_HubGameMode::HandleStartingNewPlayer_Implementation(APlayerController* NewPlayer)
 {
-	if (IsInWelcome() && IsHostPlayerOne(NewPlayer))
+	const bool bHeldForWelcome = IsInWelcome() && IsHostPlayerOne(NewPlayer);
+	if (bHeldForWelcome)
 	{
-		// No character during the welcome screen: P1 appears at EndWelcome.
+		// The character appears at the welcome spot (ChoosePlayerStart), in its pose, inputs off, until EndWelcome.
 		WelcomeHeldPlayers.AddUnique(NewPlayer);
-		GetWorldTimerManager().SetTimerForNextTick(this, &AWB_HubGameMode::ApplyWelcomeView);
-		return;
 	}
 	Super::HandleStartingNewPlayer_Implementation(NewPlayer);
+	if (bHeldForWelcome)
+	{
+		HoldWelcomePlayer(NewPlayer);
+		GetWorldTimerManager().SetTimerForNextTick(this, &AWB_HubGameMode::ApplyWelcomeView);
+	}
 }
 
 void AWB_HubGameMode::ApplyWelcomeView()
@@ -132,14 +150,129 @@ void AWB_HubGameMode::ApplyWelcomeView()
 	}
 }
 
+APlayerStart* AWB_HubGameMode::FindWelcomePlayerStart() const
+{
+	for (TActorIterator<APlayerStart> It(GetWorld()); It; ++It)
+	{
+		if (It->PlayerStartTag == WelcomePlayerStartTag)
+		{
+			return *It;
+		}
+	}
+	UE_LOG(LogWBHubGameMode, Warning, TEXT("The hub map has no PlayerStart tagged %s: P1 lies at the usual PlayerStart during the welcome screen."),
+		*WelcomePlayerStartTag.ToString());
+	return nullptr;
+}
+
+void AWB_HubGameMode::HoldWelcomePlayer(APlayerController* Player) const
+{
+	APawn* Pawn = Player ? Player->GetPawn() : nullptr;
+	if (!Pawn)
+	{
+		return;
+	}
+	// Only the character's inputs: the controller keeps its own (the welcome UI and the settings screen need them).
+	Pawn->DisableInput(Player);
+
+	if (!WelcomePoseAnimation)
+	{
+		UE_LOG(LogWBHubGameMode, Warning, TEXT("%s: WelcomePoseAnimation is empty, P1 stands during the welcome screen."), *GetName());
+		return;
+	}
+	PlayWelcomePose(Player, WelcomePoseAnimation, 0.f);
+}
+
+void AWB_HubGameMode::PlayWelcomePose(APlayerController* Player, UAnimSequenceBase* Animation, float BlendTime) const
+{
+	const ACharacter* Character = Player ? Cast<ACharacter>(Player->GetPawn()) : nullptr;
+	UAnimInstance* AnimInstance = Character && Character->GetMesh() ? Character->GetMesh()->GetAnimInstance() : nullptr;
+	if (AnimInstance && Animation)
+	{
+		AnimInstance->PlaySlotAnimationAsDynamicMontage(Animation, WelcomePoseSlot, BlendTime, BlendTime, 1.f, WelcomePoseLoopCount);
+	}
+}
+
+bool AWB_HubGameMode::IsWelcomeCameraMoving() const
+{
+	for (const TWeakObjectPtr<APlayerController>& Player : WelcomeHeldPlayers)
+	{
+		const AWB_SoccerCameraManager_Base* CameraManager = Player.IsValid() ? Cast<AWB_SoccerCameraManager_Base>(Player->PlayerCameraManager) : nullptr;
+		if (CameraManager && CameraManager->IsTransitionRunning())
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+void AWB_HubGameMode::MoveToHubView(APlayerController* Player, AActor* From) const
+{
+	AWB_SoccerCameraManager_Base* CameraManager = Cast<AWB_SoccerCameraManager_Base>(Player->PlayerCameraManager);
+	if (!CameraManager || !CameraManager->StartTransitionToSharedCamera(From))
+	{
+		// No shared camera: the character is the view.
+		Player->SetViewTarget(Player->GetPawn());
+	}
+}
+
+void AWB_HubGameMode::BeginWelcomeExit()
+{
+	if (!IsInWelcome() || bWelcomeExitStarted)
+	{
+		return;
+	}
+	bWelcomeExitStarted = true;
+	if (!WelcomeExitPoseAnimation)
+	{
+		UE_LOG(LogWBHubGameMode, Warning, TEXT("%s: WelcomeExitPoseAnimation is empty, P1 keeps the welcome pose after Start."), *GetName());
+	}
+	AWB_HubWelcomeCamera* WelcomeCamera = AWB_HubWelcomeCamera::FindWelcomeCamera(this);
+	for (const TWeakObjectPtr<APlayerController>& Player : WelcomeHeldPlayers)
+	{
+		if (Player.IsValid())
+		{
+			PlayWelcomePose(Player.Get(), WelcomeExitPoseAnimation, WelcomePoseBlendTime);
+			MoveToHubView(Player.Get(), WelcomeCamera);
+		}
+	}
+	GetWorldTimerManager().SetTimer(WelcomeViewWatchTimer, this, &AWB_HubGameMode::CheckWelcomeViewArrived, WelcomeCameraCheckInterval, true);
+}
+
+void AWB_HubGameMode::CheckWelcomeViewArrived()
+{
+	for (const TWeakObjectPtr<APlayerController>& Player : WelcomeHeldPlayers)
+	{
+		const AWB_SoccerCameraManager_Base* CameraManager = Player.IsValid() ? Cast<AWB_SoccerCameraManager_Base>(Player->PlayerCameraManager) : nullptr;
+		if (CameraManager && CameraManager->GetTransitionProgress() < WelcomeLogoTransitionProgress)
+		{
+			return;
+		}
+	}
+	GetWorldTimerManager().ClearTimer(WelcomeViewWatchTimer);
+	if (!bWelcomeViewArrived)
+	{
+		bWelcomeViewArrived = true;
+		OnWelcomeViewArrived.Broadcast();
+	}
+}
+
 void AWB_HubGameMode::EndWelcome()
 {
 	if (!IsInWelcome())
 	{
 		return;
 	}
+	// P1 keeps its pose until the camera has finished its move (start delay included), then gets the control.
+	if (IsWelcomeCameraMoving())
+	{
+		GetWorldTimerManager().SetTimer(EndWelcomeRetryTimer, this, &AWB_HubGameMode::EndWelcome, WelcomeCameraCheckInterval, false);
+		return;
+	}
+	GetWorldTimerManager().ClearTimer(EndWelcomeRetryTimer);
 	GetHubGameState()->SetHubPhase(WBTags::Hub_Phase_Free);
 
+	const bool bViewAlreadyMoved = bWelcomeExitStarted;
+	bWelcomeExitStarted = false;
 	TArray<TWeakObjectPtr<APlayerController>> HeldPlayers = MoveTemp(WelcomeHeldPlayers);
 	for (const TWeakObjectPtr<APlayerController>& Player : HeldPlayers)
 	{
@@ -147,12 +280,23 @@ void AWB_HubGameMode::EndWelcome()
 		{
 			continue;
 		}
-		RestartPlayer(Player.Get());
-		// The possession made the character the view: the hub view is the shared camera when the camera manager has one.
-		const AWB_SoccerCameraManager_Base* CameraManager = Cast<AWB_SoccerCameraManager_Base>(Player->PlayerCameraManager);
-		if (AWB_SoccerCamera_Base* SharedCamera = CameraManager ? CameraManager->GetSharedCamera() : nullptr)
+		APawn* Pawn = Player->GetPawn();
+		if (!Pawn)
 		{
-			Player->SetViewTarget(SharedCamera);
+			// The character could not appear during the welcome screen (no room at the spot...): it appears now.
+			RestartPlayer(Player.Get());
+			MoveToHubView(Player.Get(), nullptr);
+			continue;
+		}
+		const ACharacter* Character = Cast<ACharacter>(Pawn);
+		if (UAnimInstance* AnimInstance = Character && Character->GetMesh() ? Character->GetMesh()->GetAnimInstance() : nullptr)
+		{
+			AnimInstance->StopSlotAnimation(WelcomePoseBlendTime, WelcomePoseSlot);
+		}
+		Pawn->EnableInput(Player.Get());
+		if (!bViewAlreadyMoved)
+		{
+			MoveToHubView(Player.Get(), nullptr);
 		}
 	}
 }
@@ -161,6 +305,13 @@ void AWB_HubGameMode::EndWelcome()
 
 AActor* AWB_HubGameMode::ChoosePlayerStart_Implementation(AController* Player)
 {
+	if (IsInWelcome() && IsHostPlayerOne(Player))
+	{
+		if (APlayerStart* WelcomeStart = FindWelcomePlayerStart())
+		{
+			return WelcomeStart;
+		}
+	}
 	if (!IsHostPlayerOne(Player) && !bRestartingTravelledPlayer)
 	{
 		if (AWB_HubEntryPoint* EntryPoint = GetEntryPoint())

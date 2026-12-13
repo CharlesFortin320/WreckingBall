@@ -79,6 +79,32 @@ public:
 	float CarrierDirectionSmoothing = 3.f;
 
 	/**
+	 * Duration in seconds of the smooth move from another view to this camera (AWB_SoccerCameraManager_Base::StartTransitionToSharedCamera),
+	 * e.g. from the welcome camera to the hub camera after Start. The move accelerates, keeps a constant speed, then slows down. 0 = hard cut.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera|Transition", meta = (ClampMin = "0", Units = "Seconds"))
+	float TransitionDuration = 3.f;
+
+	/** Transition: seconds the view holds on the starting view (e.g. the welcome pose) before the move begins. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera|Transition", meta = (ClampMin = "0", Units = "Seconds"))
+	float TransitionStartDelay = 0.f;
+
+	/** Transition: seconds spent accelerating smoothly up to the constant speed. Ease-in + ease-out longer than the duration are scaled down to fit. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera|Transition", meta = (ClampMin = "0", Units = "Seconds"))
+	float TransitionEaseInTime = 0.8f;
+
+	/** Transition: seconds spent slowing down smoothly before the camera stops on its target. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera|Transition", meta = (ClampMin = "0", Units = "Seconds"))
+	float TransitionEaseOutTime = 1.2f;
+
+	/**
+	 * Progress (0 to 1) of a transition Time seconds after the move begins (after TransitionStartDelay): smooth acceleration during TransitionEaseInTime, constant speed,
+	 * smooth deceleration during TransitionEaseOutTime, 1 at TransitionDuration.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Camera", meta = (ReturnDisplayName = "Alpha"))
+	float GetTransitionAlpha(float Time) const;
+
+	/**
 	 * Point the camera should frame this frame (call every tick, then interpolate toward it with BallFollowSpeed).
 	 * Ball free: the ball. Ball held: the middle of the ball and its carrier, moved so it sits in the screen third opposite to where the carrier goes.
 	 * CameraView: the camera component (gives the screen axes). LastCarrierDirection: the OutCarrierDirection of the previous frame (keep it in a variable).

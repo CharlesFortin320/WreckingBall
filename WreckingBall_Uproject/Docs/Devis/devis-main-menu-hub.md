@@ -217,7 +217,7 @@ Relevé du 2026-12-11 : les bases `WBP_Base*` datent de la migration CommonUI (2
 | Interaction | Start / Entrée / A : lance la séquence ; ≡ ou X : `WBP_SettingsScreen` ; Échap : confirmation Quitter. La **première manette qui appuie** devient P1 (HM-02). |
 | Animation | « Appuie sur Start » : pulse 1→1,07, 1,4 s, ease-in-out, en boucle. |
 | `WBP_AccueilLogo` | Après Start : « WRECKING / BALL » en jaune `Highlight`, contour 5 px, ombre 14 px. Courbe : scale **0,0001 → 1** (22 % de 3 s, `cubic-bezier(.2,1.4,.4,1)`) → **0,95** → tient → fondu (80–92 %). Rayons `MI_UI_LogoBurst` derrière (option). Son « wham ». |
-| Enchaînement | Fin du logo → **montée caméra** vers le hub (H3, `DA_HubCameraProfile_Default`) ; l'UI de l'accueil se `Collapse` ; chargement de la sauvegarde (`UWB_ProfileSubsystem`) pendant le logo. |
+| Enchaînement | Start → pose « eurêka » et caméra fixe, puis **montée caméra** vers le hub ; le logo s'affiche pendant la fin de la montée (voir A2) ; l'UI de l'accueil se `Collapse` ; chargement de la sauvegarde (`UWB_ProfileSubsystem`) pendant le logo. |
 | Splash studio (ajout du lot A) | `WBP_StudioSplash` avant l'accueil : texte temporaire « Muffin Top Studio presents » (`Accueil.StudioPresents`) sur fond noir, fondu d'entrée, tenue, fondu de sortie ; une touche le passe. À remplacer par les assets de l'écran titre quand ils seront prêts. |
 
 **Livré par le lot A (2026-12-13)** : l'accueil vit dans la map du hub (`LV_999_Hub`), phase `Hub.Phase.Welcome` ; le jeu démarre dessus (`bStartWithWelcome` sur `BP_HubGameMode`, `WB.Hub.SkipWelcome` pour le sauter en test). P1 attend sans personnage, vu par une caméra d'accueil (`AWB_HubWelcomeCamera`, cadrage provisoire). Touches retenues : Start (≡), Entrée, A ou Espace lancent la séquence ; **X** ouvre les réglages ; **B** ou Échap ouvrent la confirmation Quitter. Le passage à la caméra du hub est une **coupe franche** à la fin du logo. Durées dans `DA_UIMotion_Hub` (catégorie Welcome).
@@ -228,9 +228,22 @@ Relevé du 2026-12-11 : les bases `WBP_Base*` datent de la migration CommonUI (2
 | Joueuse dans le décor | Pendant l'accueil, on voit le personnage de P1 **couché sur le ventre, appuyé sur les coudes, les genoux repliés vers l'arrière**, cadré par la caméra d'accueil. Pose d'une image, faite avec la chaîne des animations provisoires ; jouée en boucle pendant l'accueil. |
 | Vrai personnage ou proxy | Recommandé : le **vrai personnage de P1**, apparu dès l'accueil sur un point d'accueil de la map, commandes coupées, puis rendu à P1 à la fin. Un proxy est permis (accord du lead) **seulement si l'échange est invisible** : même position, même pose, même image, sans clignotement, même pendant le mouvement de caméra. |
 | Montée caméra | Quand on appuie sur Start et que le logo s'affiche, la caméra passe **en douceur** de la caméra d'accueil à la caméra top-down du hub (blend natif `SetViewTargetWithBlend`), au lieu de la coupe franche. |
-| Réglages | Durée et courbe de la montée dans `DA_HubCameraProfile_Default` (H3). H3 n'existant pas encore, A2 crée la classe de profil avec ces seuls champs ; H3 la complètera. Aucune valeur dans le code. |
+| Réglages | ~~Durée et courbe de la montée dans `DA_HubCameraProfile_Default` (H3)~~ — remplacé par décision du lead : réglages dans `UWB_SoccerCameraProfile` (catégorie Camera\|Transition, `DA_SoccerCamera_Default`), voir « Livré par le sous-lot A2 ». Aucune valeur dans le code. |
 | Fin de la pose | Le personnage quitte la pose quand P1 reprend la main (coupe pour l'instant ; une animation « se relever » pourra s'ajouter). |
 | C++ ou Blueprint | C++ : apparition de P1 pendant l'accueil et montée caméra (`AWB_HubGameMode`, une seule compilation), classe du profil caméra. Blueprint et assets : la pose, son branchement dans l'Anim Blueprint ou un montage, le point d'accueil dans la map. |
+
+**Livré par le sous-lot A2 (2026-12-13, validé par le lead)**
+| Élément | Livré |
+|---|---|
+| Pose couchée | `AS_Welcome_Prone_Loop` (`/Game/Art/Character/Soccer/Animation`), jouée en boucle sur le `DefaultSlot` de `ABP_SoccerCharacter` (montage dynamique, sans asset de montage). Réglage : `WelcomePoseAnimation` sur `BP_HubGameMode`. |
+| Vrai personnage | Le **vrai personnage de P1** apparaît dès l'accueil au `PlayerStart` tagué `Welcome` (`PlayerStart_Welcome`, `SubLv_999_Hub_Gameplay`, cadrage provisoire), commandes du personnage coupées (pas celles du PlayerController). Pas de proxy, donc aucun échange à cacher. |
+| Pose au Start (ajout du lead) | Au Start, P1 passe en pose « eurêka » à genoux, **bras gauche levé** sur le côté, bassin incliné, tête penchée vers le bras : `AS_Welcome_Idea_Loop`. Réglages : `WelcomeExitPoseAnimation` et `WelcomePoseBlendTime` (0,25 s, fondu d'entrée et de sortie) sur `BP_HubGameMode`. |
+| Enchaînement retenu | Start → pose eurêka, caméra **fixe 1 s** → montée de 3 s (accélération, vitesse constante, décélération) → logo « Wrecking Ball » à **75 % de la montée** → fin du logo → P1 reprend la main (jamais avant la fin de la montée). |
+| Montée caméra | **Pas de nouvelle classe de profil** (décision du lead) : la montée vit dans le système caméra existant. `AWB_SoccerCameraManager_Base::StartTransitionToSharedCamera` et `GetTransitionProgress` ; réglages dans `UWB_SoccerCameraProfile`, catégorie Camera\|Transition (`DA_SoccerCamera_Default`) : `TransitionStartDelay` 1 s, `TransitionDuration` 3 s, `TransitionEaseInTime` 0,8 s, `TransitionEaseOutTime` 1,2 s. La caméra d'accueil regarde l'axe X comme celle du hub : la montée ne tourne pas en Z. |
+| Logo | `BP_HubHUD` affiche `WBP_AccueilLogo` sur l'event `OnWelcomeViewArrived` de `AWB_HubGameMode`, déclenché quand la montée atteint `WelcomeLogoTransitionProgress` (0,75 sur `BP_HubGameMode`). Durées du logo réduites de 25 % dans `DA_UIMotion_Hub` (2,25 s en tout). |
+| Touches | Start aussi par **Espace** et **clic droit** (`StartKeys` de `WBP_Accueil`, override `OnMouseButtonDown`). |
+| Outils | Scripts `Content/Python/WBTools/author_welcome_pose.py` (génère les deux poses) et `preview_welcome_pose.py` (aperçu temporaire pour les captures). |
+| Restes | Renommer `WBP_Accueil.StartWelcomeLogo` en `StartWelcomeExit` ; cacher l'étiquette « P1 » et l'anneau au sol pendant l'accueil ; mettre à jour l'aide clavier (« Keyboard: Enter · Esc to quit ») ; animation « se relever » possible plus tard. |
 
 ### 4.3 Hub en jeu (H2, H3, H5)
 | Élément | Widget | Détail |
@@ -324,4 +337,4 @@ Ordre conseillé : F → S → M → B → K → (P, E en parallèle) → A → 
 | S, M | **Prêts à remettre à Claude++** |
 | B | Prêt, **après la mise à jour du guide** (décision 2) |
 | K à Z | Prêts, dans l'ordre de la section 6 ; A attend la question 3, P la question 6 |
-| Mise à jour 2026-12-13 | F, S et M faits (`ee136f6`, `f656f4b`) ; B, K, P et E faits (`0bcf8e7`, tests du lead dans `tests-main-menu-hub-lots-P-E.md`) ; map du hub renommée `LV_999_Hub` (`1cb3f61`) ; **A fait** (accueil, splash, logo, coupe franche), commit à venir ; **A2 à faire** ; puis I, C, L, N, Z |
+| Mise à jour 2026-12-13 | F, S et M faits (`ee136f6`, `f656f4b`) ; B, K, P et E faits (`0bcf8e7`, tests du lead dans `tests-main-menu-hub-lots-P-E.md`) ; map du hub renommée `LV_999_Hub` (`1cb3f61`) ; **A fait** (accueil, splash, logo, `ba92d75`) ; **A2 fait et validé** (pose couchée, pose eurêka, pause caméra, montée, logo à 75 %) ; prochain lot : **I**, puis C, L, N, Z |
