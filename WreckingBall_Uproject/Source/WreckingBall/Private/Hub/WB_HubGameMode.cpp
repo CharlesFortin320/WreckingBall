@@ -8,6 +8,10 @@
 #include "GameFramework/PlayerController.h"
 #include "Hub/WB_HubEntryPoint.h"
 #include "Hub/WB_HubGameState.h"
+#include "Hub/WB_HubWelcomeCamera.h"
+#include "Camera/WB_SoccerCameraManager_Base.h"
+#include "Camera/WB_SoccerCamera_Base.h"
+#include "HAL/IConsoleManager.h"
 #include "Hub/Station/WB_HubStation_Base.h"
 #include "Player/Command/WB_PlayerCommandComponent.h"
 #include "Player/Pass/WB_PassProfile.h"
@@ -19,6 +23,14 @@
 #include "TimerManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogWBHubGameMode, Log, All);
+
+namespace
+{
+	TAutoConsoleVariable<bool> CVarSkipWelcome(
+		TEXT("WB.Hub.SkipWelcome"),
+		false,
+		TEXT("Debug: the hub starts without its welcome screen (studio, Press Start, logo), as if bStartWithWelcome were off."));
+}
 
 AWB_HubGameMode::AWB_HubGameMode()
 {
@@ -50,6 +62,99 @@ bool AWB_HubGameMode::IsHostPlayerOne(const AController* Player) const
 	}
 	// At login (ChoosePlayerStart) the controller of P1 is not yet linked to its local player: P1 is then the one still without a controller.
 	return FirstLocalPlayer->PlayerController == PlayerController || FirstLocalPlayer->PlayerController == nullptr;
+}
+
+// ---- Welcome ----
+
+bool AWB_HubGameMode::IsInWelcome() const
+{
+	const AWB_HubGameState* HubGameState = GetHubGameState();
+	return HubGameState && HubGameState->GetHubPhase() == WBTags::Hub_Phase_Welcome;
+}
+
+void AWB_HubGameMode::InitGameState()
+{
+	Super::InitGameState();
+	if (!bStartWithWelcome || CVarSkipWelcome.GetValueOnGameThread())
+	{
+		return;
+	}
+	if (AWB_HubGameState* HubGameState = GetHubGameState())
+	{
+		HubGameState->SetHubPhase(WBTags::Hub_Phase_Welcome);
+	}
+	else
+	{
+		UE_LOG(LogWBHubGameMode, Warning, TEXT("bStartWithWelcome is on but the GameState is not an AWB_HubGameState: no welcome screen."));
+	}
+}
+
+void AWB_HubGameMode::PostSeamlessTravel()
+{
+	// Back from a match (D5): no welcome screen, the players come straight into the house.
+	if (IsInWelcome())
+	{
+		GetHubGameState()->SetHubPhase(WBTags::Hub_Phase_Free);
+	}
+	Super::PostSeamlessTravel();
+}
+
+void AWB_HubGameMode::HandleStartingNewPlayer_Implementation(APlayerController* NewPlayer)
+{
+	if (IsInWelcome() && IsHostPlayerOne(NewPlayer))
+	{
+		// No character during the welcome screen: P1 appears at EndWelcome.
+		WelcomeHeldPlayers.AddUnique(NewPlayer);
+		GetWorldTimerManager().SetTimerForNextTick(this, &AWB_HubGameMode::ApplyWelcomeView);
+		return;
+	}
+	Super::HandleStartingNewPlayer_Implementation(NewPlayer);
+}
+
+void AWB_HubGameMode::ApplyWelcomeView()
+{
+	if (!IsInWelcome())
+	{
+		return;
+	}
+	AWB_HubWelcomeCamera* WelcomeCamera = AWB_HubWelcomeCamera::FindWelcomeCamera(this);
+	if (!WelcomeCamera)
+	{
+		UE_LOG(LogWBHubGameMode, Warning, TEXT("The hub map has no AWB_HubWelcomeCamera: the welcome screen shows the default view."));
+		return;
+	}
+	for (const TWeakObjectPtr<APlayerController>& Player : WelcomeHeldPlayers)
+	{
+		if (Player.IsValid())
+		{
+			Player->SetViewTarget(WelcomeCamera);
+		}
+	}
+}
+
+void AWB_HubGameMode::EndWelcome()
+{
+	if (!IsInWelcome())
+	{
+		return;
+	}
+	GetHubGameState()->SetHubPhase(WBTags::Hub_Phase_Free);
+
+	TArray<TWeakObjectPtr<APlayerController>> HeldPlayers = MoveTemp(WelcomeHeldPlayers);
+	for (const TWeakObjectPtr<APlayerController>& Player : HeldPlayers)
+	{
+		if (!Player.IsValid())
+		{
+			continue;
+		}
+		RestartPlayer(Player.Get());
+		// The possession made the character the view: the hub view is the shared camera when the camera manager has one.
+		const AWB_SoccerCameraManager_Base* CameraManager = Cast<AWB_SoccerCameraManager_Base>(Player->PlayerCameraManager);
+		if (AWB_SoccerCamera_Base* SharedCamera = CameraManager ? CameraManager->GetSharedCamera() : nullptr)
+		{
+			Player->SetViewTarget(SharedCamera);
+		}
+	}
 }
 
 // ---- Arrival ----

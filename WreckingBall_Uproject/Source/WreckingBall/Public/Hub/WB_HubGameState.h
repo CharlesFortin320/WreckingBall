@@ -23,7 +23,7 @@ class WRECKINGBALL_API AWB_HubGameState : public AWB_GameState_Base
 public:
 	AWB_HubGameState();
 
-	/** Phase of the hub: Hub.Phase.Free, or Hub.Phase.Launching once a match was proposed. */
+	/** Phase of the hub: Hub.Phase.Welcome (welcome screen at game start), Hub.Phase.Free, or Hub.Phase.Launching once a match was proposed. */
 	UFUNCTION(BlueprintPure, Category = "Hub")
 	FGameplayTag GetHubPhase() const { return HubPhase; }
 

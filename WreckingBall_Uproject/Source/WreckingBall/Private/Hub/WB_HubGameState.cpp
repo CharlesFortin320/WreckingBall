@@ -19,7 +19,8 @@ void AWB_HubGameState::BeginPlay()
 	const UGameInstance* GameInstance = GetGameInstance();
 	if (UWB_LocalPlayersSubsystem* LocalPlayers = GameInstance ? GameInstance->GetSubsystem<UWB_LocalPlayersSubsystem>() : nullptr)
 	{
-		LocalPlayers->SetJoinRequestsEnabled(true);
+		// No "new gamepad" request during the welcome screen: the first gamepad that presses is P1's.
+		LocalPlayers->SetJoinRequestsEnabled(HubPhase != WBTags::Hub_Phase_Welcome);
 	}
 }
 
@@ -51,6 +52,12 @@ void AWB_HubGameState::SetHubPhase(FGameplayTag NewPhase)
 
 void AWB_HubGameState::OnRep_HubPhase()
 {
+	const UGameInstance* GameInstance = GetGameInstance();
+	UWB_LocalPlayersSubsystem* LocalPlayers = GameInstance ? GameInstance->GetSubsystem<UWB_LocalPlayersSubsystem>() : nullptr;
+	if (LocalPlayers && HasActorBegunPlay())
+	{
+		LocalPlayers->SetJoinRequestsEnabled(HubPhase != WBTags::Hub_Phase_Welcome);
+	}
 	OnHubPhaseChanged.Broadcast(HubPhase);
 }
 

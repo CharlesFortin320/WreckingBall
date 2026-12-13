@@ -157,4 +157,52 @@ public:
 	/** Pause menu (WBP_PauseMenu): fade-in of the veil and of the card. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Pause")
 	FWB_UITween PauseFade;
+
+	/** Studio splash (WBP_StudioSplash): fade-in of the studio card. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Welcome")
+	FWB_UITween StudioSplashFadeIn;
+
+	/** Studio splash: seconds the card stays fully shown, between its fade-in and fade-out. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Welcome", meta = (ClampMin = "0", Units = "Seconds"))
+	float StudioSplashHold = 1.5f;
+
+	/** Studio splash: fade-out of the studio card. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Welcome")
+	FWB_UITween StudioSplashFadeOut;
+
+	/** Welcome screen (WBP_Accueil): one half of the "Press Start" pulse (grow, then the same back; looped). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Welcome")
+	FWB_UITween WelcomePromptPulse;
+
+	/** Welcome screen: scale at the top of the "Press Start" pulse. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Welcome", meta = (ClampMin = "1"))
+	float WelcomePromptPulseScale = 1.07f;
+
+	/** Welcome logo (WBP_AccueilLogo): pop from LogoStartScale to 1. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Welcome")
+	FWB_UITween LogoPop;
+
+	/** Welcome logo: scale at the start of the pop (devis: 0.0001). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Welcome", meta = (ClampMin = "0"))
+	float LogoStartScale = 0.0001f;
+
+	/** Welcome logo: settle from 1 to LogoSettleScale after the pop. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Welcome")
+	FWB_UITween LogoSettle;
+
+	/** Welcome logo: scale it settles at (devis: 0.95). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Welcome", meta = (ClampMin = "0"))
+	float LogoSettleScale = 0.95f;
+
+	/** Welcome logo: seconds it holds at LogoSettleScale before its fade-out. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Welcome", meta = (ClampMin = "0", Units = "Seconds"))
+	float LogoHold = 1.2f;
+
+	/** Welcome logo: fade-out. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Welcome")
+	FWB_UITween LogoFade;
+
+	/** Welcome logo: seconds after the fade-out before the hub takes over (the player appears). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Welcome", meta = (ClampMin = "0", Units = "Seconds"))
+	float LogoEndDelay = 0.24f;
 };

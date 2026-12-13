@@ -1,6 +1,6 @@
 # Wrecking Ball — Devis : main menu et hub (habillage complet)
 
-Créé le 2026-12-11 (8 h 15). Mis à jour le 2026-12-11 (8 h 40) : section 1.4, pipeline des couleurs et composants intelligents ; (8 h 50) : section 4.0 et lot B, mise à niveau des bases `WBP_Base*` sur place ; (8 h 50) : décisions du lead sur Q1, Q2 et Q4 (section 7). **Version à remettre à Claude++.** Rattaché au **devis maître actif** `claude/devis-hub-master.md` : il **regroupe et détaille** les chantiers **H1 (Kit d'UI)**, **H4 (Accueil)** et toute la **couche visible** (UI, UX, interaction, animation, matériaux, images) de **H2, H3, H5, H6, H7, H8**. La logique réseau et gameplay de ces chantiers reste décrite dans le devis maître ; en cas de conflit sur une **décision de design** (`HM-xx`), le devis maître l'emporte.
+Créé le 2026-12-11 (8 h 15). Mis à jour le 2026-12-11 (8 h 40) : section 1.4, pipeline des couleurs et composants intelligents ; (8 h 50) : section 4.0 et lot B, mise à niveau des bases `WBP_Base*` sur place ; (8 h 50) : décisions du lead sur Q1, Q2 et Q4 (section 7) ; 2026-12-13 : lot A livré (section 4.2), nouveau sous-lot **A2** (pose d'accueil et montée caméra), suivi à jour (section 8). **Version à remettre à Claude++.** Rattaché au **devis maître actif** `claude/devis-hub-master.md` : il **regroupe et détaille** les chantiers **H1 (Kit d'UI)**, **H4 (Accueil)** et toute la **couche visible** (UI, UX, interaction, animation, matériaux, images) de **H2, H3, H5, H6, H7, H8**. La logique réseau et gameplay de ces chantiers reste décrite dans le devis maître ; en cas de conflit sur une **décision de design** (`HM-xx`), le devis maître l'emporte.
 **Avant tout lot qui touche un Blueprint** : lire `claude/guide-ergonomie-blueprint.md` et l'appliquer ; chaque lot se termine par le rapport de la section 8 du guide.
 
 Références visuelles (font foi) :
@@ -218,6 +218,19 @@ Relevé du 2026-12-11 : les bases `WBP_Base*` datent de la migration CommonUI (2
 | Animation | « Appuie sur Start » : pulse 1→1,07, 1,4 s, ease-in-out, en boucle. |
 | `WBP_AccueilLogo` | Après Start : « WRECKING / BALL » en jaune `Highlight`, contour 5 px, ombre 14 px. Courbe : scale **0,0001 → 1** (22 % de 3 s, `cubic-bezier(.2,1.4,.4,1)`) → **0,95** → tient → fondu (80–92 %). Rayons `MI_UI_LogoBurst` derrière (option). Son « wham ». |
 | Enchaînement | Fin du logo → **montée caméra** vers le hub (H3, `DA_HubCameraProfile_Default`) ; l'UI de l'accueil se `Collapse` ; chargement de la sauvegarde (`UWB_ProfileSubsystem`) pendant le logo. |
+| Splash studio (ajout du lot A) | `WBP_StudioSplash` avant l'accueil : texte temporaire « Muffin Top Studio presents » (`Accueil.StudioPresents`) sur fond noir, fondu d'entrée, tenue, fondu de sortie ; une touche le passe. À remplacer par les assets de l'écran titre quand ils seront prêts. |
+
+**Livré par le lot A (2026-12-13)** : l'accueil vit dans la map du hub (`LV_999_Hub`), phase `Hub.Phase.Welcome` ; le jeu démarre dessus (`bStartWithWelcome` sur `BP_HubGameMode`, `WB.Hub.SkipWelcome` pour le sauter en test). P1 attend sans personnage, vu par une caméra d'accueil (`AWB_HubWelcomeCamera`, cadrage provisoire). Touches retenues : Start (≡), Entrée, A ou Espace lancent la séquence ; **X** ouvre les réglages ; **B** ou Échap ouvrent la confirmation Quitter. Le passage à la caméra du hub est une **coupe franche** à la fin du logo. Durées dans `DA_UIMotion_Hub` (catégorie Welcome).
+
+**Sous-lot A2 : pose d'accueil et montée caméra (demande du lead, 2026-12-13)**
+| Élément | Détail |
+|---|---|
+| Joueuse dans le décor | Pendant l'accueil, on voit le personnage de P1 **couché sur le ventre, appuyé sur les coudes, les genoux repliés vers l'arrière**, cadré par la caméra d'accueil. Pose d'une image, faite avec la chaîne des animations provisoires ; jouée en boucle pendant l'accueil. |
+| Vrai personnage ou proxy | Recommandé : le **vrai personnage de P1**, apparu dès l'accueil sur un point d'accueil de la map, commandes coupées, puis rendu à P1 à la fin. Un proxy est permis (accord du lead) **seulement si l'échange est invisible** : même position, même pose, même image, sans clignotement, même pendant le mouvement de caméra. |
+| Montée caméra | Quand on appuie sur Start et que le logo s'affiche, la caméra passe **en douceur** de la caméra d'accueil à la caméra top-down du hub (blend natif `SetViewTargetWithBlend`), au lieu de la coupe franche. |
+| Réglages | Durée et courbe de la montée dans `DA_HubCameraProfile_Default` (H3). H3 n'existant pas encore, A2 crée la classe de profil avec ces seuls champs ; H3 la complètera. Aucune valeur dans le code. |
+| Fin de la pose | Le personnage quitte la pose quand P1 reprend la main (coupe pour l'instant ; une animation « se relever » pourra s'ajouter). |
+| C++ ou Blueprint | C++ : apparition de P1 pendant l'accueil et montée caméra (`AWB_HubGameMode`, une seule compilation), classe du profil caméra. Blueprint et assets : la pose, son branchement dans l'Anim Blueprint ou un montage, le point d'accueil dans la map. |
 
 ### 4.3 Hub en jeu (H2, H3, H5)
 | Élément | Widget | Détail |
@@ -279,6 +292,7 @@ Relevé du 2026-12-11 : les bases `WBP_Base*` datent de la migration CommonUI (2
 | **B** Mise à niveau des bases | 4.0 : options `Config` (désactivées par défaut) sur `WBP_BaseText`, `WBP_BaseButton`, `WBP_BaseBorder`, `WBP_BasePanel`, `WBP_InputPrompt`, `WBP_TabSwitcher` ; correction de la secousse en pause | Avant / après : les 13 écrans qui utilisent `WBP_BaseButton` n'ont pas changé ; dans `WBP_UIKit_Gym`, chaque base avec et sans option ; secousse de refus testée jeu en pause | 2 j | S, M |
 | **K** Kit de widgets | 4.1 complet (moins ce que le lot B couvre déjà) | `WBP_UIKit_Gym` : chaque widget, au clavier et à la manette | 2 j | B |
 | **A** Accueil | 4.2 | Lancement du jeu → accueil → logo → montée caméra (H3 requis ; sinon coupe franche) | 2 j | K, H3 |
+| **A2** Pose d'accueil et montée caméra | 4.2, sous-lot A2 | La joueuse couchée est visible pendant l'accueil ; après Start, la caméra monte sans saut jusqu'à la vue du hub, et P1 reprend la main sans échange visible | 1,5 j | A |
 | **P** Pause, réglages, pop-ups, toasts | 4.3 (pause, Nouvelle manette, toasts, Ding dong), rhabillage `WBP_SettingsScreen` | Test 1 à 4 manettes dans `Lv_HUB_House` | 2 j | K |
 | **E** Étiquettes, pastilles, invites 3D | 4.3 (overhead, offscreen, `WBP_StationPrompt3D`) | Test dans le hub avec 2 stations de debug | 1,5 j | K |
 | **I** Images capturées | Icônes de ballons (studio existant), studio cosmétique, captures des maps, atlas d'icônes | Dossier `/Game/Art/UI/Generated/` rempli par WB Tools | 2 j (+ art de l'atlas) | — (parallèle) |
@@ -299,7 +313,7 @@ Ordre conseillé : F → S → M → B → K → (P, E en parallèle) → A → 
 4. **`DA_UIPalette`** : en **C++** (`UWB_UIPalette`). Règle générale : tout ce qui peut être fait en C++ l'est, puis s'édite en Data Asset dans l'éditeur.
 
 ### Encore ouvertes (ne bloquent pas le départ)
-3. **Logo** : Lilita One + contour suffit, ou un lettrage dessiné (`T_UI_Logo_WreckingBall`) ? (avant le lot A)
+3. **Logo** : Lilita One + contour suffit, ou un lettrage dessiné (`T_UI_Logo_WreckingBall`) ? (avant le lot A) — *2026-12-13 : le lot A utilise Lilita One + contour en attendant les assets de l'écran titre.*
 5. `GameMenu/*` (inventaire, quêtes, roue de capacités, loot, dialogue) : gabarit à supprimer au H10 ?
 6. Réglages : quelles options au lancement (volume, plein écran, résolution, vibrations, daltonisme) ? (avant le lot P)
 
@@ -310,3 +324,4 @@ Ordre conseillé : F → S → M → B → K → (P, E en parallèle) → A → 
 | S, M | **Prêts à remettre à Claude++** |
 | B | Prêt, **après la mise à jour du guide** (décision 2) |
 | K à Z | Prêts, dans l'ordre de la section 6 ; A attend la question 3, P la question 6 |
+| Mise à jour 2026-12-13 | F, S et M faits (`ee136f6`, `f656f4b`) ; B, K, P et E faits (`0bcf8e7`, tests du lead dans `tests-main-menu-hub-lots-P-E.md`) ; map du hub renommée `LV_999_Hub` (`1cb3f61`) ; **A fait** (accueil, splash, logo, coupe franche), commit à venir ; **A2 à faire** ; puis I, C, L, N, Z |

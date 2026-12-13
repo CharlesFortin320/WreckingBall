@@ -3,6 +3,7 @@
 namespace WBTags
 {
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Hub_Phase, "Hub.Phase", "Phase of the hub (AWB_HubGameState).");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Hub_Phase_Welcome, "Hub.Phase.Welcome", "Welcome screen at game start (studio, Press Start, logo): no character yet, the welcome camera shows the house.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Hub_Phase_Free, "Hub.Phase.Free", "Free hub: players play, arrive and leave, use the stations.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Hub_Phase_Launching, "Hub.Phase.Launching", "A match was proposed: arrivals are locked until the launch ends or is cancelled (H8 details the steps).");
 
