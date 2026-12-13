@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "GameplayTagContainer.h"
 #include "Tools/BlueprintInterfaces/WB_BlueprintInterfaceLibrary.h"
+#include "Tools/Capture/WB_CaptureLibrary.h"
 #include "Tools/BlueprintSignatures/WB_BlueprintSignatureLibrary.h"
 #include "Tools/Collections/WB_CollectionsLibrary.h"
 #include "Tools/DebugKeys/WB_DebugKeysLibrary.h"
@@ -139,4 +140,23 @@ public:
 	 */
 	UFUNCTION(meta = (AICallable), Category = "WB Tools|UI Palette")
 	static FWB_ToolResult CreateCompositeFont(const FString& AssetPath, const TArray<FWB_UIFontTypeface>& Typefaces);
+
+	/** Lists the ball icons and map shots of WB Tools > Content > UI Captures and whether their textures exist (Create / Update). Changes nothing. */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|UI Captures")
+	static FWB_CaptureReport PreviewUICaptures();
+
+	/**
+	 * Captures the icon of every ball type (DA_Ball_*) in the ball studio (DA_CaptureStudio_Ball), saves T_Icon_Ball_* in the Generated folder
+	 * and writes each one in the Icon of its ball type. Run it after a ball is added or its mesh, material or the studio changes.
+	 */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|UI Captures")
+	static FWB_CaptureReport CaptureBallIcons();
+
+	/** Shoots the map open in the editor from its camera tagged MapShot and saves T_MapShot_<Map>. Refused during Play In Editor. */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|UI Captures")
+	static FWB_CaptureReport CaptureOpenMapShot();
+
+	/** Opens every official map in turn, shoots it from its MapShot camera, then opens the first map again. Save the open map first. */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|UI Captures")
+	static FWB_CaptureReport CaptureAllMapShots();
 };

@@ -92,3 +92,23 @@ FWB_ToolResult UWB_ContentToolset::CreateCompositeFont(const FString& AssetPath,
 {
 	return UWB_UIKitLibrary::CreateCompositeFont(AssetPath, Typefaces);
 }
+
+FWB_CaptureReport UWB_ContentToolset::PreviewUICaptures()
+{
+	return UWB_CaptureLibrary::PreviewCaptures();
+}
+
+FWB_CaptureReport UWB_ContentToolset::CaptureBallIcons()
+{
+	return UWB_CaptureLibrary::CaptureBallIcons();
+}
+
+FWB_CaptureReport UWB_ContentToolset::CaptureOpenMapShot()
+{
+	return UWB_CaptureLibrary::CaptureOpenMapShot();
+}
+
+FWB_CaptureReport UWB_ContentToolset::CaptureAllMapShots()
+{
+	return UWB_CaptureLibrary::CaptureAllMapShots();
+}

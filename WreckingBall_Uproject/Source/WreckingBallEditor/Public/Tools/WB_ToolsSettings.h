@@ -13,6 +13,7 @@ class AGameModeBase;
 class UWorld;
 class AWB_FieldLayout;
 class AWB_GymSettings;
+class UWB_CaptureStudioProfile;
 class UWB_SortLevelRules;
 class UWB_ToolsMenuData;
 class UWB_ToolsStyleProfile;
@@ -148,6 +149,46 @@ public:
 	/** Folder of the debug presets of the field AI (DA_AIDebugPreset_*, Save current as preset). Empty: saving a preset is refused with a warning. */
 	UPROPERTY(Config, EditAnywhere, Category = "AI Inspector", meta = (ContentDir))
 	FDirectoryPath AIDebugPresetFolder;
+
+	/** Studio of the ball icons (DA_CaptureStudio_Ball): framing, light, exposure, size. Every ball type of the project (UWB_BallType) gets an icon. Empty: ball icons are refused with a warning. */
+	UPROPERTY(Config, EditAnywhere, Category = "UI Captures|Ball Icons")
+	TSoftObjectPtr<UWB_CaptureStudioProfile> BallIconStudio;
+
+	/** Folder of the ball icons, e.g. /Game/Art/UI/Generated/Balls. Empty: ball icons are refused with a warning. */
+	UPROPERTY(Config, EditAnywhere, Category = "UI Captures|Ball Icons", meta = (ContentDir))
+	FDirectoryPath BallIconFolder;
+
+	/** Start of a ball type name, removed to name its icon: DA_Ball_ makes DA_Ball_Soccer give T_Icon_Ball_Soccer. */
+	UPROPERTY(Config, EditAnywhere, Category = "UI Captures|Ball Icons")
+	FString BallDataPrefix;
+
+	/** Start of a ball icon name (T_Icon_Ball_). */
+	UPROPERTY(Config, EditAnywhere, Category = "UI Captures|Ball Icons")
+	FString BallIconPrefix;
+
+	/** Folder of the map shots, e.g. /Game/Art/UI/Generated/Maps. Empty: map shots are refused with a warning. */
+	UPROPERTY(Config, EditAnywhere, Category = "UI Captures|Map Shots", meta = (ContentDir))
+	FDirectoryPath MapShotFolder;
+
+	/** Start of a map shot name (T_MapShot_), followed by the map name. */
+	UPROPERTY(Config, EditAnywhere, Category = "UI Captures|Map Shots")
+	FString MapShotPrefix;
+
+	/** Actor tag of the camera that frames the map shot (MapShot). A map without it is skipped with a warning. */
+	UPROPERTY(Config, EditAnywhere, Category = "UI Captures|Map Shots")
+	FName MapShotCameraTag;
+
+	/** Official maps that get no map shot (LV_999_Hub: not a match map). They are left out of the list and of Shoot All Official Maps. */
+	UPROPERTY(Config, EditAnywhere, Category = "UI Captures|Map Shots")
+	TArray<TSoftObjectPtr<UWorld>> MapShotExcludedMaps;
+
+	/** Size of a map shot in pixels (1024 x 576 = 16:9). */
+	UPROPERTY(Config, EditAnywhere, Category = "UI Captures|Map Shots", meta = (ClampMin = "64", ClampMax = "4096"))
+	FIntPoint MapShotSize = FIntPoint(1024, 576);
+
+	/** Renders made before the map shot is kept, so the exposure and the global illumination settle. */
+	UPROPERTY(Config, EditAnywhere, Category = "UI Captures|Map Shots", meta = (ClampMin = "1", ClampMax = "256"))
+	int32 MapShotWarmupRenders = 32;
 
 	virtual FName GetCategoryName() const override { return TEXT("Editor"); }
 };

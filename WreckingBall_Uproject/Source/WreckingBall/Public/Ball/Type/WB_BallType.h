@@ -6,6 +6,7 @@
 
 class UMaterialInterface;
 class UStaticMesh;
+class UTexture2D;
 
 /**
  * A ball the players can choose in the menu and play the match with (devis nettoyage-doublons, lot B). Parent of the Blueprint PDA_BallType,
@@ -33,4 +34,8 @@ public:
 	/** Ball Blueprint spawned in the match when this ball type is picked. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ball")
 	TSoftClassPtr<AActor> BallClass;
+
+	/** Icon of the ball in the menus (stations, launch), captured from Preview Mesh by WB Tools > Content > UI Captures. Capture again instead of setting it by hand. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ball")
+	TObjectPtr<UTexture2D> Icon;
 };

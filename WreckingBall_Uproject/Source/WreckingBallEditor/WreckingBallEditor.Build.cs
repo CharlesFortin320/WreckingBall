@@ -45,5 +45,7 @@ public class WreckingBallEditor : ModuleRules
 		PrivateDependencyModuleNames.AddRange(new string[] { "AIGraph", "BehaviorTreeEditor", "Json", "GraphEditor" });
 		// WB Tools > Content > UI Palette (devis main-menu-hub): writes the CommonUI text and button styles of the UI kit.
 		PrivateDependencyModuleNames.Add("CommonUI");
+		// WB Tools > Content > UI Captures (devis main-menu-hub, lot I): flushes the render thread to read the captured images.
+		PrivateDependencyModuleNames.Add("RenderCore");
 	}
 }
