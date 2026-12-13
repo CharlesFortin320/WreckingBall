@@ -6,8 +6,11 @@
 #include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
+#include "Engine/World.h"
 #include "SceneView.h"
+#include "GameFramework/GameStateBase.h"
 #include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerState.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Match/Roster/WB_TeamRosterComponent.h"
@@ -65,6 +68,22 @@ void UWB_OffscreenIndicatorWidget_Base::SetIndicatorsEnabled(bool bEnabled)
 void UWB_OffscreenIndicatorWidget_Base::GatherCharacters(TArray<APawn*>& OutCharacters) const
 {
 	OutCharacters.Reset();
+	if (Profile->bRemotePlayersOnly)
+	{
+		// Hub (HM-15): the pawns of the players of the other machines only.
+		if (const AGameStateBase* GameState = GetWorld() ? GetWorld()->GetGameState() : nullptr)
+		{
+			for (const APlayerState* PlayerState : GameState->PlayerArray)
+			{
+				APawn* Pawn = PlayerState ? PlayerState->GetPawn() : nullptr;
+				if (Pawn && !Pawn->IsLocallyControlled())
+				{
+					OutCharacters.Add(Pawn);
+				}
+			}
+		}
+		return;
+	}
 	if (const UWB_TeamRosterComponent* Roster = UWB_TeamRosterComponent::GetTeamRoster(this); Roster && Roster->IsRosterBuilt())
 	{
 		OutCharacters = Roster->GetRosterCharacters();
@@ -207,7 +226,7 @@ void UWB_OffscreenIndicatorWidget_Base::UpdateItem(int32 Index, const APawn* Paw
 
 	// Label: "P1".."P4" for a human (its local player number), none for a bot. Team color read every time: the team may change.
 	FText LabelText = FText::GetEmpty();
-	if (const APlayerController* PlayerController = Cast<APlayerController>(Pawn->GetController()))
+	if (const APlayerController* PlayerController = Profile->bRemotePlayersOnly ? nullptr : Cast<APlayerController>(Pawn->GetController()))
 	{
 		LabelText = FText::FromString(FString::Printf(TEXT("P%d"), UGameplayStatics::GetPlayerControllerID(const_cast<APlayerController*>(PlayerController)) + 1));
 	}

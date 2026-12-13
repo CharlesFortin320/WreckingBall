@@ -64,7 +64,7 @@ Numérotées pour que les devis puissent s'y référer (`HM-xx`).
 - **HM-10** Toutes les capacités de match dans le hub (déplacement, Dash, passe, lancer, kick). **Passe** : vers un autre humain, avec l'aide à la visée du match **sans filtre d'équipe** ; **sans cible**, le ballon part **devant, à plat, dans la direction du stick** au relâchement. **Plus de changement de personnage.**
 - **HM-11** Un ballon qui sort des limites réapparaît à un point d'ancrage proche (système de l'étape 7).
 - **HM-12** **Le look appartient au joueur** (sauvegarde locale de sa machine). Un ami arrive avec son look.
-- **HM-13** **Menu pause** en tout temps : voile noir, **Quitter le jeu**, **Réglages**, **Retour**. Fige les joueurs locaux de la machine, pas les joueurs en ligne. Il a priorité sur tout pop-up.
+- **HM-13** **Menu pause** en tout temps : voile noir, **Quitter le jeu**, **Réglages**, **Retour**. Fige les joueurs locaux de la machine, pas les joueurs en ligne. Il a priorité sur tout pop-up. **Seul P1 peut l'ouvrir et le contrôler** : ≡ des autres joueurs locaux (P2 à P4) est ignoré (décision du lead, 2026-12-13).
 - **HM-30** **Retour d'un match** : tous les humains réapparaissent **dans la maison**, sans « Ding dong ! » ni entrée par la porte (H0 D5, confirmé le 2026-12-08).
 
 ### Accueil

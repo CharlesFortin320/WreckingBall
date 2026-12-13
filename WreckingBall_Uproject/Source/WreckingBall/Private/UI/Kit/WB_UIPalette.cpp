@@ -1,4 +1,5 @@
 #include "UI/Kit/WB_UIPalette.h"
+#include "UI/Motion/WB_UIMotion.h"
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(WB_UIPalette)
 

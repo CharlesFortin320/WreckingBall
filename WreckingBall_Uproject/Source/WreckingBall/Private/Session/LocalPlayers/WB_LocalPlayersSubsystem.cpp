@@ -129,7 +129,7 @@ void UWB_LocalPlayersSubsystem::HandlePostLoadMap(UWorld* World)
 {
 	// Input blocks belong to a map (station, entry...): a new map starts with every local player free.
 	InputBlocks.Reset();
-	PendingDevice = FInputDeviceId();
+	ClearPendingDevice();
 	for (const TWeakObjectPtr<ULocalPlayer>& Slot : Slots)
 	{
 		ApplyInputBlock(Slot.Get());
@@ -169,7 +169,7 @@ void UWB_LocalPlayersSubsystem::HandleKeyDown(const FKey& Key, FInputDeviceId De
 	}
 	if (PendingDevice.IsValid() && User == IPlatformInputDeviceMapper::Get().GetPrimaryPlatformUser())
 	{
-		// Provisional answer until the H1 pop-up: P1 presses A (new player) or Y (one more gamepad for P1).
+		// P1 answers the request shown by the "new gamepad" pop-up: A (new player) or Y (one more gamepad for P1). B on the pop-up cancels it.
 		if (Key == EKeys::Gamepad_FaceButton_Bottom)
 		{
 			ConfirmNewLocalPlayer(PendingDevice);
@@ -258,7 +258,7 @@ bool UWB_LocalPlayersSubsystem::ConfirmNewLocalPlayer(FInputDeviceId Device)
 {
 	if (PendingDevice == Device)
 	{
-		PendingDevice = FInputDeviceId();
+		ClearPendingDevice();
 	}
 	if (!Device.IsValid())
 	{
@@ -301,7 +301,7 @@ bool UWB_LocalPlayersSubsystem::AssignDeviceToPlayerOne(FInputDeviceId Device)
 {
 	if (PendingDevice == Device)
 	{
-		PendingDevice = FInputDeviceId();
+		ClearPendingDevice();
 	}
 	if (!Device.IsValid())
 	{
@@ -420,8 +420,27 @@ void UWB_LocalPlayersSubsystem::SetJoinRequestsEnabled(bool bEnabled)
 	bJoinRequestsEnabled = bEnabled;
 	if (!bEnabled)
 	{
-		PendingDevice = FInputDeviceId();
+		ClearPendingDevice();
 	}
+}
+
+void UWB_LocalPlayersSubsystem::CancelPendingDevice()
+{
+	if (PendingDevice.IsValid())
+	{
+		UE_LOG(LogWBLocalPlayers, Display, TEXT("Gamepad %d request cancelled by P1."), PendingDevice.GetId());
+	}
+	ClearPendingDevice();
+}
+
+void UWB_LocalPlayersSubsystem::ClearPendingDevice()
+{
+	if (!PendingDevice.IsValid())
+	{
+		return;
+	}
+	PendingDevice = FInputDeviceId();
+	OnPendingDeviceCleared.Broadcast();
 }
 
 // ---- Input blocks ----

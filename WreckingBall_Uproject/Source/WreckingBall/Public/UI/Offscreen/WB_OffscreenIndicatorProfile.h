@@ -29,6 +29,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Indicator")
 	bool bShowBots = true;
 
+	/**
+	 * True: only the players of the other machines get an indicator (hub, HM-15: the camera already frames every local player), with no label.
+	 * False: the match characters, as before.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Indicator")
+	bool bRemotePlayersOnly = false;
+
 	/** True: the goalkeepers (bots of the Goalkeeper place) get an indicator like the other bots (needs bShowBots). False: never an indicator for a goalkeeper. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Indicator", meta = (EditCondition = "bShowBots"))
 	bool bShowGoalkeeper = true;

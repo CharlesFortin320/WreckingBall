@@ -45,6 +45,10 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "LocalPlayers")
 	FWB_OnLocalPlayersChanged OnLocalPlayersChanged;
 
+	/** Fires when the pending gamepad request ends: answered (new player or P1's gamepad), cancelled, or dropped (join requests off, new map). The "new gamepad" pop-up closes on it. */
+	UPROPERTY(BlueprintAssignable, Category = "LocalPlayers")
+	FWB_OnLocalPlayersChanged OnPendingDeviceCleared;
+
 	// ---- Arrivals and departures ----
 
 	/** Turns on the "new gamepad" requests. On in the hub only (set by AWB_HubGameState), off everywhere else so the match keeps its own flow. */
@@ -62,6 +66,10 @@ public:
 	/** Gamepad of the request that waits for its answer (invalid when none). */
 	UFUNCTION(BlueprintPure, Category = "LocalPlayers")
 	FInputDeviceId GetPendingDevice() const { return PendingDevice; }
+
+	/** Drops the pending gamepad request without answering it (P1 presses B on the pop-up). The gamepad may ask again. */
+	UFUNCTION(BlueprintCallable, Category = "LocalPlayers")
+	void CancelPendingDevice();
 
 	/** Creates a new local player driven by Device. Refused (false, reason in the log) when arrivals are locked, the machine already has its maximum of local players, or the session is full. Answers the pending request. */
 	UFUNCTION(BlueprintCallable, Category = "LocalPlayers")
@@ -136,6 +144,9 @@ private:
 	int32 FindSlot(const ULocalPlayer* LocalPlayer) const;
 	void ApplyInputBlock(ULocalPlayer* LocalPlayer) const;
 	bool IsOwnViewportActive() const;
+
+	/** Ends the pending gamepad request, if any, and fires OnPendingDeviceCleared. */
+	void ClearPendingDevice();
 
 	/** P1-P4 table: index 0 is P1. */
 	TWeakObjectPtr<ULocalPlayer> Slots[MaxLocalSlots];

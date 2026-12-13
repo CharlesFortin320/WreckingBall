@@ -10,6 +10,7 @@
 
 class UCommonButtonStyle;
 class UCommonTextStyle;
+class UWB_UIMotion;
 
 /**
  * One surface of the UI kit (card, menu item, chip, key badge...): the brush drawn by the widgets and the values pushed into its material instance.
@@ -191,6 +192,10 @@ public:
 	/** UI palette (DA_UIPalette) read by UWB_UILibrary and the UI Palette tool. Empty: palette colors are not applied and a warning is logged. */
 	UPROPERTY(Config, EditAnywhere, Category = "UI")
 	TSoftObjectPtr<UWB_UIPalette> UIPalette;
+
+	/** UI timings (DA_UIMotion_Hub) read by UWB_UILibrary::GetUIMotion: durations, easings and distances of the hub UI kit animations. */
+	UPROPERTY(Config, EditAnywhere, Category = "UI")
+	TSoftObjectPtr<UWB_UIMotion> UIMotion;
 
 	virtual FName GetCategoryName() const override { return TEXT("Game"); }
 };

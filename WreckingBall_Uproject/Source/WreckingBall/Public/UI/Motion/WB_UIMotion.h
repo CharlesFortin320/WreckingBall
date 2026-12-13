@@ -1,0 +1,160 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Engine/DataAsset.h"
+#include "WB_UIMotion.generated.h"
+
+class UCurveFloat;
+
+/** Easing shape of a UI tween (devis main-menu-hub, section 4.1). */
+UENUM(BlueprintType)
+enum class EWB_UIEase : uint8
+{
+	/** Constant speed. */
+	Linear UMETA(DisplayName = "Linear"),
+	/** Fast start, soft stop (cubic). */
+	EaseOut UMETA(DisplayName = "Ease Out"),
+	/** Soft start and soft stop (cubic). */
+	EaseInOut UMETA(DisplayName = "Ease In Out"),
+	/** Goes a little past the end, then settles (Overshoot sets how far). */
+	BackOut UMETA(DisplayName = "Back Out"),
+	/** Lands and bounces a few times, like a dropped toy. */
+	BounceOut UMETA(DisplayName = "Bounce Out")
+};
+
+/** Widget property a tween drives (UWB_MotionPlayer::PlayWidgetTween). */
+UENUM(BlueprintType)
+enum class EWB_WidgetTweenProperty : uint8
+{
+	/** Render scale (X, Y). */
+	Scale UMETA(DisplayName = "Scale"),
+	/** Render translation in Slate units (X, Y; Y goes down). */
+	Translation UMETA(DisplayName = "Translation"),
+	/** Render opacity (X only, 0 to 1). */
+	Opacity UMETA(DisplayName = "Opacity")
+};
+
+/** Timing of one UI tween: length and easing. Values live in DA_UIMotion_Hub. */
+USTRUCT(BlueprintType)
+struct WRECKINGBALL_API FWB_UITween
+{
+	GENERATED_BODY()
+
+	/** Length in seconds, on real time (also while the game is paused). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tween", meta = (ClampMin = "0.01", Units = "Seconds"))
+	float Duration = 0.2f;
+
+	/** Easing shape. Ignored when Curve is set. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tween")
+	EWB_UIEase Ease = EWB_UIEase::EaseOut;
+
+	/** How far Back Out goes past the end. 0 = no overshoot; 1.7 = classic back-out. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tween", meta = (ClampMin = "0", EditCondition = "Ease == EWB_UIEase::BackOut"))
+	float Overshoot = 1.70158f;
+
+	/** Optional curve (time 0 to 1, value 0 to 1) that replaces Ease, for a hand-made shape. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tween")
+	TObjectPtr<UCurveFloat> Curve = nullptr;
+
+	/** Eased value of Alpha (0 to 1). Can leave 0..1 with Back Out. */
+	float Evaluate(float Alpha) const;
+};
+
+/**
+ * Timings of the hub UI kit (DA_UIMotion_Hub, devis main-menu-hub, section 4.1): every duration, easing, distance and scale of its animations.
+ * The game reads the asset set in Project Settings > Game > Wrecking Ball UI, through UWB_UILibrary::GetUIMotion.
+ */
+UCLASS(BlueprintType, meta = (WBCollection = "Collection.Design.UI"))
+class WRECKINGBALL_API UWB_UIMotion : public UPrimaryDataAsset
+{
+	GENERATED_BODY()
+
+public:
+	/** Hub button: scale-up when it takes the focus. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Button")
+	FWB_UITween ButtonFocus;
+
+	/** Hub button: scale reached when focused (1 = no change). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Button", meta = (ClampMin = "0.5"))
+	float ButtonFocusScale = 1.05f;
+
+	/** Input hint bar (WBP_InputHintBar): slide in from the bottom. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hint Bar")
+	FWB_UITween HintBarSlide;
+
+	/** Input hint bar: distance of the slide, in Slate units. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hint Bar")
+	float HintBarSlideDistance = 80.f;
+
+	/** Toast: drop and bounce when it appears. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Toast")
+	FWB_UITween ToastEnter;
+
+	/** Toast: rise and fade when it leaves. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Toast")
+	FWB_UITween ToastExit;
+
+	/** Toast: seconds on screen, from the end of the drop to the start of the exit. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Toast", meta = (ClampMin = "0.1", Units = "Seconds"))
+	float ToastLifetime = 2.5f;
+
+	/** Toast: most toasts shown at once; the next ones wait their turn. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Toast", meta = (ClampMin = "1"))
+	int32 ToastMaxVisible = 3;
+
+	/** Toast: height of the drop (enter) and of the rise (exit), in Slate units. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Toast")
+	float ToastDropDistance = 60.f;
+
+	/** Pop-up: fade-in of the veil. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Popup")
+	FWB_UITween PopupVeil;
+
+	/** Pop-up: scale-in of the card. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Popup")
+	FWB_UITween PopupCard;
+
+	/** Pop-up: scale of the card at the start of its scale-in. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Popup", meta = (ClampMin = "0"))
+	float PopupCardStartScale = 0.8f;
+
+	/** Timer ring: one pulse (scale up and back), played once per second near the end. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Timer Ring")
+	FWB_UITween TimerPulse;
+
+	/** Timer ring: scale at the top of a pulse. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Timer Ring", meta = (ClampMin = "1"))
+	float TimerPulseScale = 1.12f;
+
+	/** Timer ring: the pulses start when this many seconds are left. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Timer Ring", meta = (ClampMin = "0", Units = "Seconds"))
+	float TimerPulseThreshold = 10.f;
+
+	/** Tab bar (WBP_TabBar): slide of the underline to the active tab. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tab Bar")
+	FWB_UITween TabUnderline;
+
+	/** Station menu (WBP_StationMenu_Base): slide in from the free side of the screen. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Station Menu")
+	FWB_UITween StationMenuSlide;
+
+	/** Station menu: distance of the slide, in Slate units. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Station Menu")
+	float StationMenuSlideDistance = 400.f;
+
+	/** Station prompt (WBP_StationPrompt3D): pop when it appears (scale from 0 to 1). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Station Prompt")
+	FWB_UITween PromptPop;
+
+	/** Station prompt: one up-and-down float (looped while shown). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Station Prompt")
+	FWB_UITween PromptFloat;
+
+	/** Station prompt: height of the float, in Slate units. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Station Prompt")
+	float PromptFloatHeight = 6.f;
+
+	/** Pause menu (WBP_PauseMenu): fade-in of the veil and of the card. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Pause")
+	FWB_UITween PauseFade;
+};

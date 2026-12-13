@@ -5,9 +5,11 @@
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "Tickable.h"
 #include "UObject/Object.h"
+#include "UI/Motion/WB_UIMotion.h"
 #include "WB_MotionPlayer.generated.h"
 
 class UWB_MotionPlayer;
+class UWidget;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FWB_OnMotionStep, UWB_MotionPlayer*, Player, float, Alpha, float, ElapsedSeconds);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FWB_OnMotionFinished, UWB_MotionPlayer*, Player);
@@ -34,6 +36,39 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "UI|Motion", meta = (DefaultToSelf = "Owner", AdvancedDisplay = "Seed"))
 	static UWB_MotionPlayer* PlayMotion(UObject* Owner, float Duration, bool bLoop = false, int32 Seed = -1);
+
+	/**
+	 * Shakes Target sideways on real time (refusal feedback of WBP_BaseButton, also while the game is paused), then puts it back at its place.
+	 * Offset X = sin(Elapsed * Frequency * 2 pi) * Amplitude * (1 - Elapsed / Duration), applied as the widget render translation.
+	 * A new shake on the same widget should stop the previous one first (keep the returned player).
+	 * @param Target Widget to shake (usually self). It owns the motion.
+	 * @param Duration Length in seconds (WBP_BaseButton ShakeDuration). Must be above zero.
+	 * @param Amplitude Largest sideways offset in Slate units (ShakeAmplitude).
+	 * @param Frequency Back-and-forth moves per second (ShakeFrequency).
+	 * @return The player (bind OnFinished if needed), or None when nothing can play (designer preview, Duration not above zero).
+	 */
+	UFUNCTION(BlueprintCallable, Category = "UI|Motion", meta = (DefaultToSelf = "Target"))
+	static UWB_MotionPlayer* PlayWidgetShake(UWidget* Target, float Duration, float Amplitude, float Frequency);
+
+	/**
+	 * Tweens one render property of Target from From to To on real time (also while the game is paused), with the timing of Tween
+	 * (a value of DA_UIMotion_Hub). Used by the hub UI kit instead of Widget Animations: focus scale, slides, fades, pulses.
+	 * A new tween of the same property on the same widget should stop the previous one first (keep the returned player).
+	 * @param Target Widget to animate. It owns the motion.
+	 * @param Property Scale, Translation (Slate units) or Opacity (X only).
+	 * @param From Value at the start.
+	 * @param To Value at the end (with Ping Pong: value at the middle, then back to From).
+	 * @param Tween Duration and easing, read from DA_UIMotion_Hub.
+	 * @param bPingPong True: goes to To, then back to From within Duration (a pulse).
+	 * @param bLoop True: starts again at the end (OnFinished is never sent; call Stop).
+	 * @return The player (bind OnFinished if needed), or None when nothing can play (designer preview, Duration not above zero).
+	 */
+	UFUNCTION(BlueprintCallable, Category = "UI|Motion", meta = (DefaultToSelf = "Target", AdvancedDisplay = "bPingPong,bLoop"))
+	static UWB_MotionPlayer* PlayWidgetTween(UWidget* Target, EWB_WidgetTweenProperty Property, FVector2D From, FVector2D To, const FWB_UITween& Tween, bool bPingPong = false, bool bLoop = false);
+
+	/** Eased value of Alpha (0 to 1) with the easing of Tween. Can leave 0..1 with Back Out. */
+	UFUNCTION(BlueprintPure, Category = "UI|Motion")
+	static float EvaluateTween(const FWB_UITween& Tween, float Alpha) { return Tween.Evaluate(Alpha); }
 
 	/** Stops the motion. bSendFinished: sends OnFinished once, as if it had ended. */
 	UFUNCTION(BlueprintCallable, Category = "UI|Motion")
@@ -71,7 +106,24 @@ public:
 	bool Advance(float DeltaSeconds);
 
 private:
+	/** Applies the shake offset of the current time to ShakeTarget (zero once the motion is over). */
+	void ApplyShake(bool bOver);
+
+	/** Applies the tween value of the current time to TweenTarget (the end value once the motion is over). */
+	void ApplyTween(bool bOver);
+
 	TWeakObjectPtr<UObject> Owner;
+	TWeakObjectPtr<UWidget> TweenTarget;
+	EWB_WidgetTweenProperty TweenProperty = EWB_WidgetTweenProperty::Scale;
+	FVector2D TweenFrom = FVector2D::ZeroVector;
+	FVector2D TweenTo = FVector2D::ZeroVector;
+	/** Timing of the tween (UPROPERTY: keeps its optional curve referenced). */
+	UPROPERTY(Transient)
+	FWB_UITween TweenTiming;
+	bool bTweenPingPong = false;
+	TWeakObjectPtr<UWidget> ShakeTarget;
+	float ShakeAmplitude = 0.f;
+	float ShakeFrequency = 0.f;
 	FRandomStream Stream;
 	float Duration = 0.f;
 	float Elapsed = 0.f;

@@ -1,9 +1,15 @@
 #include "UI/Kit/WB_UILibrary.h"
 
+#include "CommonActivatableWidget.h"
+#include "CommonTextBlock.h"
+#include "Widgets/CommonActivatableWidgetContainer.h"
+#include "Components/TextBlock.h"
+#include "Components/Widget.h"
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Rendering/SlateRenderer.h"
 #include "UI/Kit/WB_UIPalette.h"
+#include "UI/Motion/WB_UIMotion.h"
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(WB_UILibrary)
 
@@ -23,6 +29,22 @@ const UWB_UIPalette* UWB_UILibrary::GetUIPalette()
 		}
 	}
 	return Palette;
+}
+
+const UWB_UIMotion* UWB_UILibrary::GetUIMotion()
+{
+	const UWB_UIDeveloperSettings* Settings = GetDefault<UWB_UIDeveloperSettings>();
+	const UWB_UIMotion* Motion = Settings ? Settings->UIMotion.LoadSynchronous() : nullptr;
+	if (!Motion)
+	{
+		static bool bWarned = false;
+		if (!bWarned)
+		{
+			bWarned = true;
+			UE_LOG(LogWBUI, Warning, TEXT("No UI motion: set Project Settings > Game > Wrecking Ball UI > UI Motion (DA_UIMotion_Hub)."));
+		}
+	}
+	return Motion;
 }
 
 bool UWB_UILibrary::GetUIColor(FGameplayTag Tag, FLinearColor& OutColor)
@@ -95,4 +117,87 @@ FText UWB_UILibrary::TruncateDisplayName(const FText& Name, const FText& Suffix,
 		}
 	}
 	return FText::FromString(NameString.Left(Low).TrimEnd() + Ellipsis + SuffixString);
+}
+
+FSlateFontInfo UWB_UILibrary::GetTextStyleFont(const FWB_TextStyleOptions& Options, const FSlateFontInfo& FallbackFont)
+{
+	FSlateFontInfo Font = FallbackFont;
+	if (const UCommonTextStyle* Style = Options.TextStyle ? GetDefault<UCommonTextStyle>(Options.TextStyle) : nullptr)
+	{
+		Style->GetFont(Font);
+	}
+	if (Options.bOverrideOutline)
+	{
+		Font.OutlineSettings.OutlineSize = FMath::Max(0, Options.OutlineSize);
+		Font.OutlineSettings.OutlineColor = Options.OutlineColor;
+	}
+	return Font;
+}
+
+void UWB_UILibrary::ApplyTextStyle(UTextBlock* Target, const FWB_TextStyleOptions& Options, const FSlateFontInfo& FallbackFont, FLinearColor FallbackColor)
+{
+	if (!Target)
+	{
+		return;
+	}
+
+	FLinearColor Color = FallbackColor;
+	FVector2D ShadowOffset = FVector2D::ZeroVector;
+	FLinearColor ShadowColor = FLinearColor::Transparent;
+	if (const UCommonTextStyle* Style = Options.TextStyle ? GetDefault<UCommonTextStyle>(Options.TextStyle) : nullptr)
+	{
+		Style->GetColor(Color);
+		if (Style->bUsesDropShadow)
+		{
+			Style->GetShadowOffset(ShadowOffset);
+			Style->GetShadowColor(ShadowColor);
+		}
+	}
+	if (Options.bOverrideShadow)
+	{
+		ShadowOffset = Options.ShadowOffset;
+		ShadowColor = Options.ShadowColor;
+	}
+
+	Target->SetFont(GetTextStyleFont(Options, FallbackFont));
+	Target->SetColorAndOpacity(FSlateColor(Color));
+	Target->SetShadowOffset(ShadowOffset);
+	Target->SetShadowColorAndOpacity(ShadowColor);
+}
+
+bool UWB_UILibrary::GetWidgetRectInPanel(const UWidget* Widget, const UWidget* Panel, FVector2D& OutPosition, FVector2D& OutSize)
+{
+	OutPosition = FVector2D::ZeroVector;
+	OutSize = FVector2D::ZeroVector;
+	if (!Widget || !Panel)
+	{
+		return false;
+	}
+	const FGeometry& WidgetGeometry = Widget->GetCachedGeometry();
+	const FGeometry& PanelGeometry = Panel->GetCachedGeometry();
+	if (WidgetGeometry.GetLocalSize().IsNearlyZero() || PanelGeometry.GetLocalSize().IsNearlyZero())
+	{
+		return false;
+	}
+	const FVector2D TopLeft = PanelGeometry.AbsoluteToLocal(WidgetGeometry.LocalToAbsolute(FVector2D::ZeroVector));
+	const FVector2D BottomRight = PanelGeometry.AbsoluteToLocal(WidgetGeometry.LocalToAbsolute(WidgetGeometry.GetLocalSize()));
+	OutPosition = TopLeft;
+	OutSize = BottomRight - TopLeft;
+	return true;
+}
+
+void UWB_UILibrary::BindToDisplayedWidgetChanged(UCommonActivatableWidgetContainerBase* Container, FWB_OnDisplayedWidgetChanged Event)
+{
+	if (!Container || !Event.IsBound())
+	{
+		return;
+	}
+
+	// One binding per listener: a second Construct must not call the event twice.
+	UObject* Listener = Event.GetUObject();
+	Container->OnDisplayedWidgetChanged().RemoveAll(Listener);
+	Container->OnDisplayedWidgetChanged().AddWeakLambda(Listener, [Event](UCommonActivatableWidget* DisplayedWidget)
+	{
+		Event.ExecuteIfBound(DisplayedWidget);
+	});
 }

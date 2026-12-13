@@ -22,6 +22,13 @@ Les faits du projet partagés avec l'équipe (ouvrir le projet, maps, nommage, a
 
 ## 3. Façon de travailler
 - Une conversation par chantier ou par lot. Le lead teste à la fin de chaque lot.
+- **Longueur des conversations** (décision du lead, 2026-12-12) : une longue conversation coûte cher, car tout le contexte est relu à chaque appel d'outil. Avertis le lead et propose-lui d'ouvrir une nouvelle conversation :
+  - à la fin de chaque lot (après le rapport ou le commit) ;
+  - dès que la conversation a été résumée automatiquement (contexte compacté) ;
+  - avant d'enchaîner un nouveau lot dans la même conversation.
+  
+  Avant de changer de conversation, mets à jour la mémoire du chantier (état, décisions, prochaine étape) pour que la suivante reparte sans relecture.
+- **Économie de tokens avec le MCP** : ne charge pas la description complète d'un toolset quand un seul outil sert (cherche-le dans la sortie sauvegardée) ; limite les captures d'écran au nécessaire ; regroupe les appels dans `execute_tool_script`.
 - **Analyse d'un devis** : avant de commencer, donne pour chaque étape ou sous-lot une ligne « **C++ ou Blueprint** » avec la raison (critères de la section 4) et ce que ça coûte (compilation éditeur fermé, création manuelle évitée…). Signale aussi les étapes qu'on peut fusionner ou redécouper. Le lead tranche avant que tu commences.
 - **Autonomie dans l'éditeur** (décision du lead, 2026-11-14) : quand la connexion MCP à l'éditeur (`unreal-mcp`) est disponible, fais toi-même les branchements Blueprint et les réglages d'assets d'un lot, y compris ceux qu'un devis attribue à l'éditeur ou à la conversation claude.ai. Reste le plus près possible du guide d'ergonomie.
 - **Fermer et rouvrir l'éditeur** : tu peux le faire toi-même (compilation, pull). Avant de fermer, sauvegarde par MCP seulement les assets que tu as modifiés. Après la compilation, rouvre l'éditeur sur la map de test.

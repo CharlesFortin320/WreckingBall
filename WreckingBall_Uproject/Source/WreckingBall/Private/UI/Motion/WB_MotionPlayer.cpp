@@ -1,5 +1,6 @@
 #include "UI/Motion/WB_MotionPlayer.h"
 
+#include "Components/Widget.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "Misc/App.h"
@@ -35,6 +36,78 @@ UWB_MotionPlayer* UWB_MotionPlayer::PlayMotion(UObject* Owner, float Duration, b
 	return Player;
 }
 
+UWB_MotionPlayer* UWB_MotionPlayer::PlayWidgetShake(UWidget* Target, float Duration, float Amplitude, float Frequency)
+{
+	UWB_MotionPlayer* Player = PlayMotion(Target, Duration);
+	if (Player)
+	{
+		Player->ShakeTarget = Target;
+		Player->ShakeAmplitude = Amplitude;
+		Player->ShakeFrequency = Frequency;
+	}
+	return Player;
+}
+
+UWB_MotionPlayer* UWB_MotionPlayer::PlayWidgetTween(UWidget* Target, EWB_WidgetTweenProperty Property, FVector2D From, FVector2D To, const FWB_UITween& Tween, bool bPingPong, bool bLoop)
+{
+	UWB_MotionPlayer* Player = PlayMotion(Target, Tween.Duration, bLoop);
+	if (Player)
+	{
+		Player->TweenTarget = Target;
+		Player->TweenProperty = Property;
+		Player->TweenFrom = From;
+		Player->TweenTo = To;
+		Player->TweenTiming = Tween;
+		Player->bTweenPingPong = bPingPong;
+		Player->ApplyTween(false);
+	}
+	return Player;
+}
+
+void UWB_MotionPlayer::ApplyTween(bool bOver)
+{
+	UWidget* Target = TweenTarget.Get();
+	if (!Target)
+	{
+		return;
+	}
+	float Alpha = bOver ? 1.f : GetAlpha();
+	if (bTweenPingPong)
+	{
+		// Out to To in the first half, back to From in the second half.
+		Alpha = Alpha < 0.5f ? Alpha * 2.f : (1.f - Alpha) * 2.f;
+	}
+	const float Eased = TweenTiming.Evaluate(Alpha);
+	const FVector2D Value = TweenFrom + (TweenTo - TweenFrom) * Eased;
+	switch (TweenProperty)
+	{
+	case EWB_WidgetTweenProperty::Scale:
+		Target->SetRenderScale(Value);
+		break;
+	case EWB_WidgetTweenProperty::Translation:
+		Target->SetRenderTranslation(Value);
+		break;
+	case EWB_WidgetTweenProperty::Opacity:
+		Target->SetRenderOpacity(FMath::Clamp(static_cast<float>(Value.X), 0.f, 1.f));
+		break;
+	}
+}
+
+void UWB_MotionPlayer::ApplyShake(bool bOver)
+{
+	UWidget* Target = ShakeTarget.Get();
+	if (!Target)
+	{
+		return;
+	}
+	float OffsetX = 0.f;
+	if (!bOver && Duration > 0.f)
+	{
+		OffsetX = FMath::Sin(Elapsed * ShakeFrequency * UE_TWO_PI) * ShakeAmplitude * (1.f - Elapsed / Duration);
+	}
+	Target->SetRenderTranslation(FVector2D(OffsetX, 0.0));
+}
+
 void UWB_MotionPlayer::Stop(bool bSendFinished)
 {
 	if (!bPlaying)
@@ -42,6 +115,7 @@ void UWB_MotionPlayer::Stop(bool bSendFinished)
 		return;
 	}
 	bPlaying = false;
+	ApplyShake(true);
 	if (bSendFinished)
 	{
 		OnFinished.Broadcast(this);
@@ -69,17 +143,23 @@ bool UWB_MotionPlayer::Advance(float DeltaSeconds)
 	Elapsed += DeltaSeconds;
 	if (Elapsed < Duration)
 	{
+		ApplyShake(false);
+		ApplyTween(false);
 		OnStep.Broadcast(this, GetAlpha(), Elapsed);
 		return bPlaying;
 	}
 	if (bLoop)
 	{
 		Elapsed = FMath::Fmod(Elapsed, Duration);
+		ApplyShake(false);
+		ApplyTween(false);
 		OnStep.Broadcast(this, GetAlpha(), Elapsed);
 		return bPlaying;
 	}
 
 	Elapsed = Duration;
+	ApplyShake(true);
+	ApplyTween(true);
 	OnStep.Broadcast(this, 1.f, Elapsed);
 	if (bPlaying)
 	{
