@@ -205,4 +205,32 @@ public:
 	/** Welcome logo: seconds after the fade-out before the hub takes over (the player appears). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Welcome", meta = (ClampMin = "0", Units = "Seconds"))
 	float LogoEndDelay = 0.24f;
+
+	/** Cosmetic station column (WBP_CosmeticColumn): slide in from the bottom of the screen. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cosmetic")
+	FWB_UITween CosmeticColumnSlide;
+
+	/** Cosmetic station column: distance of the slide, in Slate units. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cosmetic", meta = (ClampMin = "0"))
+	float CosmeticColumnSlideDistance = 600.f;
+
+	/** Cosmetic station column: delay added before the slide of each local player after P1 (P2 waits this long, P3 twice as long...). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cosmetic", meta = (ClampMin = "0", Units = "Seconds"))
+	float CosmeticColumnStagger = 0.05f;
+
+	/** Cosmetic item (WBP_CosmeticItem): scale-up of the icon when it takes the focus (a back-out ease gives the bounce); the same back when it loses it. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cosmetic")
+	FWB_UITween CosmeticItemFocus;
+
+	/** Cosmetic item: scale of the icon while focused (1 = no change). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cosmetic", meta = (ClampMin = "0.5"))
+	float CosmeticItemFocusScale = 1.08f;
+
+	/** Cosmetic item: "poof" when the piece is equipped, from CosmeticEquipPopScale back to 1. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cosmetic")
+	FWB_UITween CosmeticEquipPop;
+
+	/** Cosmetic item: scale of the icon at the start of the equip "poof". */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cosmetic", meta = (ClampMin = "0.5"))
+	float CosmeticEquipPopScale = 1.2f;
 };

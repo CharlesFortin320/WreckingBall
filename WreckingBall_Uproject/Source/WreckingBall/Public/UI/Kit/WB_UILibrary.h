@@ -7,6 +7,7 @@
 #include "Styling/SlateBrush.h"
 #include "WB_UILibrary.generated.h"
 
+class UBorder;
 class UCommonActivatableWidget;
 class UCommonActivatableWidgetContainerBase;
 class UCommonTextStyle;
@@ -87,6 +88,15 @@ public:
 	 */
 	UFUNCTION(BlueprintPure, Category = "UI|Palette", meta = (ReturnDisplayName = "Found"))
 	static bool GetUISurfaceBrush(FGameplayTag Tag, FSlateBrush& OutBrush);
+
+	/**
+	 * Recolors the outline of a Border whose brush is a Rounded Box (e.g. the equipped outline of WBP_CosmeticItem), keeping the radius and
+	 * width set in the Designer. SetBrushColor tints only the fill of the brush, never its outline.
+	 * @param Target Border to recolor. Nothing happens when it is None.
+	 * @param OutlineColor New outline color, drawn with its own opacity even when the fill is transparent.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "UI|Palette")
+	static void SetBorderOutlineColor(UBorder* Target, FLinearColor OutlineColor);
 
 	/**
 	 * Fits a player name in a fixed width (HM-03): cuts the name and adds an ellipsis until Name + Suffix fit in MaxWidth.

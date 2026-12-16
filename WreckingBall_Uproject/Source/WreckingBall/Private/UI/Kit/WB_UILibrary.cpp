@@ -3,6 +3,7 @@
 #include "CommonActivatableWidget.h"
 #include "CommonTextBlock.h"
 #include "Widgets/CommonActivatableWidgetContainer.h"
+#include "Components/Border.h"
 #include "Components/TextBlock.h"
 #include "Components/Widget.h"
 #include "Fonts/FontMeasure.h"
@@ -79,6 +80,18 @@ bool UWB_UILibrary::GetUISurfaceBrush(FGameplayTag Tag, FSlateBrush& OutBrush)
 	}
 	OutBrush = Surface.Brush;
 	return true;
+}
+
+void UWB_UILibrary::SetBorderOutlineColor(UBorder* Target, FLinearColor OutlineColor)
+{
+	if (!Target)
+	{
+		return;
+	}
+	FSlateBrush Brush = Target->Background;
+	Brush.OutlineSettings.Color = FSlateColor(OutlineColor);
+	Brush.OutlineSettings.bUseBrushTransparency = false;
+	Target->SetBrush(Brush);
 }
 
 FText UWB_UILibrary::TruncateDisplayName(const FText& Name, const FText& Suffix, const FSlateFontInfo& Font, float MaxWidth)

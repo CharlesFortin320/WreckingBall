@@ -6,6 +6,7 @@
 #include "GameplayTagContainer.h"
 #include "WB_CosmeticCatalog.generated.h"
 
+class UWB_BallType;
 class UWB_CosmeticPiece;
 
 /** One tab of the Cosmetic station: a slot of the look, or the starting ball. */
@@ -63,6 +64,10 @@ public:
 	/** Every cosmetic piece of the game. A piece missing here is never shown nor applied. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cosmetic|Pieces")
 	TArray<TObjectPtr<UWB_CosmeticPiece>> Pieces;
+
+	/** Ball tab: balls a player can pick as starting ball, in the order of the prev / next arrows. A ball missing here is not shown in the station. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cosmetic|Ball Tab")
+	TArray<TObjectPtr<UWB_BallType>> Balls;
 
 	/** Ball tab: mass (kg, Mass Kg of the ball physics profile) shown as an empty and a full Weight bar. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cosmetic|Ball Tab")
