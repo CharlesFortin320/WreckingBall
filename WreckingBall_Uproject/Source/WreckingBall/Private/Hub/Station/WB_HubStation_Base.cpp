@@ -86,6 +86,19 @@ bool AWB_HubStation_Base::IsUser(const APlayerState* PlayerState) const
 	return PlayerState && Users.ContainsByPredicate([PlayerState](const FWB_HubStationUser& User) { return User.PlayerState == PlayerState; });
 }
 
+namespace WBHubStation
+{
+	/** Children of Parent in the order of their names, without the editor sprites. */
+	static TArray<USceneComponent*> GetSortedChildren(const USceneComponent* Parent)
+	{
+		TArray<USceneComponent*> Children;
+		Parent->GetChildrenComponents(false, Children);
+		Children.RemoveAll([](const USceneComponent* Child) { return !Child || Child->IsVisualizationComponent(); });
+		Children.Sort([](const USceneComponent& A, const USceneComponent& B) { return A.GetName() < B.GetName(); });
+		return Children;
+	}
+}
+
 TArray<USceneComponent*> AWB_HubStation_Base::GetAnchors() const
 {
 	TArray<USceneComponent*> Anchors;
@@ -93,9 +106,18 @@ TArray<USceneComponent*> AWB_HubStation_Base::GetAnchors() const
 	{
 		return Anchors;
 	}
-	CharacterAnchors->GetChildrenComponents(false, Anchors);
-	Anchors.RemoveAll([](const USceneComponent* Anchor) { return Anchor == nullptr; });
-	Anchors.Sort([](const USceneComponent& A, const USceneComponent& B) { return A.GetName() < B.GetName(); });
+	for (USceneComponent* Child : WBHubStation::GetSortedChildren(CharacterAnchors))
+	{
+		const TArray<USceneComponent*> SetAnchors = WBHubStation::GetSortedChildren(Child);
+		if (SetAnchors.IsEmpty())
+		{
+			Anchors.Add(Child);
+		}
+		else
+		{
+			Anchors.Append(SetAnchors);
+		}
+	}
 	if (Anchors.IsEmpty())
 	{
 		Anchors.Add(CharacterAnchors);
@@ -103,17 +125,50 @@ TArray<USceneComponent*> AWB_HubStation_Base::GetAnchors() const
 	return Anchors;
 }
 
-int32 AWB_HubStation_Base::FindFreeAnchor() const
+TArray<TArray<int32>> AWB_HubStation_Base::GetAnchorSets() const
 {
-	const int32 AnchorCount = GetAnchors().Num();
-	for (int32 Index = 0; Index < AnchorCount; ++Index)
+	TArray<TArray<int32>> Sets;
+	TMap<const USceneComponent*, int32> SetOfParent;
+	const TArray<USceneComponent*> Anchors = GetAnchors();
+	for (int32 Index = 0; Index < Anchors.Num(); ++Index)
 	{
-		if (!Users.ContainsByPredicate([Index](const FWB_HubStationUser& User) { return User.AnchorIndex == Index; }))
+		const USceneComponent* Parent = Anchors[Index]->GetAttachParent();
+		const int32* Known = SetOfParent.Find(Parent);
+		const int32 SetIndex = Known ? *Known : SetOfParent.Add(Parent, Sets.AddDefaulted());
+		Sets[SetIndex].Add(Index);
+	}
+	return Sets;
+}
+
+TArray<int32> AWB_HubStation_Base::FindFreeAnchors(int32 PlayerCount, float Clearance) const
+{
+	const TArray<USceneComponent*> Anchors = GetAnchors();
+	TArray<TArray<int32>> Sets = GetAnchorSets();
+	Sets.StableSort([](const TArray<int32>& A, const TArray<int32>& B) { return A.Num() < B.Num(); });
+
+	TArray<int32> Best;
+	for (const TArray<int32>& Set : Sets)
+	{
+		// The sets overlap in space: an anchor is taken by a user standing on it, also from another set (players of another machine).
+		TArray<int32> Free = Set.FilterByPredicate([&](int32 Index)
 		{
-			return Index;
+			return !Users.ContainsByPredicate([&](const FWB_HubStationUser& User)
+			{
+				return User.AnchorIndex == Index || (Anchors.IsValidIndex(User.AnchorIndex)
+					&& FVector::Dist2D(Anchors[User.AnchorIndex]->GetComponentLocation(), Anchors[Index]->GetComponentLocation()) < Clearance);
+			});
+		});
+		if (Free.Num() >= PlayerCount)
+		{
+			Free.SetNum(PlayerCount);
+			return Free;
+		}
+		if (Free.Num() > Best.Num())
+		{
+			Best = MoveTemp(Free);
 		}
 	}
-	return INDEX_NONE;
+	return Best;
 }
 
 AWB_HubStation_Base* AWB_HubStation_Base::FindStationOf(const UObject* WorldContext, const APlayerState* PlayerState)
@@ -218,31 +273,42 @@ bool AWB_HubStation_Base::TryEnter(APlayerController* Requester)
 		}
 	}
 
-	const int32 RequesterAnchor = FindFreeAnchor();
-	if (RequesterAnchor == INDEX_NONE || !AddUser(Requester, RequesterAnchor))
-	{
-		UE_LOG(LogWBHubStation, Log, TEXT("%s: no free anchor, entry of %s refused."), *GetName(), *GetNameSafe(RequesterState));
-		return false;
-	}
-
+	// Who enters: the requester first, so it is never the one left out.
+	TArray<APlayerController*> Entrants = { Requester };
 	if (StationData->bPullsAllLocalPlayers)
 	{
 		for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 		{
 			APlayerController* Other = It->Get();
-			const APlayerState* OtherState = Other ? Other->PlayerState.Get() : nullptr;
-			if (!Other || Other == Requester || !OtherState || GetMachine(Other) != Machine || FindStationOf(this, OtherState))
+			const AWB_PlayerState* OtherState = Other ? Other->GetPlayerState<AWB_PlayerState>() : nullptr;
+			if (OtherState && Other != Requester && GetMachine(Other) == Machine && !FindStationOf(this, OtherState))
 			{
-				continue;
+				Entrants.Add(Other);
 			}
-			const int32 Anchor = FindFreeAnchor();
-			if (Anchor == INDEX_NONE)
-			{
-				UE_LOG(LogWBHubStation, Warning, TEXT("%s: no anchor left for %s."), *GetName(), *GetNameSafe(OtherState));
-				break;
-			}
-			AddUser(Other, Anchor);
 		}
+	}
+
+	const ACharacter* RequesterCharacter = Cast<ACharacter>(Requester->GetPawn());
+	const UCapsuleComponent* Capsule = RequesterCharacter ? RequesterCharacter->GetCapsuleComponent() : nullptr;
+	const TArray<int32> FreeAnchors = FindFreeAnchors(Entrants.Num(), Capsule ? 2.f * Capsule->GetScaledCapsuleRadius() : 0.f);
+	if (FreeAnchors.IsEmpty())
+	{
+		UE_LOG(LogWBHubStation, Log, TEXT("%s: no free anchor, entry of %s refused."), *GetName(), *GetNameSafe(RequesterState));
+		return false;
+	}
+	while (Entrants.Num() > FreeAnchors.Num())
+	{
+		UE_LOG(LogWBHubStation, Warning, TEXT("%s: no anchor left for %s."), *GetName(), *GetNameSafe(Entrants.Pop()->PlayerState.Get()));
+	}
+
+	// P1 to P4 in the order of the anchors, whoever opened the station: each character stands behind its column of the menu.
+	Entrants.StableSort([](const APlayerController& A, const APlayerController& B)
+	{
+		return A.GetPlayerState<AWB_PlayerState>()->GetLocalDisplayIndex() < B.GetPlayerState<AWB_PlayerState>()->GetLocalDisplayIndex();
+	});
+	for (int32 Index = 0; Index < Entrants.Num(); ++Index)
+	{
+		AddUser(Entrants[Index], FreeAnchors[Index]);
 	}
 	RefreshLocalUsers();
 	return true;

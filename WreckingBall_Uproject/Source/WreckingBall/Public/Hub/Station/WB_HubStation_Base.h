@@ -33,8 +33,9 @@ struct FWB_HubStationUser
  * Skeleton of a hub station (devis fondations-hub, section 3.4, lot 7). Placed in the hub; settings in a UWB_HubStationData.
  * - InteractionZone: a player standing in it enters with the pass button (AWB_PlayerController::PressSwitchOrPass), the same button leaves (provisional).
  * - CharacterAnchors: each child component (arrows added in the Blueprint) is one anchor; without a child, the root itself is the only anchor.
+ *   A child that has children is a set of anchors, used when that many players enter together (one set per player count: Anchors_1P, Anchors_2P...).
  * - Entry (server): refused above MaxUsersPerMachine for one machine, players of other machines accepted; bPullsAllLocalPlayers brings in every
- *   local player of the machine. A held ball is passed first, then the character is placed at its anchor and cannot move.
+ *   local player of the machine, placed in the order P1 to P4. A held ball is passed first, then the character is placed at its anchor and cannot move.
  * - On each machine, while one of its local players uses the station, its other local players are blocked (Input.Block.Station).
  * - Menu: opened and closed once per machine, whatever its number of users: Blueprint hooks OnLocalStationOpened / OnLocalStationClosed.
  * - Camera (bUsesStationCamera of the data): the view of the machine moves to the Camera component of the station, then back.
@@ -95,7 +96,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Station")
 	bool IsUser(const APlayerState* PlayerState) const;
 
-	/** The anchors of the station: children of CharacterAnchors (by name), or CharacterAnchors itself when it has none. */
+	/** Every anchor of the station, by name: children of CharacterAnchors (the children of a set instead of the set), or CharacterAnchors itself when it has none. */
 	UFUNCTION(BlueprintPure, Category = "Station")
 	TArray<USceneComponent*> GetAnchors() const;
 
@@ -132,7 +133,7 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UBoxComponent> InteractionZone;
 
-	/** Parent of the anchors: add one child component (an arrow) per place, 1 to 4. The arrow gives the facing of the character. */
+	/** Parent of the anchors: add one child component (an arrow) per place, 1 to 4. The arrow gives the facing of the character. For places that depend on the number of players, add one Scene component per count (Anchors_1P to Anchors_4P) and put its arrows under it, P1 first by name. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<USceneComponent> CharacterAnchors;
 
@@ -166,7 +167,11 @@ private:
 	/** Pops every input block this station pushed on this machine. */
 	void ReleaseLocalBlocks();
 
-	int32 FindFreeAnchor() const;
+	/** The anchors grouped by set (indices in GetAnchors). The direct arrows of CharacterAnchors make one set together. */
+	TArray<TArray<int32>> GetAnchorSets() const;
+
+	/** Server: places for PlayerCount players entering together: the smallest set with enough free anchors, else the set with the most. Clearance: an anchor closer than this to a user is not free. */
+	TArray<int32> FindFreeAnchors(int32 PlayerCount, float Clearance) const;
 
 	/** Server: the machine of a player (parent connection; null for the local players of the server). */
 	static UNetConnection* GetMachine(const APlayerController* PlayerController);
