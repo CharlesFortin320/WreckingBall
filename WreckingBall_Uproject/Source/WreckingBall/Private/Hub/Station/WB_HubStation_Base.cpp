@@ -1,5 +1,6 @@
 #include "Hub/Station/WB_HubStation_Base.h"
 
+#include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/ChildConnection.h"
@@ -16,6 +17,7 @@
 #include "Session/LocalPlayers/WB_LocalPlayersSubsystem.h"
 #include "Session/WB_PlayerState.h"
 #include "Session/WB_SessionTags.h"
+#include "TimerManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogWBHubStation, Log, All);
 
@@ -67,6 +69,11 @@ void AWB_HubStation_Base::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (UWB_LocalPlayersSubsystem* LocalPlayers = GameInstance ? GameInstance->GetSubsystem<UWB_LocalPlayersSubsystem>() : nullptr)
 	{
 		LocalPlayers->OnLocalPlayersChanged.RemoveDynamic(this, &AWB_HubStation_Base::RefreshLocalUsers);
+	}
+	if (bLocallyUsed && EndPlayReason == EEndPlayReason::Destroyed)
+	{
+		// The map goes on without the station: its menu and its view must not stay.
+		EndLocalUse();
 	}
 	ReleaseLocalBlocks();
 	Super::EndPlay(EndPlayReason);
@@ -345,7 +352,14 @@ void AWB_HubStation_Base::RemoveFromAllStations(const UObject* WorldContext, AWB
 	}
 	for (TActorIterator<AWB_HubStation_Base> It(World); It; ++It)
 	{
-		It->Leave(PlayerState);
+		// Not Leave: a player who goes away does not close a shared station (bPullsAllLocalPlayers) for the others.
+		AWB_HubStation_Base* Station = *It;
+		const int32 Index = Station->Users.IndexOfByPredicate([PlayerState](const FWB_HubStationUser& User) { return User.PlayerState == PlayerState; });
+		if (Station->HasAuthority() && Index != INDEX_NONE)
+		{
+			Station->RemoveUserAt(Index);
+			Station->RefreshLocalUsers();
+		}
 	}
 }
 
@@ -412,6 +426,19 @@ void AWB_HubStation_Base::RefreshLocalUsers()
 		KnownLocalUsers.Add(LocalUser);
 	}
 
+	// Once per machine, whatever the number of players.
+	if (bLocallyUsed != !LocalUsers.IsEmpty())
+	{
+		if (bLocallyUsed)
+		{
+			EndLocalUse();
+		}
+		else
+		{
+			BeginLocalUse();
+		}
+	}
+
 	// The other local players of this machine wait while one of them uses the station.
 	if (LocalUsers.IsEmpty())
 	{
@@ -434,6 +461,64 @@ void AWB_HubStation_Base::RefreshLocalUsers()
 			BlockedLocalPlayers.Remove(LocalPlayer);
 		}
 	}
+}
+
+void AWB_HubStation_Base::BeginLocalUse()
+{
+	bLocallyUsed = true;
+	// Never null on the server (TryEnter refuses without it); the asset is loaded with the station on a client.
+	if (!StationData)
+	{
+		UE_LOG(LogWBHubStation, Warning, TEXT("%s: no StationData, no camera and no menu."), *GetName());
+		return;
+	}
+
+	// One screen per machine: the view of the first local player is the one shown.
+	APlayerController* ViewOwner = StationData->bUsesStationCamera ? GetGameInstance()->GetFirstLocalPlayerController(GetWorld()) : nullptr;
+	if (ViewOwner && !FindComponentByClass<UCameraComponent>())
+	{
+		UE_LOG(LogWBHubStation, Warning, TEXT("%s: bUsesStationCamera without a Camera component, the view does not change."), *GetName());
+	}
+	else if (ViewOwner && ViewOwner->GetViewTarget() != this)
+	{
+		PreviousViewTarget = ViewOwner->GetViewTarget();
+		ViewOwner->SetViewTargetWithBlend(this, StationData->CameraBlendInTime, VTBlend_EaseInOut, StationData->CameraBlendExponent);
+	}
+
+	if (StationData->bHasMenu && StationData->MenuOpenDelay > 0.f)
+	{
+		GetWorldTimerManager().SetTimer(OpenTimer, this, &AWB_HubStation_Base::OpenLocalStation, StationData->MenuOpenDelay, false);
+	}
+	else
+	{
+		OpenLocalStation();
+	}
+}
+
+void AWB_HubStation_Base::OpenLocalStation()
+{
+	bLocallyOpened = true;
+	OnLocalStationOpened();
+}
+
+void AWB_HubStation_Base::EndLocalUse()
+{
+	bLocallyUsed = false;
+	GetWorldTimerManager().ClearTimer(OpenTimer);
+	if (bLocallyOpened)
+	{
+		bLocallyOpened = false;
+		OnLocalStationClosed();
+	}
+
+	APlayerController* ViewOwner = GetGameInstance() ? GetGameInstance()->GetFirstLocalPlayerController(GetWorld()) : nullptr;
+	// Another system took the view meanwhile: leave it.
+	if (StationData && ViewOwner && ViewOwner->GetViewTarget() == this)
+	{
+		AActor* Back = PreviousViewTarget.IsValid() ? PreviousViewTarget.Get() : ViewOwner->GetPawn();
+		ViewOwner->SetViewTargetWithBlend(Back, StationData->CameraBlendOutTime, VTBlend_EaseInOut, StationData->CameraBlendExponent);
+	}
+	PreviousViewTarget.Reset();
 }
 
 void AWB_HubStation_Base::ReleaseLocalBlocks()

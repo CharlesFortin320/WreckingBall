@@ -568,6 +568,18 @@ void UWB_LocalPlayersSubsystem::UnregisterColumn(const UWB_LocalPlayerColumn_Bas
 	}
 }
 
+bool UWB_LocalPlayersSubsystem::HasColumn(const ULocalPlayer* LocalPlayer) const
+{
+	for (const TPair<TWeakObjectPtr<ULocalPlayer>, TWeakObjectPtr<UWB_LocalPlayerColumn_Base>>& Pair : Columns)
+	{
+		if (LocalPlayer && Pair.Key.Get() == LocalPlayer && Pair.Value.IsValid())
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 bool UWB_LocalPlayersSubsystem::AreAllColumnsDone() const
 {
 	bool bAnyColumn = false;

@@ -36,7 +36,9 @@ struct FWB_HubStationUser
  * - Entry (server): refused above MaxUsersPerMachine for one machine, players of other machines accepted; bPullsAllLocalPlayers brings in every
  *   local player of the machine. A held ball is passed first, then the character is placed at its anchor and cannot move.
  * - On each machine, while one of its local players uses the station, its other local players are blocked (Input.Block.Station).
- * The walk to the anchor, the camera (H3) and the menus (H6) are out of this skeleton: Blueprint hooks OnLocalUserEntered / OnLocalUserLeft / OnStationAction.
+ * - Menu: opened and closed once per machine, whatever its number of users: Blueprint hooks OnLocalStationOpened / OnLocalStationClosed.
+ * - Camera (bUsesStationCamera of the data): the view of the machine moves to the Camera component of the station, then back.
+ * The walk to the anchor is out of this skeleton (H3). Other Blueprint hooks: OnLocalUserEntered / OnLocalUserLeft (one per player) / OnStationAction.
  */
 UCLASS(Abstract, Blueprintable)
 class WRECKINGBALL_API AWB_HubStation_Base : public AActor
@@ -72,7 +74,7 @@ public:
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Station")
 	bool HandleStationAction(AWB_PlayerState* PlayerState, FGameplayTag Action);
 
-	/** Server: removes PlayerState from every station of the world (departure of a player). */
+	/** Server: removes PlayerState alone from every station of the world (departure of a player): the other users stay, also with bPullsAllLocalPlayers. */
 	static void RemoveFromAllStations(const UObject* WorldContext, AWB_PlayerState* PlayerState);
 
 	// ---- Queries ----
@@ -102,7 +104,15 @@ protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
-	/** A local player of this machine entered the station (camera, menu, message: Blueprint). */
+	/** This machine starts to use the station: fired once, for its first local user, after MenuOpenDelay. Open the menu here. */
+	UFUNCTION(BlueprintImplementableEvent, Category = "Station")
+	void OnLocalStationOpened();
+
+	/** The last local user of this machine left the station. Fired once, only after OnLocalStationOpened. Close the menu here. */
+	UFUNCTION(BlueprintImplementableEvent, Category = "Station")
+	void OnLocalStationClosed();
+
+	/** A local player of this machine entered the station (one call per player; the menu goes in OnLocalStationOpened). */
 	UFUNCTION(BlueprintImplementableEvent, Category = "Station")
 	void OnLocalUserEntered(AWB_PlayerState* PlayerState);
 
@@ -126,7 +136,7 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<USceneComponent> CharacterAnchors;
 
-	/** Where the hub camera looks from while the station is used (H3). */
+	/** Where the view goes while the station is used: attach a Camera component to it (bUsesStationCamera of the data). */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<USceneComponent> CameraAnchor;
 
@@ -143,6 +153,15 @@ private:
 	/** Local side: compares the users of this machine with the last known ones, fires the local events and sets the input blocks. */
 	UFUNCTION()
 	void RefreshLocalUsers();
+
+	/** This machine got its first local user: camera move, then the opening of the menu after MenuOpenDelay. */
+	void BeginLocalUse();
+
+	/** This machine has no local user left: closes the menu and gives the view back. */
+	void EndLocalUse();
+
+	/** Fires OnLocalStationOpened. */
+	void OpenLocalStation();
 
 	/** Pops every input block this station pushed on this machine. */
 	void ReleaseLocalBlocks();
@@ -161,4 +180,16 @@ private:
 
 	/** Local players of this machine this station blocked (Input.Block.Station). */
 	TArray<TWeakObjectPtr<ULocalPlayer>> BlockedLocalPlayers;
+
+	/** View of the machine before the station camera. */
+	TWeakObjectPtr<AActor> PreviousViewTarget;
+
+	/** Wait between the entry and the opening of the menu. */
+	FTimerHandle OpenTimer;
+
+	/** At least one local player of this machine uses the station. */
+	bool bLocallyUsed = false;
+
+	/** OnLocalStationOpened was fired and not yet closed. */
+	bool bLocallyOpened = false;
 };

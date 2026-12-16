@@ -1,11 +1,13 @@
 #include "Session/WB_PlayerController.h"
 
+#include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "Hub/Station/WB_HubStation_Base.h"
 #include "Hub/WB_HubGameMode.h"
 #include "Match/Roster/WB_TeamRosterComponent.h"
 #include "Player/Command/WB_PlayerCommandComponent.h"
+#include "Session/LocalPlayers/WB_LocalPlayersSubsystem.h"
 #include "Session/WB_GameMode_Base.h"
 #include "Session/WB_PlayerRequestComponent.h"
 #include "Session/WB_PlayerState.h"
@@ -17,6 +19,12 @@ bool AWB_PlayerController::PressSwitchOrPass()
 	if (UWB_TeamRosterComponent* Roster = UWB_TeamRosterComponent::GetTeamRoster(this))
 	{
 		return Roster->SwitchOrPass(this);
+	}
+	// A panel of a shared screen decides when its player is done: the keyboard pass key (Tab) must not close the station for everybody.
+	const UWB_LocalPlayersSubsystem* LocalPlayers = GetGameInstance() ? GetGameInstance()->GetSubsystem<UWB_LocalPlayersSubsystem>() : nullptr;
+	if (LocalPlayers && LocalPlayers->HasColumn(GetLocalPlayer()))
+	{
+		return false;
 	}
 	// Hub: a station comes before the pass (provisional interaction, the 3D prompt comes in H1).
 	if (UWB_PlayerRequestComponent* Requests = FindComponentByClass<UWB_PlayerRequestComponent>())

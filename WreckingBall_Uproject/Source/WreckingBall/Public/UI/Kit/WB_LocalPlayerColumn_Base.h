@@ -13,6 +13,7 @@ struct FAnalogInputEvent;
 struct FKeyEvent;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FWB_OnColumnDoneChanged, UWB_LocalPlayerColumn_Base*, Column, bool, bDone);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FWB_OnColumnPauseRequested);
 
 /**
  * Panel of a shared screen that only one local player controls (devis main-menu-hub, HM-15 / HM-20): cosmetic columns, later the launch panels.
@@ -32,6 +33,14 @@ public:
 	/** Fires when the panel becomes done (Back, gamepad unplugged, player gone) or active again (Accept). */
 	UPROPERTY(BlueprintAssignable, Category = "Player Control")
 	FWB_OnColumnDoneChanged OnDoneChanged;
+
+	/** Fires when P1 presses a pause key: the screen opens the pause menu. The pause keys of the other players do nothing (HM-13). */
+	UPROPERTY(BlueprintAssignable, Category = "Player Control")
+	FWB_OnColumnPauseRequested OnPauseRequested;
+
+	/** Keys that ask for the pause menu, for P1 only, also while its panel is done. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Config|Input")
+	TArray<FKey> PauseKeys;
 
 	/** Keys that choose the focused element, or bring a done player back. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Config|Input")

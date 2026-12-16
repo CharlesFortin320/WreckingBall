@@ -130,6 +130,9 @@ public:
 	/** Sends the keys of LocalPlayer to Column, until UnregisterColumn. Replaces its previous panel. */
 	void RegisterColumn(ULocalPlayer* LocalPlayer, UWB_LocalPlayerColumn_Base* Column);
 
+	/** True when LocalPlayer controls a panel (also while an input block or a request suspends it). */
+	bool HasColumn(const ULocalPlayer* LocalPlayer) const;
+
 	/** Stops sending keys to Column. */
 	void UnregisterColumn(const UWB_LocalPlayerColumn_Base* Column);
 

@@ -22,6 +22,7 @@ namespace
 
 UWB_LocalPlayerColumn_Base::UWB_LocalPlayerColumn_Base(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
+	, PauseKeys({ EKeys::Gamepad_Special_Right, EKeys::P, EKeys::Pause })
 	, AcceptKeys({ EKeys::Gamepad_FaceButton_Bottom, EKeys::Enter, EKeys::SpaceBar })
 	, BackKeys({ EKeys::Gamepad_FaceButton_Right, EKeys::Escape, EKeys::BackSpace })
 	, PreviousTabKeys({ EKeys::Gamepad_LeftShoulder, EKeys::Q })
@@ -134,7 +135,7 @@ void UWB_LocalPlayerColumn_Base::HandleDeviceConnectionChanged(EInputDeviceConne
 bool UWB_LocalPlayerColumn_Base::IsColumnKey(const FKeyEvent& KeyEvent) const
 {
 	const FKey Key = KeyEvent.GetKey();
-	return Key.IsGamepadKey() || AcceptKeys.Contains(Key) || BackKeys.Contains(Key) || PreviousTabKeys.Contains(Key) || NextTabKeys.Contains(Key)
+	return Key.IsGamepadKey() || PauseKeys.Contains(Key) || AcceptKeys.Contains(Key) || BackKeys.Contains(Key) || PreviousTabKeys.Contains(Key) || NextTabKeys.Contains(Key)
 		|| FSlateApplication::Get().GetNavigationDirectionFromKey(KeyEvent) != EUINavigation::Invalid;
 }
 
@@ -146,6 +147,15 @@ bool UWB_LocalPlayerColumn_Base::HandlePlayerKeyDown(const FKeyEvent& KeyEvent)
 		return false;
 	}
 	const FKey Key = KeyEvent.GetKey();
+	if (PauseKeys.Contains(Key))
+	{
+		const UWB_LocalPlayersSubsystem* LocalPlayers = GetLocalPlayersSubsystem(GetWorld());
+		if (!KeyEvent.IsRepeat() && LocalPlayers && LocalPlayers->GetLocalDisplayIndex(ControllingPlayer.Get()) == 1)
+		{
+			OnPauseRequested.Broadcast();
+		}
+		return true;
+	}
 	if (bIsDone)
 	{
 		if (!KeyEvent.IsRepeat() && AcceptKeys.Contains(Key))
