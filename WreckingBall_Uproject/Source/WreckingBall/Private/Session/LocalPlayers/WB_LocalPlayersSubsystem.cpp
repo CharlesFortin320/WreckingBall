@@ -1,5 +1,6 @@
 #include "Session/LocalPlayers/WB_LocalPlayersSubsystem.h"
 
+#include "Engine/Console.h"
 #include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
@@ -14,11 +15,15 @@
 #include "Kismet/GameplayStatics.h"
 #include "Session/WB_GameState_Base.h"
 #include "Session/WB_SessionRulesData.h"
+#include "UI/Kit/WB_LocalPlayerColumn_Base.h"
 #include "UObject/UObjectGlobals.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogWBLocalPlayers, Log, All);
 
-/** Sees every key press of the machine before the game, so a gamepad without a local player can still be heard. Never consumes the event. */
+/**
+ * Sees every key of the machine before CommonUI and the game: hears the gamepads without a local player, and sends the keys of a local player
+ * to the panel it controls (UWB_LocalPlayerColumn_Base). Consumes only the answer to a gamepad request and the keys a panel used.
+ */
 class FWB_LocalPlayersInputProcessor : public IInputProcessor
 {
 public:
@@ -38,9 +43,28 @@ public:
 			const bool bHadPendingDevice = Subsystem->HasPendingDevice();
 			Subsystem->HandleKeyDown(InKeyEvent.GetKey(), InKeyEvent.GetInputDeviceId(), InKeyEvent.GetPlatformUserId(), InKeyEvent.IsRepeat());
 			// P1's answer to a gamepad request is consumed: it must not also reach P1's character.
-			return bHadPendingDevice && !Subsystem->HasPendingDevice();
+			if (bHadPendingDevice && !Subsystem->HasPendingDevice())
+			{
+				return true;
+			}
+			UWB_LocalPlayerColumn_Base* Column = Subsystem->GetColumnForUser(InKeyEvent.GetPlatformUserId());
+			return Column && Column->HandlePlayerKeyDown(InKeyEvent);
 		}
 		return false;
+	}
+
+	virtual bool HandleKeyUpEvent(FSlateApplication& SlateApp, const FKeyEvent& InKeyEvent) override
+	{
+		const UWB_LocalPlayersSubsystem* Subsystem = Owner.Get();
+		UWB_LocalPlayerColumn_Base* Column = Subsystem ? Subsystem->GetColumnForUser(InKeyEvent.GetPlatformUserId()) : nullptr;
+		return Column && Column->HandlePlayerKeyUp(InKeyEvent);
+	}
+
+	virtual bool HandleAnalogInputEvent(FSlateApplication& SlateApp, const FAnalogInputEvent& InAnalogInputEvent) override
+	{
+		const UWB_LocalPlayersSubsystem* Subsystem = Owner.Get();
+		UWB_LocalPlayerColumn_Base* Column = Subsystem ? Subsystem->GetColumnForUser(InAnalogInputEvent.GetPlatformUserId()) : nullptr;
+		return Column && Column->HandlePlayerAnalog(InAnalogInputEvent);
 	}
 
 	virtual const TCHAR* GetDebugName() const override
@@ -69,7 +93,8 @@ void UWB_LocalPlayersSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	if (FSlateApplication::IsInitialized())
 	{
 		InputProcessor = MakeShared<FWB_LocalPlayersInputProcessor>(this);
-		FSlateApplication::Get().RegisterInputPreProcessor(InputProcessor);
+		// First of the game processors: the CommonUI cursor (index 2) turns the A button into a click, the panels must see it before.
+		FSlateApplication::Get().RegisterInputPreProcessor(InputProcessor, 0);
 	}
 
 	PostLoadMapHandle = FCoreUObjectDelegates::PostLoadMapWithWorld.AddUObject(this, &UWB_LocalPlayersSubsystem::HandlePostLoadMap);
@@ -129,6 +154,7 @@ void UWB_LocalPlayersSubsystem::HandlePostLoadMap(UWorld* World)
 {
 	// Input blocks belong to a map (station, entry...): a new map starts with every local player free.
 	InputBlocks.Reset();
+	Columns.Reset();
 	ClearPendingDevice();
 	for (const TWeakObjectPtr<ULocalPlayer>& Slot : Slots)
 	{
@@ -519,6 +545,68 @@ void UWB_LocalPlayersSubsystem::HandlePossessedPawnChanged(APawn* OldPawn, APawn
 	{
 		NewPawn->DisableInput(PlayerController);
 	}
+}
+
+// ---- Panels controlled by one local player ----
+
+void UWB_LocalPlayersSubsystem::RegisterColumn(ULocalPlayer* LocalPlayer, UWB_LocalPlayerColumn_Base* Column)
+{
+	if (LocalPlayer && Column)
+	{
+		Columns.Add(LocalPlayer, Column);
+	}
+}
+
+void UWB_LocalPlayersSubsystem::UnregisterColumn(const UWB_LocalPlayerColumn_Base* Column)
+{
+	for (auto It = Columns.CreateIterator(); It; ++It)
+	{
+		if (!It.Value().IsValid() || It.Value().Get() == Column)
+		{
+			It.RemoveCurrent();
+		}
+	}
+}
+
+bool UWB_LocalPlayersSubsystem::AreAllColumnsDone() const
+{
+	bool bAnyColumn = false;
+	for (const TPair<TWeakObjectPtr<ULocalPlayer>, TWeakObjectPtr<UWB_LocalPlayerColumn_Base>>& Pair : Columns)
+	{
+		if (const UWB_LocalPlayerColumn_Base* Column = Pair.Value.Get())
+		{
+			if (!Column->IsDone())
+			{
+				return false;
+			}
+			bAnyColumn = true;
+		}
+	}
+	return bAnyColumn;
+}
+
+UWB_LocalPlayerColumn_Base* UWB_LocalPlayersSubsystem::GetColumnForUser(FPlatformUserId User) const
+{
+	if (Columns.IsEmpty())
+	{
+		return nullptr;
+	}
+	ULocalPlayer* LocalPlayer = FindLocalPlayerForUser(User);
+	const TWeakObjectPtr<UWB_LocalPlayerColumn_Base>* Column = LocalPlayer ? Columns.Find(LocalPlayer) : nullptr;
+	if (!Column || !Column->IsValid() || IsInputBlocked(LocalPlayer) || !IsOwnViewportActive())
+	{
+		return nullptr;
+	}
+	if (PendingDevice.IsValid() && User == IPlatformInputDeviceMapper::Get().GetPrimaryPlatformUser())
+	{
+		return nullptr;
+	}
+	const UGameViewportClient* ViewportClient = GetGameInstance()->GetGameViewportClient();
+	if (ViewportClient && ViewportClient->ViewportConsole && ViewportClient->ViewportConsole->ConsoleActive())
+	{
+		return nullptr;
+	}
+	return Column->Get();
 }
 
 // ---- Debug ----

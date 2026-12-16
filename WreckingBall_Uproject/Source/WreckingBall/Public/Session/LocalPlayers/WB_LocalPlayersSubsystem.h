@@ -10,6 +10,7 @@ class APawn;
 class APlayerController;
 class ULocalPlayer;
 class FWB_LocalPlayersInputProcessor;
+class UWB_LocalPlayerColumn_Base;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FWB_OnUnassignedDevicePressed, FInputDeviceId, Device);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FWB_OnLocalPlayersChanged);
@@ -21,6 +22,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FWB_OnLocalPlayersChanged);
  * - A gamepad that belongs to no local player and presses A raises OnUnassignedDevicePressed, without creating anything;
  *   the answer is ConfirmNewLocalPlayer (new player) or AssignDeviceToPlayerOne (one more gamepad for P1). One request at a time.
  * - The P1-P4 index of a local player stays the same for the whole session; a freed place goes to the next arrival.
+ * - A panel controlled by one local player (UWB_LocalPlayerColumn_Base) receives the keys of that player before CommonUI and the game.
  * - Input blocks are stacked by reason (Input.Block.* tags) and use the native APlayerController / APawn DisableInput.
  *
  * Settings: DA_SessionRules_Default (MaxLocalPlayersPerMachine, MaxHumansPerSession). Console: WB.LocalPlayers.*.
@@ -123,6 +125,20 @@ public:
 	UFUNCTION(BlueprintPure, Category = "LocalPlayers|Input")
 	FGameplayTagContainer GetInputBlocks(const ULocalPlayer* LocalPlayer) const;
 
+	// ---- Panels controlled by one local player (UWB_LocalPlayerColumn_Base) ----
+
+	/** Sends the keys of LocalPlayer to Column, until UnregisterColumn. Replaces its previous panel. */
+	void RegisterColumn(ULocalPlayer* LocalPlayer, UWB_LocalPlayerColumn_Base* Column);
+
+	/** Stops sending keys to Column. */
+	void UnregisterColumn(const UWB_LocalPlayerColumn_Base* Column);
+
+	/** True when every registered panel is done. False when there is none. */
+	bool AreAllColumnsDone() const;
+
+	/** Panel that receives the keys of User now. None without a panel, or while the player has an input block, answers a gamepad request, the console is open, or the game window is not active. */
+	UWB_LocalPlayerColumn_Base* GetColumnForUser(FPlatformUserId User) const;
+
 	/** Writes the local players, their gamepads, P1-P4 index and input blocks to the log (WB.LocalPlayers.List). */
 	void LogState() const;
 
@@ -153,6 +169,9 @@ private:
 
 	/** Input block reasons per local player. */
 	TMap<TWeakObjectPtr<ULocalPlayer>, FGameplayTagContainer> InputBlocks;
+
+	/** Panel controlled by each local player, while one is open. */
+	TMap<TWeakObjectPtr<ULocalPlayer>, TWeakObjectPtr<UWB_LocalPlayerColumn_Base>> Columns;
 
 	TSharedPtr<FWB_LocalPlayersInputProcessor> InputProcessor;
 	FDelegateHandle PostLoadMapHandle;
