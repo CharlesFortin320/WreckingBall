@@ -143,6 +143,30 @@ int32 UWB_LaunchFlowComponent::GetMapVotes(const UWB_MapInfo* Map) const
 	return Count;
 }
 
+FText UWB_LaunchFlowComponent::GetMapChancesText(FText FirstFormat, FText NextFormat) const
+{
+	TArray<const UWB_MapInfo*> Maps;
+	for (const FWB_LaunchPlayer& Row : State.Players)
+	{
+		if (Row.Map)
+		{
+			Maps.AddUnique(Row.Map);
+		}
+	}
+	Maps.StableSort([this](const UWB_MapInfo& A, const UWB_MapInfo& B) { return GetMapVotes(&A) > GetMapVotes(&B); });
+
+	TArray<FText> Parts;
+	for (const UWB_MapInfo* Map : Maps)
+	{
+		FFormatNamedArguments Arguments;
+		Arguments.Add(TEXT("Map"), Map->DisplayName);
+		Arguments.Add(TEXT("Votes"), GetMapVotes(Map));
+		Arguments.Add(TEXT("Total"), State.Players.Num());
+		Parts.Add(FText::Format(Parts.IsEmpty() ? FirstFormat : NextFormat, Arguments));
+	}
+	return FText::Join(FText::GetEmpty(), Parts);
+}
+
 // ---- Server: requests ----
 
 bool UWB_LaunchFlowComponent::IsServer() const
@@ -397,7 +421,8 @@ void UWB_LaunchFlowComponent::HandleStepTimeout()
 {
 	if (State.Step == WBTags::Hub_Launch_Step_Draw)
 	{
-		TravelToChosenMap();
+		StartCountdown(false);
+		CommitState();
 		return;
 	}
 	if (IsCountdownRunning())
@@ -471,6 +496,10 @@ void UWB_LaunchFlowComponent::HandleCountdownOver()
 	else if (State.Step == WBTags::Hub_Launch_Step_Maps)
 	{
 		StartDraw();
+	}
+	else if (State.Step == WBTags::Hub_Launch_Step_Draw)
+	{
+		TravelToChosenMap();
 	}
 }
 

@@ -293,4 +293,44 @@ public:
 	/** Team choice: back-and-forth moves per second of that shake. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch|Teams", meta = (ClampMin = "0"))
 	float LaunchTokenShakeFrequency = 12.f;
+
+	/** Map choice: sideways slide from a map picture to the next one. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch|Maps")
+	FWB_UITween LaunchMapSlide;
+
+	/** Map choice: "Ready!" stamped on the panel of a player who locked its map. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch|Maps")
+	FWB_UITween LaunchMapStamp;
+
+	/** Map choice: scale "Ready!" starts from when it is stamped. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch|Maps", meta = (ClampMin = "0.01"))
+	float LaunchMapStampScale = 2.2f;
+
+	/** Draw: how the frame slows down. Time 0 to 1 = the roll (Draw Roll Duration of DA_LaunchRules), value 0 to 1 = share of the jumps done. Must end at 1. Without a curve, the frame goes straight to the winner. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch|Draw")
+	TObjectPtr<UCurveFloat> LaunchDrawSlowdown = nullptr;
+
+	/** Draw: fewest jumps of the frame before it stops. A few more are added so that it ends on the winner. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch|Draw", meta = (ClampMin = "0"))
+	int32 LaunchDrawMinJumps = 12;
+
+	/** Draw: seconds for the three dots of "And the map is..." to appear, then start again. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch|Draw", meta = (ClampMin = "0.01", Units = "s"))
+	float LaunchDrawDotsPeriod = 1.2f;
+
+	/** Draw: bounce of the winning map when the frame stops (a back-out ease gives the bounce). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch|Draw")
+	FWB_UITween LaunchDrawWinnerBounce;
+
+	/** Draw: scale of the winning map after its bounce. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch|Draw", meta = (ClampMin = "0.5"))
+	float LaunchDrawWinnerScale = 1.1f;
+
+	/** Draw: fade of the losing maps when the frame stops. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch|Draw")
+	FWB_UITween LaunchDrawLoserFade;
+
+	/** Draw: opacity of the losing maps, which also turn grey (1 = no fade). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch|Draw", meta = (ClampMin = "0", ClampMax = "1"))
+	float LaunchDrawLoserOpacity = 0.45f;
 };

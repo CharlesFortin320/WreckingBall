@@ -97,7 +97,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FWB_OnLaunchCancelled, FGameplayTag
 
 /**
  * The launch of a match from the hub (devis main-menu-hub lot L, rules HM-21 to HM-29), on AWB_HubGameState.
- * Vote -> Teams -> Maps -> Draw -> travel, with a 3-2-1 after each of the first three. A lone player goes straight to Maps, then travels.
+ * Vote -> Teams -> Maps -> Draw -> travel, with a 3-2-1 after each step. A lone player goes straight to Maps, then travels.
  * Only the server changes it, through the requests of UWB_PlayerRequestComponent; every machine reads the replicated state and its delegates.
  * From the proposal on, nobody can arrive any more and the stations are emptied. Settings: UWB_LaunchRulesData (DA_LaunchRules).
  */
@@ -176,6 +176,14 @@ public:
 	/** Number of players whose choice is Map: its chances in the draw. */
 	UFUNCTION(BlueprintPure, Category = "Launch")
 	int32 GetMapVotes(const UWB_MapInfo* Map) const;
+
+	/**
+	 * Chances of every chosen map in one line, the most chosen first ("Bungalow 3 chances out of 6, Museum 2").
+	 * @param FirstFormat Text of the first map: {Map}, {Votes} and {Total}.
+	 * @param NextFormat Text of each other map, added after it: {Map}, {Votes} and {Total}.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Launch")
+	FText GetMapChancesText(FText FirstFormat, FText NextFormat) const;
 
 	// ---- Server ----
 
