@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "GameplayTagContainer.h"
+#include "Match/WB_TeamDefinitionData.h"
 #include "WB_LaunchFlowComponent.generated.h"
 
 class AWB_PlayerState;
@@ -160,6 +161,18 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Launch")
 	bool IsTeamFull(int32 Team) const;
 
+	/** Most players in one team (MaxPlayersPerTeam of the session rules). 0 when the rules are missing. */
+	UFUNCTION(BlueprintPure, Category = "Launch")
+	int32 GetTeamSize() const;
+
+	/** Look chosen for Team (0 or 1): name and colors, from Choosable Teams of the team definitions. Found is false when there is none yet. */
+	UFUNCTION(BlueprintPure, Category = "Launch", meta = (ReturnDisplayName = "Found"))
+	bool GetLaunchTeamDefinition(int32 Team, FWB_TeamDefinition& OutDefinition) const;
+
+	/** Teams step: true when MoveTeam would move Player in Direction. False when ready, at the end of the row or toward a full team. */
+	UFUNCTION(BlueprintPure, Category = "Launch")
+	bool CanMoveTeam(const AWB_PlayerState* Player, int32 Direction) const;
+
 	/** Number of players whose choice is Map: its chances in the draw. */
 	UFUNCTION(BlueprintPure, Category = "Launch")
 	int32 GetMapVotes(const UWB_MapInfo* Map) const;
@@ -225,6 +238,9 @@ private:
 	void PlaceUndecidedPlayers();
 	void StartDraw();
 	void TravelToChosenMap();
+
+	/** Team of Row after one place in Direction: team 0, middle (-1), team 1. The same team when it cannot move. */
+	int32 GetTeamAfterMove(const FWB_LaunchPlayer& Row, int32 Direction) const;
 
 	/** Row of PlayerState, only on the server and when the launch is in Step. */
 	FWB_LaunchPlayer* FindInStep(const AWB_PlayerState* PlayerState, const FGameplayTag& Step);

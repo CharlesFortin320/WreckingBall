@@ -97,6 +97,42 @@ bool UWB_LaunchFlowComponent::IsTeamFull(int32 Team) const
 	return !Rules || GetTeamCount(Team) >= Rules->MaxPlayersPerTeam;
 }
 
+int32 UWB_LaunchFlowComponent::GetTeamSize() const
+{
+	const UWB_SessionRulesData* Rules = UWB_SessionRulesData::GetSessionRules();
+	return Rules ? Rules->MaxPlayersPerTeam : 0;
+}
+
+bool UWB_LaunchFlowComponent::GetLaunchTeamDefinition(int32 Team, FWB_TeamDefinition& OutDefinition) const
+{
+	const UWB_TeamDefinitionData* TeamDefinitions = UWB_TeamLibrary::GetTeamDefinitions();
+	if (!TeamDefinitions || !State.TeamColors.IsValidIndex(Team) || !TeamDefinitions->ChoosableTeams.IsValidIndex(State.TeamColors[Team]))
+	{
+		return false;
+	}
+	OutDefinition = TeamDefinitions->ChoosableTeams[State.TeamColors[Team]];
+	return true;
+}
+
+bool UWB_LaunchFlowComponent::CanMoveTeam(const AWB_PlayerState* Player, int32 Direction) const
+{
+	const FWB_LaunchPlayer* Row = State.Players.FindByPredicate([Player](const FWB_LaunchPlayer& Entry) { return Entry.PlayerState == Player; });
+	return Player && Row && State.Step == WBTags::Hub_Launch_Step_Teams && GetTeamAfterMove(*Row, Direction) != Row->Team;
+}
+
+int32 UWB_LaunchFlowComponent::GetTeamAfterMove(const FWB_LaunchPlayer& Row, int32 Direction) const
+{
+	if (Row.bReady || Direction == 0)
+	{
+		return Row.Team;
+	}
+	// Places from left to right: team 0, middle, team 1.
+	const int32 Place = Row.Team == 0 ? 0 : (Row.Team == 1 ? 2 : 1);
+	const int32 NewPlace = FMath::Clamp(Place + FMath::Sign(Direction), 0, 2);
+	const int32 NewTeam = NewPlace == 0 ? 0 : (NewPlace == 2 ? 1 : -1);
+	return NewTeam >= 0 && NewTeam != Row.Team && IsTeamFull(NewTeam) ? Row.Team : NewTeam;
+}
+
 int32 UWB_LaunchFlowComponent::GetMapVotes(const UWB_MapInfo* Map) const
 {
 	int32 Count = 0;
@@ -199,15 +235,8 @@ void UWB_LaunchFlowComponent::SubmitVote(AWB_PlayerState* Player, bool bAccept)
 void UWB_LaunchFlowComponent::MoveTeam(AWB_PlayerState* Player, int32 Direction)
 {
 	FWB_LaunchPlayer* Row = FindInStep(Player, WBTags::Hub_Launch_Step_Teams);
-	if (!Row || Row->bReady || Direction == 0)
-	{
-		return;
-	}
-	// Places from left to right: team 0, middle, team 1.
-	const int32 Place = Row->Team == 0 ? 0 : (Row->Team == 1 ? 2 : 1);
-	const int32 NewPlace = FMath::Clamp(Place + FMath::Sign(Direction), 0, 2);
-	const int32 NewTeam = NewPlace == 0 ? 0 : (NewPlace == 2 ? 1 : -1);
-	if (NewTeam == Row->Team || (NewTeam >= 0 && IsTeamFull(NewTeam)))
+	const int32 NewTeam = Row ? GetTeamAfterMove(*Row, Direction) : INDEX_NONE;
+	if (!Row || NewTeam == Row->Team)
 	{
 		return;
 	}

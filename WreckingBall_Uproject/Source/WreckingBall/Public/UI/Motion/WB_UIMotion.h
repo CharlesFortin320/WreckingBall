@@ -273,4 +273,24 @@ public:
 	/** Match launch: scale "Ready!" and the numbers start from. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch", meta = (ClampMin = "0.01"))
 	float LaunchCountdownPopScale = 0.2f;
+
+	/** Team choice: slide of the token of a player to another place (a back-out ease gives the small overshoot). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch|Teams")
+	FWB_UITween LaunchTokenSlide;
+
+	/** Team choice: fade of the "Full" cover on the side of a full team. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch|Teams")
+	FWB_UITween LaunchTeamFullFade;
+
+	/** Team choice: length of the shake of the token when the player pushes toward a full team. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch|Teams", meta = (ClampMin = "0.01", Units = "s"))
+	float LaunchTokenShakeDuration = 0.25f;
+
+	/** Team choice: largest sideways offset of that shake, in Slate units. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch|Teams", meta = (ClampMin = "0"))
+	float LaunchTokenShakeAmplitude = 10.f;
+
+	/** Team choice: back-and-forth moves per second of that shake. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch|Teams", meta = (ClampMin = "0"))
+	float LaunchTokenShakeFrequency = 12.f;
 };
