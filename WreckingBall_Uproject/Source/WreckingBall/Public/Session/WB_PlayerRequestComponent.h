@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "Engine/NetSerialization.h"
 #include "GameplayTagContainer.h"
 #include "Player/Look/WB_PlayerLook.h"
 #include "WB_PlayerRequestComponent.generated.h"
@@ -73,6 +74,14 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Requests|Station")
 	void RequestSetLaunchReady(bool bReady);
 
+	/** Hub: asks the server to send this player back near Center (left out of the image too long). Asked again on the way: another arrival point near Center. */
+	UFUNCTION(BlueprintCallable, Category = "Requests|Hub")
+	void RequestHubRecall(FVector Center);
+
+	/** Hub: the badge of this player reached its arrival point: asks the server to make the character appear there. */
+	UFUNCTION(BlueprintCallable, Category = "Requests|Hub")
+	void RequestFinishHubRecall();
+
 	/** Sends the P1-P4 number, look and ball of the local save. Called at arrival; call it again after a manual change of the PlayerState. */
 	UFUNCTION(BlueprintCallable, Category = "Requests")
 	void SendLocalProfile();
@@ -116,6 +125,12 @@ protected:
 
 	UFUNCTION(Server, Reliable)
 	void ServerSetLaunchReady(bool bReady);
+
+	UFUNCTION(Server, Reliable)
+	void ServerHubRecall(FVector_NetQuantize Center);
+
+	UFUNCTION(Server, Reliable)
+	void ServerFinishHubRecall();
 
 	/** Server: the match launch of the hub, for Request. None, with a warning, outside the hub. */
 	UWB_LaunchFlowComponent* GetServerLaunchFlow(const TCHAR* Request) const;

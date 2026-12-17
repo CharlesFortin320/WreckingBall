@@ -133,18 +133,17 @@ void UWB_OffscreenIndicatorWidget_Base::NativeTick(const FGeometry& MyGeometry, 
 	const float ViewportScale = FMath::Max(UWidgetLayoutLibrary::GetViewportScale(this), KINDA_SMALL_NUMBER);
 	FVector2D AreaMin;
 	FVector2D AreaMax;
-	const bool bHasArea = GetPlayArea(ViewportScale, AreaMin, AreaMax);
+	const bool bHasArea = GetImageArea(GetOwningPlayer(), ViewportScale, AreaMin, AreaMax);
 	for (int32 i = 0; i < Items.Num(); ++i)
 	{
 		UpdateItem(i, bHasArea && Characters.IsValidIndex(i) ? Characters[i] : nullptr, AreaMin, AreaMax, ViewportScale);
 	}
 }
 
-bool UWB_OffscreenIndicatorWidget_Base::GetPlayArea(float ViewportScale, FVector2D& OutMin, FVector2D& OutMax) const
+bool UWB_OffscreenIndicatorWidget_Base::GetImageArea(const APlayerController* ViewController, float ViewportScale, FVector2D& OutMin, FVector2D& OutMax)
 {
 	// The rectangle the engine renders the view in (constrained to the camera aspect ratio, black bars excluded), in viewport pixels.
-	const APlayerController* PlayerController = GetOwningPlayer();
-	const ULocalPlayer* LocalPlayer = PlayerController ? PlayerController->GetLocalPlayer() : nullptr;
+	const ULocalPlayer* LocalPlayer = ViewController ? ViewController->GetLocalPlayer() : nullptr;
 	FSceneViewProjectionData ProjectionData;
 	if (LocalPlayer && LocalPlayer->ViewportClient && LocalPlayer->ViewportClient->Viewport
 		&& LocalPlayer->GetProjectionData(LocalPlayer->ViewportClient->Viewport, ProjectionData))
@@ -159,7 +158,7 @@ bool UWB_OffscreenIndicatorWidget_Base::GetPlayArea(float ViewportScale, FVector
 	}
 
 	// No projection data yet: the whole viewport.
-	const FVector2D ViewportSize = UWidgetLayoutLibrary::GetViewportSize(this) / ViewportScale;
+	const FVector2D ViewportSize = UWidgetLayoutLibrary::GetViewportSize(const_cast<APlayerController*>(ViewController)) / ViewportScale;
 	OutMin = FVector2D::ZeroVector;
 	OutMax = ViewportSize;
 	return ViewportSize.X > 0.f && ViewportSize.Y > 0.f;

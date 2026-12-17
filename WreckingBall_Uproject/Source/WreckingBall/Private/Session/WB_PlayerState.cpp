@@ -29,6 +29,7 @@ void AWB_PlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 	DOREPLIFETIME(AWB_PlayerState, Look);
 	DOREPLIFETIME(AWB_PlayerState, ChosenBall);
 	DOREPLIFETIME(AWB_PlayerState, HubPresence);
+	DOREPLIFETIME(AWB_PlayerState, HubRecallPoint);
 }
 
 // ---- Team ----
@@ -133,8 +134,39 @@ void AWB_PlayerState::OnRep_HubPresence()
 		{
 			LocalPlayers->PopInputBlock(LocalPlayer, WBTags::Input_Block_Entering);
 		}
+		if (HubPresence == WBTags::Hub_Presence_Recalled)
+		{
+			LocalPlayers->PushInputBlock(LocalPlayer, WBTags::Input_Block_Recall);
+		}
+		else
+		{
+			LocalPlayers->PopInputBlock(LocalPlayer, WBTags::Input_Block_Recall);
+		}
 	}
+	ApplyRecallToPawn();
 	OnHubPresenceChanged.Broadcast(HubPresence);
+}
+
+void AWB_PlayerState::ApplyRecallToPawn()
+{
+	if (HubPresence == WBTags::Hub_Presence_Recalled)
+	{
+		if (APawn* Pawn = GetPawn())
+		{
+			RecallHiddenPawn = Pawn;
+			Pawn->SetActorHiddenInGame(true);
+			Pawn->SetActorEnableCollision(false);
+		}
+		return;
+	}
+	APawn* Hidden = RecallHiddenPawn.Get();
+	RecallHiddenPawn.Reset();
+	// A player who leaves meanwhile does not appear again.
+	if (Hidden && HubPresence == WBTags::Hub_Presence_Present)
+	{
+		Hidden->SetActorHiddenInGame(false);
+		Hidden->SetActorEnableCollision(true);
+	}
 }
 
 // ---- Travel ----

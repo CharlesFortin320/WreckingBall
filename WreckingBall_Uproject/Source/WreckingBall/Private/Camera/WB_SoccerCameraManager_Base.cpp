@@ -31,10 +31,15 @@ void AWB_SoccerCameraManager_Base::SetUpSharedCamera()
 	}
 }
 
-USceneComponent* AWB_SoccerCameraManager_Base::GetSharedCameraView(const UObject* WorldContextObject)
+AWB_SoccerCamera_Base* AWB_SoccerCameraManager_Base::FindSharedCamera(const UObject* WorldContextObject)
 {
 	const AWB_SoccerCameraManager_Base* Manager = Cast<AWB_SoccerCameraManager_Base>(UGameplayStatics::GetPlayerCameraManager(WorldContextObject, 0));
-	const AWB_SoccerCamera_Base* Camera = Manager ? Manager->GetSharedCamera() : nullptr;
+	return Manager ? Manager->GetSharedCamera() : nullptr;
+}
+
+USceneComponent* AWB_SoccerCameraManager_Base::GetSharedCameraView(const UObject* WorldContextObject)
+{
+	const AWB_SoccerCamera_Base* Camera = FindSharedCamera(WorldContextObject);
 	return Camera ? Camera->GetViewCamera() : nullptr;
 }
 

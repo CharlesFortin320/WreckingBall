@@ -36,6 +36,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "GroundRing")
 	void SetKickPercent(float Percent);
 
+	/** Makes the ring grow and shrink in a loop (leash of the hub: the player pushes against the edge of the image). Off: the current pulse ends, then the ring stays at its size. */
+	UFUNCTION(BlueprintCallable, Category = "GroundRing")
+	void SetEdgePulse(bool bActive);
+
 	/** Shows or hides the ring. While hidden, a snapped ring does not trace. */
 	UFUNCTION(BlueprintCallable, Category = "GroundRing")
 	void SetRingActive(bool bActive);
@@ -88,6 +92,11 @@ private:
 	/** Full charge pulse in progress (Profile->bUseFullChargePulse) and its elapsed time. */
 	bool bPulsing = false;
 	float PulseElapsed = 0.f;
+
+	/** Edge pulse asked, its elapsed time (below zero: none), and the scale of the ring without it. */
+	bool bEdgePulse = false;
+	float EdgePulseElapsed = -1.f;
+	FVector BaseVisualScale = FVector::OneVector;
 
 	/** Applies the pulse at Weight (0: base look, 1: peak). */
 	void ApplyPulse(float Weight);

@@ -12,6 +12,7 @@
 #include "GameFramework/PlayerStart.h"
 #include "GameFramework/PlayerController.h"
 #include "Hub/Launch/WB_LaunchFlowComponent.h"
+#include "Hub/Recall/WB_HubRecallComponent.h"
 #include "Hub/WB_HubEntryPoint.h"
 #include "Hub/WB_HubGameState.h"
 #include "Hub/WB_HubWelcomeCamera.h"
@@ -50,6 +51,7 @@ namespace
 AWB_HubGameMode::AWB_HubGameMode()
 {
 	GameStateClass = AWB_HubGameState::StaticClass();
+	Recall = CreateDefaultSubobject<UWB_HubRecallComponent>(TEXT("Recall"));
 }
 
 AWB_HubGameState* AWB_HubGameMode::GetHubGameState() const

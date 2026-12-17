@@ -7,6 +7,7 @@
 #include "Ball/Dribble/WB_BallDribbleComponent.h"
 #include "Ball/WB_BallPossessionSubsystem.h"
 #include "Match/WB_TeamLibrary.h"
+#include "Camera/Hub/WB_HubLeashComponent.h"
 #include "Player/Dash/WB_PlayerDashProfile.h"
 #include "Player/Feint/WB_PlayerFeintComponent.h"
 #include "Player/Pass/WB_PassProfile.h"
@@ -65,6 +66,8 @@ bool UWB_PlayerCommandComponent::Feint(FVector WorldDirection)
 void UWB_PlayerCommandComponent::DashWithCharge(float Charge)
 {
 	ActiveDashCharge = FMath::Clamp(Charge, 0.f, 1.f);
+	const APawn* Pawn = Cast<APawn>(GetOwner());
+	ActiveDashRoom = Pawn ? UWB_HubLeashComponent::LimitDistance(Pawn, Pawn->GetActorForwardVector(), TNumericLimits<float>::Max()) : TNumericLimits<float>::Max();
 	OnDashCommand.Broadcast();
 }
 
@@ -125,7 +128,7 @@ float UWB_PlayerCommandComponent::GetDashCharge() const
 
 float UWB_PlayerCommandComponent::GetActiveDashDistance() const
 {
-	return GetDashDistanceForCharge(ActiveDashCharge);
+	return FMath::Min(GetDashDistanceForCharge(ActiveDashCharge), ActiveDashRoom);
 }
 
 float UWB_PlayerCommandComponent::GetActiveDashDuration() const

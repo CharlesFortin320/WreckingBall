@@ -1,5 +1,6 @@
 #include "Player/Dive/WB_PlayerDiveComponent.h"
 
+#include "Camera/Hub/WB_HubLeashComponent.h"
 #include "Animation/AnimSequenceBase.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/PrimitiveComponent.h"
@@ -301,6 +302,8 @@ void UWB_PlayerDiveComponent::PlanDive()
 		}
 	}
 	PeakFraction = FMath::Clamp(PeakFraction, 0.1f, 0.9f);
+	// Hub: P2 to P4 do not dive out of the image.
+	JumpDistance = UWB_HubLeashComponent::LimitDistance(Character, JumpDirection, JumpDistance);
 
 	// Ground under the touchdown point (steps, slopes). Nothing close: same height as the start.
 	EndGroundZ = StartGroundZ;

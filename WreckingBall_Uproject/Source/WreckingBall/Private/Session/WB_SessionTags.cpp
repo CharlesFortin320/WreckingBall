@@ -23,9 +23,11 @@ namespace WBTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Hub_Presence_Entering, "Hub.Presence.Entering", "Arriving through the front door: announced, then the entry Dash. Inputs blocked.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Hub_Presence_Present, "Hub.Presence.Present", "In the house, controlled by the player.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Hub_Presence_Leaving, "Hub.Presence.Leaving", "Leaving: the character fades, then is removed.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Hub_Presence_Recalled, "Hub.Presence.Recalled", "Sent back to the center: the character is hidden while its badge slides there. Inputs blocked.");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Input_Block, "Input.Block", "Why the inputs of a local player are blocked (UWB_LocalPlayersSubsystem). Several reasons may stack.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Input_Block_Station, "Input.Block.Station", "Another local player of the machine uses a station.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Input_Block_Pause, "Input.Block.Pause", "The pause menu of the machine is open.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Input_Block_Entering, "Input.Block.Entering", "The character is entering through the front door.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Input_Block_Recall, "Input.Block.Recall", "The character is being sent back to the center of the hub.");
 }

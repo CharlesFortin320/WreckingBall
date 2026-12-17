@@ -8,6 +8,7 @@
 #include "GameFramework/Pawn.h"
 #include "Gym/WB_GymDirectorComponent.h"
 #include "HAL/IConsoleManager.h"
+#include "Hub/WB_HubGameState.h"
 #include "Kismet/GameplayStatics.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogWBCameraMode, Log, All);
@@ -16,7 +17,8 @@ namespace
 {
 	bool IsKnownMode(const FGameplayTag& Mode)
 	{
-		return Mode.MatchesTagExact(WBTags::Camera_Mode_Ball) || Mode.MatchesTagExact(WBTags::Camera_Mode_Player1) || Mode.MatchesTagExact(WBTags::Camera_Mode_Bot);
+		return Mode.MatchesTagExact(WBTags::Camera_Mode_Ball) || Mode.MatchesTagExact(WBTags::Camera_Mode_Player1) || Mode.MatchesTagExact(WBTags::Camera_Mode_Bot)
+			|| Mode.MatchesTagExact(WBTags::Camera_Mode_HubLocalPlayers);
 	}
 
 #if !UE_BUILD_SHIPPING
@@ -31,7 +33,7 @@ namespace
 	// Temporary debug command (devis gym-camera-p1, lot 4): remove it once the debug menu calls SetCameraMode.
 	FAutoConsoleCommandWithWorldAndArgs GCameraModeCommand(
 		TEXT("WB.CameraMode"),
-		TEXT("Changes the shared camera mode: WB.CameraMode Ball | Player1 (temporary, until the debug menu)."),
+		TEXT("Changes the shared camera mode: WB.CameraMode Ball | Player1 | Hub (temporary, until the debug menu)."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 		{
 			UWB_CameraModeComponent* Modes = UWB_CameraModeComponent::GetCameraModeComponent(World);
@@ -49,9 +51,13 @@ namespace
 			{
 				Modes->SetCameraMode(WBTags::Camera_Mode_Player1);
 			}
+			else if (Name.Equals(TEXT("Hub"), ESearchCase::IgnoreCase))
+			{
+				Modes->SetCameraMode(WBTags::Camera_Mode_HubLocalPlayers);
+			}
 			else
 			{
-				UE_LOG(LogWBCameraMode, Warning, TEXT("WB.CameraMode: Ball or Player1 expected. Current mode: %s."), *Modes->GetCameraMode().ToString());
+				UE_LOG(LogWBCameraMode, Warning, TEXT("WB.CameraMode: Ball, Player1 or Hub expected. Current mode: %s."), *Modes->GetCameraMode().ToString());
 			}
 		}));
 }
@@ -69,14 +75,20 @@ UWB_CameraModeComponent* UWB_CameraModeComponent::GetCameraModeComponent(const U
 
 FGameplayTag UWB_CameraModeComponent::GetCameraMode() const
 {
-	return CurrentMode.IsValid() ? CurrentMode : WBTags::Camera_Mode_Ball.GetTag();
+	return CurrentMode.IsValid() ? CurrentMode : GetFallbackMode();
+}
+
+FGameplayTag UWB_CameraModeComponent::GetFallbackMode() const
+{
+	const UWorld* World = GetWorld();
+	return World && World->GetGameState<AWB_HubGameState>() ? WBTags::Camera_Mode_HubLocalPlayers.GetTag() : WBTags::Camera_Mode_Ball.GetTag();
 }
 
 void UWB_CameraModeComponent::SetCameraMode(FGameplayTag ModeTag)
 {
 	if (!IsKnownMode(ModeTag))
 	{
-		UE_LOG(LogWBCameraMode, Warning, TEXT("SetCameraMode: %s is not a camera mode (Camera.Mode.Ball, Camera.Mode.Player1 or Camera.Mode.Bot), mode unchanged."), *ModeTag.ToString());
+		UE_LOG(LogWBCameraMode, Warning, TEXT("SetCameraMode: %s is not a camera mode (Camera.Mode.Ball, Camera.Mode.Player1, Camera.Mode.Bot or Camera.Mode.HubLocalPlayers), mode unchanged."), *ModeTag.ToString());
 		return;
 	}
 	const FGameplayTag OldMode = GetCameraMode();
@@ -109,11 +121,8 @@ void UWB_CameraModeComponent::ApplyStartMode(FGameplayTag GameModeDefault)
 	}
 	if (!IsKnownMode(Mode))
 	{
-		Mode = GameModeDefault;
-	}
-	if (!IsKnownMode(Mode))
-	{
-		Mode = WBTags::Camera_Mode_Ball;
+		const FGameplayTag Fallback = GetFallbackMode();
+		Mode = Fallback.MatchesTagExact(WBTags::Camera_Mode_HubLocalPlayers) || !IsKnownMode(GameModeDefault) ? Fallback : GameModeDefault;
 	}
 	SetCameraMode(Mode);
 }
@@ -123,7 +132,8 @@ bool UWB_CameraModeComponent::ComputeCameraTarget(const UWB_SoccerCameraProfile*
 {
 	OutTarget = FVector::ZeroVector;
 	OutDirection = FVector::ZeroVector;
-	if (!Profile)
+	// The hub mode has its own framing (AWB_SoccerCamera_Base, UWB_HubCameraFramingComponent).
+	if (!Profile || GetCameraMode().MatchesTagExact(WBTags::Camera_Mode_HubLocalPlayers))
 	{
 		return false;
 	}

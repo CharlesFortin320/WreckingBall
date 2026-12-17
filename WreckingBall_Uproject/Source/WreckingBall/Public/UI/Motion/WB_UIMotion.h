@@ -333,4 +333,16 @@ public:
 	/** Draw: opacity of the losing maps, which also turn grey (1 = no fade). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch|Draw", meta = (ClampMin = "0", ClampMax = "1"))
 	float LaunchDrawLoserOpacity = 0.45f;
+
+	/** Return to the center of the hub: slide of the badge from the edge of the image to the arrival point. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Recall")
+	FWB_UITween RecallSlide;
+
+	/** Return to the center: bend of the path of the badge, as a share of its length (0 = straight line). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Recall", meta = (ClampMin = "-1", ClampMax = "1"))
+	float RecallPathBend = 0.15f;
+
+	/** Return to the center: fade-out of the badge once the character is there. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Recall")
+	FWB_UITween RecallBadgeFade;
 };

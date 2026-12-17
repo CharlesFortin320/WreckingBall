@@ -5,7 +5,9 @@
 #include "Engine/LocalPlayer.h"
 #include "GameFramework/PlayerController.h"
 #include "Hub/Launch/WB_LaunchFlowComponent.h"
+#include "Hub/Recall/WB_HubRecallComponent.h"
 #include "Hub/Station/WB_HubStation_Base.h"
+#include "Hub/WB_HubGameMode.h"
 #include "TimerManager.h"
 #include "Session/LocalPlayers/WB_LocalPlayersSubsystem.h"
 #include "Session/Profile/WB_ProfileSubsystem.h"
@@ -149,7 +151,33 @@ void UWB_PlayerRequestComponent::RequestSetLaunchReady(bool bReady)
 	ServerSetLaunchReady(bReady);
 }
 
+void UWB_PlayerRequestComponent::RequestHubRecall(FVector Center)
+{
+	ServerHubRecall(Center);
+}
+
+void UWB_PlayerRequestComponent::RequestFinishHubRecall()
+{
+	ServerFinishHubRecall();
+}
+
 // ---- Server side ----
+
+void UWB_PlayerRequestComponent::ServerHubRecall_Implementation(FVector_NetQuantize Center)
+{
+	if (const AWB_HubGameMode* HubGameMode = GetWorld()->GetAuthGameMode<AWB_HubGameMode>())
+	{
+		HubGameMode->GetRecall()->RequestRecall(GetPlayerController(), Center);
+	}
+}
+
+void UWB_PlayerRequestComponent::ServerFinishHubRecall_Implementation()
+{
+	if (const AWB_HubGameMode* HubGameMode = GetWorld()->GetAuthGameMode<AWB_HubGameMode>())
+	{
+		HubGameMode->GetRecall()->FinishRecall(GetPlayerController(), false);
+	}
+}
 
 AWB_PlayerState* UWB_PlayerRequestComponent::GetServerPlayerState(const TCHAR* Request) const
 {
