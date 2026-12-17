@@ -116,7 +116,7 @@ public:
 
 	virtual bool HandlePawnLeaving(AController* Exiting, APawn* LeavingPawn) override;
 
-	/** A leaving player also leaves the hub station it used (AWB_HubStation_Base). */
+	/** A leaving player also leaves the hub station it used (AWB_HubStation_Base) and the running match launch. */
 	virtual void Logout(AController* Exiting) override;
 
 protected:

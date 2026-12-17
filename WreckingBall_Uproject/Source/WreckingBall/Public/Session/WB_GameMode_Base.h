@@ -56,10 +56,23 @@ public:
 	/**
 	 * Server only. Leaves for the match MapName (long package name such as /Game/Level/Game/Lv_000/Lv_000, or a map name): locks the
 	 * arrivals, splits the humans into teams (D4, AssignHumanTeams), then seamless travel through TransitionMap. False, with a warning,
-	 * when the session rules are missing or the map is not found. Debug: WB.Hub.TravelToMatch <Map>. Real trigger: Launch station (H8).
+	 * when the session rules are missing or the map is not found. Debug: WB.Hub.TravelToMatch <Map>. The match launch uses TravelToLaunchedMatch.
 	 */
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Session|Travel")
 	bool TravelToMatch(const FString& MapName);
+
+	/**
+	 * Server only (UWB_LaunchFlowComponent calls it). Like TravelToMatch, but the teams are already in the PlayerStates. TeamColors: color of
+	 * team 0 and team 1 (indices in Choosable Teams of the team definitions), given to the match by GetLaunchedTeamColors.
+	 */
+	bool TravelToLaunchedMatch(const FString& MapName, const TArray<int32>& TeamColors);
+
+	/**
+	 * Server only. Colors chosen in the launch for team 0 and team 1: indices in Choosable Teams of the team definitions.
+	 * Empty when this map was not reached by a match launch. Not applied yet: the match reads them at H9.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Session|Travel")
+	const TArray<int32>& GetLaunchedTeamColors() const { return LaunchedTeamColors; }
 
 	/**
 	 * Server only. Goes back to HubMap (DA_SessionRules_Default) at the end of a match, by seamless travel: every human appears in the house (D5).
@@ -108,17 +121,20 @@ protected:
 	virtual APawn* SpawnDefaultPawnFor_Implementation(AController* NewPlayer, AActor* StartSpot) override;
 
 	/**
-	 * D4, until the Launch station (H8): the humans are split in turn (team 0, team 1, team 0...) in arrival order, at most MaxPlayersPerTeam
+	 * D4, for a travel without the match launch (TravelToMatch): the humans are split in turn (team 0, team 1, team 0...) in arrival order, at most MaxPlayersPerTeam
 	 * per team, and the result is written once to AWB_PlayerState.Team. Everything else reads the PlayerState.
 	 */
 	void AssignHumanTeams();
 
-	/** Seamless travel to the long package name MapPath with the URL option WBFrom=From. Sets the engine transition map from the session rules. */
-	bool StartSessionTravel(const FString& MapPath, const TCHAR* From);
+	/** Seamless travel to the long package name MapPath with the URL options WBFrom=From and WBColors=TeamColors. Sets the engine transition map from the session rules. */
+	bool StartSessionTravel(const FString& MapPath, const TCHAR* From, const TArray<int32>& TeamColors = TArray<int32>());
 
 private:
 	/** Set by InitGame from the URL option WBFrom=Hub. */
 	bool bArrivedFromHub = false;
+
+	/** Set by InitGame from the URL option WBColors. */
+	TArray<int32> LaunchedTeamColors;
 
 	/** Set by InitGame from the URL option WBFrom=Match. */
 	bool bArrivedFromMatch = false;
