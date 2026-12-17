@@ -17,7 +17,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FWB_OnTimerRingFinished);
  * Countdown ring of the hub (WBP_TimerRing, devis main-menu-hub section 4.1): a ring that empties and the seconds left, read from the
  * end time of the GameState (server time, so every machine shows the same count). Near the end the ring turns to WarnColorTag and
  * pulses once per second (timings in DA_UIMotion_Hub). Needs an image named Ring (material with a Progress and a Color parameter),
- * a text block named SecondsText and a widget named RingSize, the one that pulses.
+ * a text block named SecondsText and a widget named RingSize, the one that pulses. All three are optional: a widget without a ring
+ * (the 3-2-1 of WBP_ReadyCountdown) only listens to OnTimerSecond and OnTimerFinished.
  */
 UCLASS(Abstract, Blueprintable)
 class WRECKINGBALL_API UWB_TimerRing_Base : public UUserWidget
@@ -71,15 +72,15 @@ protected:
 	FName ColorParameter = TEXT("Color");
 
 	/** Image of the ring (name an image Ring). Its material gets a dynamic instance at construction. */
-	UPROPERTY(BlueprintReadOnly, Category = "UI|Timer", meta = (BindWidget))
+	UPROPERTY(BlueprintReadOnly, Category = "UI|Timer", meta = (BindWidgetOptional))
 	TObjectPtr<UImage> Ring;
 
 	/** Text of the seconds left (name a text block SecondsText). */
-	UPROPERTY(BlueprintReadOnly, Category = "UI|Timer", meta = (BindWidget))
+	UPROPERTY(BlueprintReadOnly, Category = "UI|Timer", meta = (BindWidgetOptional))
 	TObjectPtr<UTextBlock> SecondsText;
 
 	/** Widget that pulses near the end (name it RingSize, e.g. the Size Box around the ring; set its pivot to 0.5, 0.5). */
-	UPROPERTY(BlueprintReadOnly, Category = "UI|Timer", meta = (BindWidget))
+	UPROPERTY(BlueprintReadOnly, Category = "UI|Timer", meta = (BindWidgetOptional))
 	TObjectPtr<UWidget> RingSize;
 
 	virtual void NativeConstruct() override;

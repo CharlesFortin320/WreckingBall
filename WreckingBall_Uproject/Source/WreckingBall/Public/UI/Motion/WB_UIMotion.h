@@ -233,4 +233,44 @@ public:
 	/** Cosmetic item: scale of the icon at the start of the equip "poof". */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cosmetic", meta = (ClampMin = "0.5"))
 	float CosmeticEquipPopScale = 1.2f;
+
+	/** Match launch: entrance of the vote card and of the player panels. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch")
+	FWB_UITween LaunchCardSlide;
+
+	/** Match launch: distance the cards slide from, in Slate units. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch", meta = (ClampMin = "0"))
+	float LaunchCardSlideDistance = 300.f;
+
+	/** Match launch: the green or red mark stamped on a player who answered. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch")
+	FWB_UITween LaunchVoteStamp;
+
+	/** Match launch: scale the mark starts from when it is stamped. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch", meta = (ClampMin = "0.01"))
+	float LaunchVoteStampScale = 2.2f;
+
+	/** Match launch: length of the shake of the vote card when the launch is cancelled. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch", meta = (ClampMin = "0.01", Units = "s"))
+	float LaunchCancelShakeDuration = 0.45f;
+
+	/** Match launch: largest sideways offset of the cancel shake, in Slate units. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch", meta = (ClampMin = "0"))
+	float LaunchCancelShakeAmplitude = 18.f;
+
+	/** Match launch: back-and-forth moves per second of the cancel shake. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch", meta = (ClampMin = "0"))
+	float LaunchCancelShakeFrequency = 9.f;
+
+	/** Match launch: time the vote stays on screen after a refusal or a missing answer, before the players get their characters back. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch", meta = (ClampMin = "0.01", Units = "s"))
+	float LaunchCancelHold = 1.5f;
+
+	/** Match launch: entrance of "Ready!" and of each number of the 3-2-1. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch")
+	FWB_UITween LaunchCountdownPop;
+
+	/** Match launch: scale "Ready!" and the numbers start from. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch", meta = (ClampMin = "0.01"))
+	float LaunchCountdownPopScale = 0.2f;
 };

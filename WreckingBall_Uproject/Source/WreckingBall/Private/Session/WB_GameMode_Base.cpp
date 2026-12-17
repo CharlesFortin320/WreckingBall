@@ -239,8 +239,8 @@ void AWB_GameMode_Base::AssignHumanTeams()
 	{
 		return;
 	}
-	constexpr int32 NumTeams = 2;
-	int32 Counts[NumTeams] = { 0, 0 };
+	constexpr int32 NumLaunchedTeams = 2;
+	int32 Counts[NumLaunchedTeams] = { 0, 0 };
 	int32 Turn = 0;
 	for (APlayerState* Player : State->PlayerArray)
 	{
@@ -249,7 +249,7 @@ void AWB_GameMode_Base::AssignHumanTeams()
 		{
 			continue;
 		}
-		int32 Team = Turn % NumTeams;
+		int32 Team = Turn % NumLaunchedTeams;
 		if (Counts[Team] >= Rules->MaxPlayersPerTeam)
 		{
 			Team = 1 - Team;
