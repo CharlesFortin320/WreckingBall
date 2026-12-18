@@ -2,11 +2,11 @@
 
 Jeu de soccer en multijoueur local, de 2 à 4 joueurs, dans des lieux improvisés (maison, école, musée…). Le plaisir vient de la compétition et de la destruction du décor.
 
-Projet **Unreal Engine 5.8** : `WreckingBall_Uproject/WreckingBall.uproject`.
+Projet **Unreal Engine 5.9** : `WreckingBall_Uproject/WreckingBall.uproject`.
 
 ## Ouvrir le projet
 - **Sans Visual Studio** : ouvre `WreckingBall.uproject` directement. Les DLL des modules C++ sont commitées dans `Binaries/Win64/`, l'éditeur n'a rien à compiler.
-- **Avec Visual Studio** (pour modifier le C++) : Visual Studio 2026 avec MSVC 14.50. Évite MSVC 14.51, qui casse UE 5.8.
+- **Avec Visual Studio** (pour modifier le C++) : Visual Studio 2026 avec MSVC 14.50 (version 14.50.35723 ou plus récente). Évite MSVC 14.51 et les 14.50 plus anciennes : UE 5.9 les refuse.
 - Ferme l'éditeur avant un pull (get latest).
 
 ## Maps

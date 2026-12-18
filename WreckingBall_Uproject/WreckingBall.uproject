@@ -1,6 +1,6 @@
 {
 	"FileVersion": 3,
-	"EngineAssociation": "5.8",
+	"EngineAssociation": "5.9",
 	"Category": "",
 	"Description": "",
 	"Modules": [
@@ -131,10 +131,6 @@
 			"Enabled": true
 		},
 		{
-			"Name": "SemanticSearchToolset",
-			"Enabled": true
-		},
-		{
 			"Name": "SequencerAnimMixerToolset",
 			"Enabled": true
 		},
@@ -144,10 +140,6 @@
 		},
 		{
 			"Name": "StateTreeToolset",
-			"Enabled": true
-		},
-		{
-			"Name": "UMGToolSet",
 			"Enabled": true
 		},
 		{

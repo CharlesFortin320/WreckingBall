@@ -13,7 +13,7 @@ Les faits du projet partagés avec l'équipe (ouvrir le projet, maps, nommage, a
 
 ## 2. Le jeu et le projet
 - **Le jeu** : soccer en multijoueur local, de 2 à 4 joueurs, dans des lieux improvisés (maison, école, musée…). Le plaisir vient de la compétition et de la destruction du décor : murs, pots de fleurs, aquariums…
-- **Unreal Engine 5.8**, projet `WreckingBall.uproject`. La racine du dépôt Git est le dossier parent de `WreckingBall_Uproject`.
+- **Unreal Engine 5.9** (installé dans `D:/Program Files/EpicGames/UE_5.9`), projet `WreckingBall.uproject`. La racine du dépôt Git est le dossier parent de `WreckingBall_Uproject`.
 - Le projet a commencé en Blueprint. Le C++ porte maintenant la fondation réutilisable (voir section 4) et les outils d'éditeur (WB Tools, section 7).
 - **Docs de référence** : elles vivent dans `Docs/` (devis maître, devis par chantier, bilans de lot, guides). Claude Desktop (projet claude.ai « Wrecking Ball - Alagaesia ») lit directement ces mêmes fichiers : rien à téléverser.
   - Les devis et les bilans de lot sont dans `Docs/Devis/`. Lis-les quand une tâche en dépend.
@@ -81,10 +81,10 @@ Les faits du projet partagés avec l'équipe (ouvrir le projet, maps, nommage, a
 - Plus de nouveaux enums **Blueprint** : utilise des Gameplay Tags (les toolsets MCP ne permettent pas de créer des enums dans l'éditeur). Les enums existants restent.
 
 ## 5. Compiler
-- Toolchain : Visual Studio 2026 avec MSVC 14.50. Évite MSVC 14.51, qui retire `hash_map` et casse UE 5.8.
+- Toolchain : Visual Studio 2026 avec MSVC 14.50, version 14.50.35723 ou plus récente. UE 5.9 refuse MSVC 14.51 (mauvais code généré) et les 14.50 plus anciennes (erreurs internes du compilateur).
 - **Modification dans un `.cpp` seulement** : Live Coding (Ctrl+Alt+F11), éditeur ouvert. Un patch Live Coding ne met pas la DLL à jour : avant un commit, fais une compilation complète.
 - **Modification dans un `.h`** (`UPROPERTY`, `UFUNCTION`, nouvelle classe, même un simple commentaire) **ou du `Build.cs`** : l'éditeur doit être fermé. Jamais de Live Coding après un `.h` modifié : il régénère les structs en mémoire, les pins Blueprint ne les reconnaissent plus, et un Blueprint sauvegardé à ce moment se recharge cassé. Ferme-le toi-même (section 3), puis lance :
-  `"C:/Program Files/Epic Games/UE_5.8/Engine/Build/BatchFiles/Build.bat" WreckingBallEditor Win64 Development -Project="<chemin absolu>/WreckingBall.uproject" -WaitMutex`
+  `"D:/Program Files/EpicGames/UE_5.9/Engine/Build/BatchFiles/Build.bat" WreckingBallEditor Win64 Development -Project="<chemin absolu>/WreckingBall.uproject" -WaitMutex`
 - Quand la compilation échoue, l'erreur exacte est dans la sortie de Build.bat ou dans `Saved/Logs/WreckingBall.log` : cherche les lignes qui contiennent `error`.
 
 ## 6. Git

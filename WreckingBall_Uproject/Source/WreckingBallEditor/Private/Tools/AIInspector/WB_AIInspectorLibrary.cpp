@@ -189,7 +189,7 @@ FString UWB_AIInspectorLibrary::GetSessionText()
 	const double Seconds = World->GetTimeSeconds();
 	const int32 Minutes = FMath::FloorToInt(Seconds / 60.0);
 	return FString::Printf(TEXT("PIE | %s | %s | %02d:%02d"), *World->GetMapName().Replace(*World->StreamingLevelsPrefix, TEXT("")), *Format,
-		Minutes, FMath::FloorToInt(Seconds) % 60);
+		Minutes, static_cast<int32>(FMath::FloorToInt(Seconds) % 60));
 }
 
 // ---- Act ----
