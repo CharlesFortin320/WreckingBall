@@ -87,10 +87,10 @@ namespace WBFieldLayoutPreview
 		Proxy.Meshes.Add(MoveTemp(Mesh));
 	}
 
-	FLinearColor GetTeamColor(int32 TeamIndex, const FLinearColor& Fallback)
+	FLinearColor GetTeamColor(const UObject* WorldContextObject, int32 TeamIndex, const FLinearColor& Fallback)
 	{
 		FWB_TeamDefinition Definition;
-		return TeamIndex >= 0 && UWB_TeamLibrary::GetTeamDefinition(TeamIndex, Definition) ? Definition.RingColor : Fallback;
+		return TeamIndex >= 0 && UWB_TeamLibrary::GetTeamDefinition(WorldContextObject, TeamIndex, Definition) ? Definition.RingColor : Fallback;
 	}
 }
 
@@ -188,7 +188,7 @@ FDebugRenderSceneProxy* UWB_FieldLayoutPreviewComponent::CreateDebugSceneProxy()
 			continue;
 		}
 		Layout->GetZoneFieldRect(Zones[Index], AlongRanges[Index], AcrossRanges[Index]);
-		const FLinearColor TeamColor = GetTeamColor(Zones[Index]->TeamIndex, Profile->NeutralColor);
+		const FLinearColor TeamColor = GetTeamColor(Layout, Zones[Index]->TeamIndex, Profile->NeutralColor);
 		FLinearColor Fill = TeamColor;
 		Fill.A = Profile->ZoneFillOpacity;
 		const FVector2D AcrossRange = AcrossRanges[Index];

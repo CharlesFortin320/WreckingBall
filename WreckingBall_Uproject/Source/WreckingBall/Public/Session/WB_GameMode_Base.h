@@ -63,16 +63,16 @@ public:
 
 	/**
 	 * Server only (UWB_LaunchFlowComponent calls it). Like TravelToMatch, but the teams are already in the PlayerStates. TeamColors: color of
-	 * team 0 and team 1 (indices in Choosable Teams of the team definitions), given to the match by GetLaunchedTeamColors.
+	 * team 0 and team 1 (indices in Choosable Teams of the team definitions), given to the GameState of the match (GetTeamColors).
 	 */
 	bool TravelToLaunchedMatch(const FString& MapName, const TArray<int32>& TeamColors);
 
 	/**
-	 * Server only. Colors chosen in the launch for team 0 and team 1: indices in Choosable Teams of the team definitions.
-	 * Empty when this map was not reached by a match launch. Not applied yet: the match reads them at H9.
+	 * Server only. Rematch: plays the same map again, with the same teams and the same team colors (seamless travel).
+	 * False, with a warning, when this map was not reached from the hub. Debug: WB.Match.Replay.
 	 */
-	UFUNCTION(BlueprintPure, Category = "Session|Travel")
-	const TArray<int32>& GetLaunchedTeamColors() const { return LaunchedTeamColors; }
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Session|Travel")
+	bool ReplayMatch();
 
 	/**
 	 * Server only. Goes back to HubMap (DA_SessionRules_Default) at the end of a match, by seamless travel: every human appears in the house (D5).
@@ -107,6 +107,9 @@ public:
 	virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
 	virtual void InitGameState() override;
 
+	/** The PlayerStates of the bots do not travel: each match makes its own bots, and the hub has none (HM-09). */
+	virtual void GetSeamlessTravelActorList(bool bToTransition, TArray<AActor*>& ActorList) override;
+
 protected:
 	/**
 	 * A match map has no PlayerStart (the direct PIE starts at the editor camera, the roster then places everyone): a player brought by the
@@ -133,7 +136,7 @@ private:
 	/** Set by InitGame from the URL option WBFrom=Hub. */
 	bool bArrivedFromHub = false;
 
-	/** Set by InitGame from the URL option WBColors. */
+	/** Set by InitGame from the URL option WBColors, then given to the GameState by InitGameState. */
 	TArray<int32> LaunchedTeamColors;
 
 	/** Set by InitGame from the URL option WBFrom=Match. */

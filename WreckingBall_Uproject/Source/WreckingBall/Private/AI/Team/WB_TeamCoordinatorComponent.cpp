@@ -506,7 +506,7 @@ void UWB_TeamCoordinatorComponent::DrawDebug() const
 		return;
 	}
 	FWB_TeamDefinition Definition;
-	UWB_TeamLibrary::GetTeamDefinition(TeamIndex, Definition);
+	UWB_TeamLibrary::GetTeamDefinition(this, TeamIndex, Definition);
 	const FColor Color = Definition.LabelColor.ToFColor(true);
 	const float Duration = AIProfile->RoleUpdateInterval * 1.05f;
 	const UWB_TeamRosterComponent* Roster = UWB_TeamRosterComponent::GetTeamRoster(this);

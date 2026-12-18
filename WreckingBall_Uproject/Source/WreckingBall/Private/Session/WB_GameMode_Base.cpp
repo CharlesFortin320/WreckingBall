@@ -76,6 +76,17 @@ namespace
 				GameMode->ReturnToHub();
 			}
 		}));
+
+	FAutoConsoleCommandWithWorld GReplayMatchCommand(
+		TEXT("WB.Match.Replay"),
+		TEXT("WB.Match.Replay: plays the same match again, same map, teams and team colors (match reached from the hub only)."),
+		FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* World)
+		{
+			if (AWB_GameMode_Base* GameMode = GetSessionGameMode(World))
+			{
+				GameMode->ReplayMatch();
+			}
+		}));
 }
 
 AWB_GameMode_Base::AWB_GameMode_Base()
@@ -163,6 +174,27 @@ void AWB_GameMode_Base::InitGameState()
 	Super::InitGameState();
 	// The GameState is new on each map: a match reached from the hub stays closed to arrivals; the hub reopens them (D5).
 	SetJoinLocked(bArrivedFromHub);
+	if (AWB_GameState_Base* SessionState = GetSessionGameState())
+	{
+		SessionState->SetTeamColors(LaunchedTeamColors);
+	}
+}
+
+void AWB_GameMode_Base::GetSeamlessTravelActorList(bool bToTransition, TArray<AActor*>& ActorList)
+{
+	if (bToTransition && GameState)
+	{
+		// Out of the PlayerArray, not only out of ActorList: the GameState travels to the transition map and must not point to PlayerStates left behind.
+		const TArray<TObjectPtr<APlayerState>> Players = GameState->PlayerArray;
+		for (APlayerState* Player : Players)
+		{
+			if (Player && Player->IsABot())
+			{
+				GameState->RemovePlayerState(Player);
+			}
+		}
+	}
+	Super::GetSeamlessTravelActorList(bToTransition, ActorList);
 }
 
 bool AWB_GameMode_Base::TravelToMatch(const FString& MapName)
@@ -192,6 +224,19 @@ bool AWB_GameMode_Base::TravelToLaunchedMatch(const FString& MapName, const TArr
 	}
 	SetJoinLocked(true);
 	return StartSessionTravel(MapPath, FromHub, TeamColors);
+}
+
+bool AWB_GameMode_Base::ReplayMatch()
+{
+	const UWorld* World = GetWorld();
+	const AWB_GameState_Base* SessionState = GetSessionGameState();
+	if (!bArrivedFromHub || !World || !SessionState)
+	{
+		UE_LOG(LogWBSessionTravel, Warning, TEXT("ReplayMatch: this map was not reached from the hub, no rematch."));
+		return false;
+	}
+	// The teams stay in the PlayerStates: no new split (AssignHumanTeams).
+	return StartSessionTravel(UWorld::RemovePIEPrefix(World->GetOutermost()->GetName()), FromHub, SessionState->GetTeamColors());
 }
 
 bool AWB_GameMode_Base::ReturnToHub()

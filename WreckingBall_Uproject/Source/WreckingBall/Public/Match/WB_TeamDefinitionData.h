@@ -37,6 +37,7 @@ struct WRECKINGBALL_API FWB_TeamDefinition
 /**
  * Look of every team in one place (DA_TeamDefinitions, UI 3D devis, lot A). Teams[TeamIndex] is the team TeamIndex (0 = red, 1 = blue).
  * The project uses the asset set in Project Settings > Game > Wrecking Ball Teams; read it with UWB_TeamLibrary::GetTeamDefinition.
+ * A match launched from the hub uses two entries of ChoosableTeams instead.
  */
 UCLASS(BlueprintType, meta = (WBCollection = "Collection.Design.Match"))
 class WRECKINGBALL_API UWB_TeamDefinitionData : public UPrimaryDataAsset
@@ -54,12 +55,12 @@ public:
 
 	/**
 	 * Looks a team can choose in the hub before a match (HM-25, chantier H8): blue, red, green, yellow, purple, pink.
-	 * Not read by the match yet: Teams stays the look of team 0 and team 1 until the launch station applies the chosen ones.
+	 * In a match launched from the hub, the two chosen ones replace Teams (UWB_TeamLibrary::GetTeamDefinition). Team Material empty: the body keeps its material.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Team|Hub")
 	TArray<FWB_TeamDefinition> ChoosableTeams;
 
-	/** Definition of TeamIndex. Returns false, and NoTeam in OutDefinition, when TeamIndex has no entry in Teams. */
+	/** Default definition of TeamIndex (Teams), without the colors chosen in the hub: in game, use UWB_TeamLibrary::GetTeamDefinition. Returns false, and NoTeam in OutDefinition, when TeamIndex has no entry in Teams. */
 	UFUNCTION(BlueprintPure, Category = "Team", meta = (ReturnDisplayName = "Found"))
 	bool FindTeamDefinition(int32 TeamIndex, FWB_TeamDefinition& OutDefinition) const;
 };

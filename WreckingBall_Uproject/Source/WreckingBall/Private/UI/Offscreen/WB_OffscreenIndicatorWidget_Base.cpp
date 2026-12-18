@@ -230,7 +230,7 @@ void UWB_OffscreenIndicatorWidget_Base::UpdateItem(int32 Index, const APawn* Paw
 		LabelText = FText::FromString(FString::Printf(TEXT("P%d"), UGameplayStatics::GetPlayerControllerID(const_cast<APlayerController*>(PlayerController)) + 1));
 	}
 	FWB_TeamDefinition Definition;
-	UWB_TeamLibrary::GetTeamDefinition(UWB_TeamLibrary::GetTeamOf(Pawn), Definition);
+	UWB_TeamLibrary::GetTeamDefinition(Pawn, UWB_TeamLibrary::GetTeamOf(Pawn), Definition);
 	Item->SetIndicator(LabelText, Definition.IndicatorColor);
 	Item->SetVisibility(ESlateVisibility::HitTestInvisible);
 }
