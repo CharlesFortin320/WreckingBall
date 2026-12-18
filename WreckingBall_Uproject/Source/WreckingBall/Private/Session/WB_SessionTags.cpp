@@ -30,4 +30,11 @@ namespace WBTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Input_Block_Pause, "Input.Block.Pause", "The pause menu of the machine is open.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Input_Block_Entering, "Input.Block.Entering", "The character is entering through the front door.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Input_Block_Recall, "Input.Block.Recall", "The character is being sent back to the center of the hub.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Input_Block_Loading, "Input.Block.Loading", "The loading screen shows (travel between the hub and a match). Kept across the map change.");
+
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Loading_State, "Loading.State", "Load state of a player on the loading screen (UWB_LoadingScreenSubsystem).");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Loading_State_Ready, "Loading.State.Ready", "The map is loaded and the player is ready. Bots are always ready.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Loading_State_Loading, "Loading.State.Loading", "The machine of the player loads the map (with a percentage when known).");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Loading_State_Connecting, "Loading.State.Connecting", "The player has not reported yet (travel started, no news).");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Loading_State_Dropped, "Loading.State.Dropped", "The player left during the load, or did not arrive in time: a bot replaces him.");
 }

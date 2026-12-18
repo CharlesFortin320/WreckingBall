@@ -11,6 +11,7 @@
 class UCommonButtonStyle;
 class UCommonTextStyle;
 class UWB_UIMotion;
+class UWB_LoadingScreenData;
 
 /**
  * One surface of the UI kit (card, menu item, chip, key badge...): the brush drawn by the widgets and the values pushed into its material instance.
@@ -196,6 +197,10 @@ public:
 	/** UI timings (DA_UIMotion_Hub) read by UWB_UILibrary::GetUIMotion: durations, easings and distances of the hub UI kit animations. */
 	UPROPERTY(Config, EditAnywhere, Category = "UI")
 	TSoftObjectPtr<UWB_UIMotion> UIMotion;
+
+	/** Loading screen settings (DA_LoadingScreen_Default) read by UWB_LoadingScreenData::GetLoadingScreenData. Empty: no loading screen, with a warning. */
+	UPROPERTY(Config, EditAnywhere, Category = "UI")
+	TSoftObjectPtr<UWB_LoadingScreenData> LoadingScreen;
 
 	virtual FName GetCategoryName() const override { return TEXT("Game"); }
 };

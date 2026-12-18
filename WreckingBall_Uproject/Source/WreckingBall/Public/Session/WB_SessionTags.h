@@ -7,6 +7,7 @@
  * Hub.Phase: phase of the hub, in AWB_HubGameState. Hub.Presence: where a player stands in the hub, in AWB_PlayerState.
  * Hub.Launch: step of the match launch and why it was cancelled, in UWB_LaunchFlowComponent.
  * Input.Block: why the inputs of a local player are blocked (UWB_LocalPlayersSubsystem); several reasons may stack.
+ * Loading.State: load state of a player on the loading screen (UWB_LoadingScreenSubsystem).
  */
 namespace WBTags
 {
@@ -38,4 +39,11 @@ namespace WBTags
 	WRECKINGBALL_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Block_Pause);
 	WRECKINGBALL_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Block_Entering);
 	WRECKINGBALL_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Block_Recall);
+	WRECKINGBALL_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Block_Loading);
+
+	WRECKINGBALL_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Loading_State);
+	WRECKINGBALL_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Loading_State_Ready);
+	WRECKINGBALL_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Loading_State_Loading);
+	WRECKINGBALL_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Loading_State_Connecting);
+	WRECKINGBALL_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Loading_State_Dropped);
 }

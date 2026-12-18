@@ -25,4 +25,8 @@ public:
 	/** Level the match travels to. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Map")
 	TSoftObjectPtr<UWorld> Level;
+
+	/** Plan of the map shown in the middle of the loading screen. Empty (default): the generic soccer field is shown. For the day the layouts are final. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Map|Loading")
+	TSoftObjectPtr<UTexture2D> LoadingPlanTexture;
 };

@@ -15,6 +15,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Session/WB_GameState_Base.h"
 #include "Session/WB_SessionRulesData.h"
+#include "Session/WB_SessionTags.h"
 #include "UI/Kit/WB_LocalPlayerColumn_Base.h"
 #include "UObject/UObjectGlobals.h"
 
@@ -98,6 +99,7 @@ void UWB_LocalPlayersSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	}
 
 	PostLoadMapHandle = FCoreUObjectDelegates::PostLoadMapWithWorld.AddUObject(this, &UWB_LocalPlayersSubsystem::HandlePostLoadMap);
+	GameInstance->GetOnPawnControllerChanged().AddDynamic(this, &UWB_LocalPlayersSubsystem::HandlePawnControllerChanged);
 }
 
 void UWB_LocalPlayersSubsystem::Deinitialize()
@@ -113,6 +115,7 @@ void UWB_LocalPlayersSubsystem::Deinitialize()
 	{
 		GameInstance->OnLocalPlayerAddedEvent.RemoveAll(this);
 		GameInstance->OnLocalPlayerRemovedEvent.RemoveAll(this);
+		GameInstance->GetOnPawnControllerChanged().RemoveDynamic(this, &UWB_LocalPlayersSubsystem::HandlePawnControllerChanged);
 	}
 
 	Super::Deinitialize();
@@ -152,8 +155,21 @@ void UWB_LocalPlayersSubsystem::HandleLocalPlayerRemoved(ULocalPlayer* LocalPlay
 
 void UWB_LocalPlayersSubsystem::HandlePostLoadMap(UWorld* World)
 {
-	// Input blocks belong to a map (station, entry...): a new map starts with every local player free.
-	InputBlocks.Reset();
+	// Input blocks belong to a map (station, entry...): a new map starts with every local player free,
+	// except the loading screen block, which covers the whole travel and is removed by the loading screen.
+	for (auto It = InputBlocks.CreateIterator(); It; ++It)
+	{
+		const bool bLoading = It->Value.HasTagExact(WBTags::Input_Block_Loading);
+		It->Value.Reset();
+		if (bLoading)
+		{
+			It->Value.AddTag(WBTags::Input_Block_Loading);
+		}
+		else
+		{
+			It.RemoveCurrent();
+		}
+	}
 	Columns.Reset();
 	ClearPendingDevice();
 	for (const TWeakObjectPtr<ULocalPlayer>& Slot : Slots)
@@ -535,6 +551,16 @@ void UWB_LocalPlayersSubsystem::ApplyInputBlock(ULocalPlayer* LocalPlayer) const
 		{
 			Pawn->EnableInput(PlayerController);
 		}
+	}
+}
+
+void UWB_LocalPlayersSubsystem::HandlePawnControllerChanged(APawn* Pawn, AController* Controller)
+{
+	const APlayerController* PlayerController = Cast<APlayerController>(Controller);
+	ULocalPlayer* LocalPlayer = PlayerController && PlayerController->IsLocalController() ? PlayerController->GetLocalPlayer() : nullptr;
+	if (IsInputBlocked(LocalPlayer))
+	{
+		ApplyInputBlock(LocalPlayer);
 	}
 }
 

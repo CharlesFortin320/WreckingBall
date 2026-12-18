@@ -7,6 +7,7 @@
 #include "WB_LocalPlayersSubsystem.generated.h"
 
 class APawn;
+class AController;
 class APlayerController;
 class ULocalPlayer;
 class FWB_LocalPlayersInputProcessor;
@@ -24,6 +25,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FWB_OnLocalPlayersChanged);
  * - The P1-P4 index of a local player stays the same for the whole session; a freed place goes to the next arrival.
  * - A panel controlled by one local player (UWB_LocalPlayerColumn_Base) receives the keys of that player before CommonUI and the game.
  * - Input blocks are stacked by reason (Input.Block.* tags) and use the native APlayerController / APawn DisableInput.
+ *   They belong to a map and are cleared by a new map, except Input.Block.Loading (the loading screen covers the travel).
  *
  * Settings: DA_SessionRules_Default (MaxLocalPlayersPerMachine, MaxHumansPerSession). Console: WB.LocalPlayers.*.
  */
@@ -155,6 +157,10 @@ private:
 
 	UFUNCTION()
 	void HandlePossessedPawnChanged(APawn* OldPawn, APawn* NewPawn);
+
+	/** Any pawn gets a controller (also the new PlayerController and pawn after a travel): a blocked local player stays blocked. */
+	UFUNCTION()
+	void HandlePawnControllerChanged(APawn* Pawn, AController* Controller);
 
 	/** Gives the first gamepad press to P1 at start (P1 = keyboard + first gamepad that presses). True when the press was used. */
 	bool TryClaimGamepadForPlayerOne(FInputDeviceId Device, FPlatformUserId User);
