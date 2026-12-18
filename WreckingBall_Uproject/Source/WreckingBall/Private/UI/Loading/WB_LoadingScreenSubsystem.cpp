@@ -90,6 +90,33 @@ namespace
 				Subsystem->ShowFakeRoster(NumHumans, NumLocal);
 			}
 		}));
+
+	FAutoConsoleCommandWithWorldAndArgs GLoadingSetStateCommand(
+		TEXT("WB.Loading.SetState"),
+		TEXT("WB.Loading.SetState <PlayerId> <Ready|Loading|Connecting|Dropped> [Percent]: changes the state of one card of the loading screen. Example: WB.Loading.SetState 101 Ready."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			if (Args.Num() < 2)
+			{
+				UE_LOG(LogWBLoading, Warning, TEXT("WB.Loading.SetState <PlayerId> <Ready|Loading|Connecting|Dropped> [Percent]"));
+				return;
+			}
+			const FGameplayTag State = FGameplayTag::RequestGameplayTag(FName(*(TEXT("Loading.State.") + Args[1])), false);
+			if (!State.IsValid())
+			{
+				UE_LOG(LogWBLoading, Warning, TEXT("WB.Loading.SetState: unknown state %s."), *Args[1]);
+				return;
+			}
+			const int32 PlayerId = FCString::Atoi(*Args[0]);
+			const int32 Percent = Args.Num() > 2 ? FCString::Atoi(*Args[2]) : -1;
+			if (UWB_LoadingScreenSubsystem* Subsystem = GetSubsystemFromWorld(World))
+			{
+				if (!Subsystem->SetPlayerLoadState(PlayerId, State, Percent))
+				{
+					UE_LOG(LogWBLoading, Warning, TEXT("WB.Loading.SetState: no card with PlayerId %d."), PlayerId);
+				}
+			}
+		}));
 }
 
 // ---- Subsystem ----

@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
+#include "UI/Motion/WB_UIMotion.h"
 #include "WB_LoadingScreenData.generated.h"
 
 class UUserWidget;
@@ -82,6 +83,22 @@ public:
 	/** Color of the "Dropped" state of a card (the player left during the load). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Loading|Teams")
 	FLinearColor DroppedColor = FLinearColor::FromSRGBColor(FColor::FromHex(TEXT("8A8A8A")));
+
+	/** Color of the name of a bot on its card (paler than a human name). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Loading|Teams")
+	FLinearColor BotNameColor = FLinearColor::FromSRGBColor(FColor::FromHex(TEXT("6B5A48")));
+
+	/** Slant of the name of a bot (fake italic: the display font has no italic). 0 = straight. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Loading|Teams", meta = (ClampMin = "0", ClampMax = "0.5"))
+	float BotNameSkew = 0.15f;
+
+	/** Distance a card travels when it slides in from its side of the screen, in Slate units (1080p layout). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Loading|Teams", meta = (ClampMin = "0"))
+	float CardSlideDistance = 160.f;
+
+	/** Length and easing of the slide of one card when the screen appears (real time). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Loading|Teams")
+	FWB_UITween CardSlideTween;
 
 	/** Delay between two cards sliding in from their side when the screen appears, in seconds. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Loading|Teams", meta = (ClampMin = "0", Units = "s"))
