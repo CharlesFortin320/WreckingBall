@@ -36,6 +36,19 @@ public:
 
 	virtual void PlayerTick(float DeltaTime) override;
 
+	// ---- Loading (devis loading-screen, lot 4) ----
+
+	/**
+	 * Sent by this player's machine during a session travel, every ProgressReportInterval when the map load percentage moved by at least
+	 * ProgressReportStep (DA_LoadingScreen_Default). The server shows it on the player's card (AWB_PlayerState Loading.State.Loading).
+	 */
+	UFUNCTION(Server, Unreliable)
+	void ServerReportLoadProgress(uint8 Percent);
+
+	/** Sent once by this player's machine when the travel is over: the map is loaded, the GameState and the PlayerState are there. The server sets Ready. */
+	UFUNCTION(Server, Reliable)
+	void ServerReportLoaded();
+
 protected:
 	virtual void Destroyed() override;
 
@@ -49,6 +62,21 @@ private:
 
 	/** Ends the entry walk and reports it to the server. */
 	void EndEntryWalk();
+
+	/** On this player's machine, while its PlayerState is Connecting or Loading: sends the load percentage, then ServerReportLoaded on arrival. */
+	void TickLoadReport(float DeltaTime);
+
+	/** Map load percentage of the travel in progress (its destination map, else the map of the loading screen), read from the engine. -1: unknown. */
+	int32 ReadMapLoadPercent() const;
+
+	/** World in which ServerReportLoaded was sent (once per map). */
+	TWeakObjectPtr<UWorld> LoadReportedWorld;
+
+	/** Last percentage sent to the server (-1: none yet). */
+	int32 LastReportedLoadPercent = -1;
+
+	/** Time left before the next percentage check (real time). */
+	float LoadReportCountdown = 0.f;
 
 	bool bEntryWalking = false;
 	FVector EntryWalkAnchor = FVector::ZeroVector;

@@ -13,6 +13,8 @@
 #include "Hub/Launch/WB_MapInfo.h"
 #include "Match/WB_TeamLibrary.h"
 #include "Session/LocalPlayers/WB_LocalPlayersSubsystem.h"
+#include "Misc/PackageName.h"
+#include "Session/WB_GameState_Base.h"
 #include "Session/WB_PlayerState.h"
 #include "Session/WB_SessionRulesData.h"
 #include "Session/WB_SessionTags.h"
@@ -89,6 +91,32 @@ namespace
 			{
 				Subsystem->ShowFakeRoster(NumHumans, NumLocal);
 			}
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs GLoadingSessionCommand(
+		TEXT("WB.Loading.Session"),
+		TEXT("WB.Loading.Session <Map>: shows the loading screen with the roster of the current session (humans with a team, bots) for the map <Map> (name or /Game path), whose load percentage is read during the travel. Test of the network states before the travel."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			UWB_LoadingScreenSubsystem* Subsystem = GetSubsystemFromWorld(World);
+			if (!Subsystem)
+			{
+				return;
+			}
+			const AWB_GameState_Base* SessionState = World->GetGameState<AWB_GameState_Base>();
+			FWB_LoadingRoster NewRoster = Subsystem->BuildRosterFromSession(nullptr, SessionState ? SessionState->GetTeamColors() : TArray<int32>());
+			if (Args.Num() > 0)
+			{
+				FString LongName = Args[0];
+				if (!LongName.StartsWith(TEXT("/")))
+				{
+					FPackageName::SearchForPackageOnDisk(Args[0] + FPackageName::GetMapPackageExtension(), &LongName);
+				}
+				NewRoster.MapPackageName = FName(*LongName);
+				NewRoster.MapDisplayName = FText::FromString(FPackageName::GetShortName(LongName));
+			}
+			Subsystem->SetRoster(NewRoster);
+			Subsystem->ShowLoadingScreen();
 		}));
 
 	FAutoConsoleCommandWithWorldAndArgs GLoadingSetStateCommand(

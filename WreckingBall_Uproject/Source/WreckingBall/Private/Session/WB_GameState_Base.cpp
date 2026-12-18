@@ -11,6 +11,26 @@ void AWB_GameState_Base::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AWB_GameState_Base, bJoinLocked);
 	DOREPLIFETIME(AWB_GameState_Base, TeamColors);
+	DOREPLIFETIME(AWB_GameState_Base, bAllPlayersLoaded);
+}
+
+void AWB_GameState_Base::SetAllPlayersLoaded(bool bLoaded)
+{
+	if (bLoaded == bAllPlayersLoaded)
+	{
+		return;
+	}
+	bAllPlayersLoaded = bLoaded;
+	OnRep_AllPlayersLoaded();
+}
+
+void AWB_GameState_Base::OnRep_AllPlayersLoaded()
+{
+	UE_LOG(LogWBSessionState, Log, TEXT("All players loaded: %s."), bAllPlayersLoaded ? TEXT("yes") : TEXT("waiting"));
+	if (bAllPlayersLoaded)
+	{
+		OnAllPlayersLoaded.Broadcast();
+	}
 }
 
 void AWB_GameState_Base::SetJoinLocked(bool bLocked)

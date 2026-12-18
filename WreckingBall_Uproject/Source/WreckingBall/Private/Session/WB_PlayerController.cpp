@@ -1,6 +1,7 @@
 #include "Session/WB_PlayerController.h"
 
 #include "Camera/Hub/WB_HubLeashComponent.h"
+#include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
@@ -14,6 +15,9 @@
 #include "Session/WB_PlayerState.h"
 #include "Session/WB_SessionRulesData.h"
 #include "Session/WB_SessionTags.h"
+#include "UI/Loading/WB_LoadingScreenData.h"
+#include "UI/Loading/WB_LoadingScreenSubsystem.h"
+#include "UObject/UObjectGlobals.h"
 
 bool AWB_PlayerController::PressSwitchOrPass()
 {
@@ -97,6 +101,100 @@ void AWB_PlayerController::PlayerTick(float DeltaTime)
 	}
 	// Hub: P2 to P4 cannot walk out of the image. After the inputs, before the movement of the pawn.
 	UWB_HubLeashComponent::FilterMoveInput(GetPawn());
+	TickLoadReport(DeltaTime);
+}
+
+// ---- Loading ----
+
+void AWB_PlayerController::TickLoadReport(float DeltaTime)
+{
+	UWorld* World = GetWorld();
+	const AWB_PlayerState* WBPlayerState = GetPlayerState<AWB_PlayerState>();
+	if (!World || !WBPlayerState || !WBPlayerState->IsLoadPending())
+	{
+		LastReportedLoadPercent = -1;
+		return;
+	}
+
+	// Arrived: the final map is loaded (no seamless travel in progress) and the server's GameState replicated.
+	if (!World->IsInSeamlessTravel() && World->GetGameState() && World->HasBegunPlay())
+	{
+		if (LoadReportedWorld != World)
+		{
+			LoadReportedWorld = World;
+			ServerReportLoaded();
+		}
+		return;
+	}
+
+	// On the way: the percentage, limited in rate and in step (unreliable RPC).
+	const UWB_LoadingScreenData* Data = UWB_LoadingScreenData::GetLoadingScreenData();
+	if (!Data)
+	{
+		return;
+	}
+	LoadReportCountdown -= FApp::GetDeltaTime();
+	if (LoadReportCountdown > 0.f)
+	{
+		return;
+	}
+	LoadReportCountdown = Data->ProgressReportInterval;
+	const int32 Percent = ReadMapLoadPercent();
+	if (Percent < 0 || (LastReportedLoadPercent >= 0 && Percent - LastReportedLoadPercent < Data->ProgressReportStep && Percent < 100))
+	{
+		return;
+	}
+	LastReportedLoadPercent = Percent;
+	ServerReportLoadProgress(static_cast<uint8>(Percent));
+	// The own card moves at once, without waiting for the server's answer.
+	if (UWB_LoadingScreenSubsystem* Loading = UWB_LoadingScreenSubsystem::GetLoadingScreenSubsystem(this))
+	{
+		Loading->SetPlayerLoadState(WBPlayerState->GetPlayerId(), WBTags::Loading_State_Loading, Percent);
+	}
+}
+
+int32 AWB_PlayerController::ReadMapLoadPercent() const
+{
+	// The destination of the seamless travel in progress, else the map of the loading screen.
+	FName MapPackage = NAME_None;
+	const FWorldContext* Context = GEngine && GetWorld() ? GEngine->GetWorldContextFromWorld(GetWorld()) : nullptr;
+	if (Context && Context->SeamlessTravelHandler.IsInTransition())
+	{
+		MapPackage = FName(*Context->SeamlessTravelHandler.GetDestinationMapName());
+	}
+	if (MapPackage.IsNone())
+	{
+		const UWB_LoadingScreenSubsystem* Loading = UWB_LoadingScreenSubsystem::GetLoadingScreenSubsystem(this);
+		MapPackage = Loading ? Loading->GetRoster().MapPackageName : NAME_None;
+	}
+	if (MapPackage.IsNone())
+	{
+		return -1;
+	}
+	float Percent = GetAsyncLoadPercentage(MapPackage);
+	// PIE loads the map under a prefixed package name (UEDPIE_<n>_).
+	const int32 PIEInstance = GetWorld() ? GetWorld()->GetOutermost()->GetPIEInstanceID() : INDEX_NONE;
+	if (Percent < 0.f && PIEInstance != INDEX_NONE)
+	{
+		Percent = GetAsyncLoadPercentage(FName(*UWorld::ConvertToPIEPackageName(MapPackage.ToString(), PIEInstance)));
+	}
+	return Percent < 0.f ? -1 : FMath::Clamp(FMath::FloorToInt32(Percent), 0, 100);
+}
+
+void AWB_PlayerController::ServerReportLoadProgress_Implementation(uint8 Percent)
+{
+	if (AWB_GameMode_Base* GameMode = GetWorld() ? GetWorld()->GetAuthGameMode<AWB_GameMode_Base>() : nullptr)
+	{
+		GameMode->ReportPlayerLoadProgress(this, Percent);
+	}
+}
+
+void AWB_PlayerController::ServerReportLoaded_Implementation()
+{
+	if (AWB_GameMode_Base* GameMode = GetWorld() ? GetWorld()->GetAuthGameMode<AWB_GameMode_Base>() : nullptr)
+	{
+		GameMode->ReportPlayerLoaded(this);
+	}
 }
 
 void AWB_PlayerController::TickEntryWalk()

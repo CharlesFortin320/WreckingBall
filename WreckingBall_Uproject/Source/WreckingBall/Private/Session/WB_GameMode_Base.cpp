@@ -14,6 +14,11 @@
 #include "Session/WB_GameState_Base.h"
 #include "Session/WB_PlayerState.h"
 #include "Session/WB_SessionRulesData.h"
+#include "Session/WB_SessionTags.h"
+#include "GameFramework/GameSession.h"
+#include "GameFramework/PlayerController.h"
+#include "TimerManager.h"
+#include "UI/Loading/WB_LoadingScreenData.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogWBSessionTravel, Log, All);
 
@@ -178,6 +183,10 @@ void AWB_GameMode_Base::InitGameState()
 	{
 		SessionState->SetTeamColors(LaunchedTeamColors);
 	}
+	if (bArrivedFromHub || bArrivedFromMatch)
+	{
+		StartWaitingForPlayers();
+	}
 }
 
 void AWB_GameMode_Base::GetSeamlessTravelActorList(bool bToTransition, TArray<AActor*>& ActorList)
@@ -268,6 +277,21 @@ bool AWB_GameMode_Base::StartSessionTravel(const FString& MapPath, const TCHAR* 
 	}
 	// The engine reads its transition map from the project maps settings: the session rules are the only place that sets it.
 	GetMutableDefault<UGameMapsSettings>()->TransitionMap = Rules->TransitionMap.ToSoftObjectPath();
+
+	// Every human is on his way until his machine reports the new map loaded (the loading screen shows it).
+	bWaitingForPlayers = false;
+	GetWorldTimerManager().ClearTimer(LoadWaitTimer);
+	if (GameState)
+	{
+		for (APlayerState* Player : GameState->PlayerArray)
+		{
+			AWB_PlayerState* WBPlayer = Cast<AWB_PlayerState>(Player);
+			if (WBPlayer && !WBPlayer->IsABot())
+			{
+				WBPlayer->SetLoadState(WBTags::Loading_State_Connecting);
+			}
+		}
+	}
 
 	const FString Colors = TeamColors.Num() == 2 ? FString::Printf(TEXT("%d-%d"), TeamColors[0], TeamColors[1]) : FString(NoColors);
 	const FString URL = FString::Printf(TEXT("%s?%s=%s?%s=%s"), *MapPath, FromOption, From, ColorsOption, *Colors);
@@ -368,4 +392,115 @@ FWB_PlayerLook AWB_GameMode_Base::PickBotLook() const
 		return FWB_PlayerLook();
 	}
 	return Rules->BotLookPresets.Num() > 0 ? Rules->BotLookPresets[FMath::RandRange(0, Rules->BotLookPresets.Num() - 1)] : Rules->DefaultPlayerLook;
+}
+
+// ---- Loading ----
+
+void AWB_GameMode_Base::StartWaitingForPlayers()
+{
+	AWB_GameState_Base* SessionState = GetSessionGameState();
+	if (!SessionState)
+	{
+		return;
+	}
+	const UWB_LoadingScreenData* Data = UWB_LoadingScreenData::GetLoadingScreenData();
+	if (!Data)
+	{
+		UE_LOG(LogWBSessionTravel, Warning, TEXT("DA_LoadingScreen_Default is missing: the map does not wait for its players."));
+		return;
+	}
+	bWaitingForPlayers = true;
+	SessionState->SetAllPlayersLoaded(false);
+	GetWorldTimerManager().SetTimer(LoadWaitTimer, this, &AWB_GameMode_Base::HandleLoadWaitTimeout, Data->MaxWaitTime, false);
+	UE_LOG(LogWBSessionTravel, Log, TEXT("Waiting for the players (at most %.0f s)."), Data->MaxWaitTime);
+	// Nobody to wait for (no human brought by the travel): the timer stays harmless, the check ends the wait at the first report or logout.
+}
+
+void AWB_GameMode_Base::ReportPlayerLoadProgress(AController* Player, int32 Percent)
+{
+	AWB_PlayerState* WBPlayer = bWaitingForPlayers && Player ? Player->GetPlayerState<AWB_PlayerState>() : nullptr;
+	if (WBPlayer && WBPlayer->IsLoadPending())
+	{
+		WBPlayer->SetLoadState(WBTags::Loading_State_Loading, Percent);
+	}
+}
+
+void AWB_GameMode_Base::ReportPlayerLoaded(AController* Player)
+{
+	AWB_PlayerState* WBPlayer = bWaitingForPlayers && Player ? Player->GetPlayerState<AWB_PlayerState>() : nullptr;
+	if (!WBPlayer || !WBPlayer->IsLoadPending())
+	{
+		return;
+	}
+	WBPlayer->SetLoadState(WBTags::Loading_State_Ready, 100);
+	UE_LOG(LogWBSessionTravel, Log, TEXT("%s loaded the map."), *WBPlayer->GetPlayerName());
+	CheckAllPlayersLoaded();
+}
+
+void AWB_GameMode_Base::Logout(AController* Exiting)
+{
+	Super::Logout(Exiting);
+	if (bWaitingForPlayers)
+	{
+		// The PlayerState leaves the GameState after the logout: check on the next frame.
+		GetWorldTimerManager().SetTimerForNextTick(this, &AWB_GameMode_Base::CheckAllPlayersLoaded);
+	}
+}
+
+void AWB_GameMode_Base::CheckAllPlayersLoaded()
+{
+	if (!bWaitingForPlayers || !GameState)
+	{
+		return;
+	}
+	for (const APlayerState* Player : GameState->PlayerArray)
+	{
+		const AWB_PlayerState* WBPlayer = Cast<AWB_PlayerState>(Player);
+		if (WBPlayer && !WBPlayer->IsABot() && !WBPlayer->IsInactive() && WBPlayer->IsLoadPending())
+		{
+			return;
+		}
+	}
+	FinishWaitingForPlayers();
+}
+
+void AWB_GameMode_Base::HandleLoadWaitTimeout()
+{
+	if (!bWaitingForPlayers || !GameState)
+	{
+		return;
+	}
+	const TArray<TObjectPtr<APlayerState>> Players = GameState->PlayerArray;
+	for (APlayerState* Player : Players)
+	{
+		AWB_PlayerState* WBPlayer = Cast<AWB_PlayerState>(Player);
+		if (!WBPlayer || WBPlayer->IsABot() || !WBPlayer->IsLoadPending())
+		{
+			continue;
+		}
+		APlayerController* Controller = WBPlayer->GetPlayerController();
+		if (Controller && Controller->IsLocalController())
+		{
+			// A player of the server's machine is here by definition: never disconnected.
+			WBPlayer->SetLoadState(WBTags::Loading_State_Ready, 100);
+			continue;
+		}
+		UE_LOG(LogWBSessionTravel, Warning, TEXT("%s did not load the map in time: dropped."), *WBPlayer->GetPlayerName());
+		WBPlayer->SetLoadState(WBTags::Loading_State_Dropped);
+		if (Controller && GameSession)
+		{
+			GameSession->KickPlayer(Controller, NSLOCTEXT("WB_Loading", "LoadTimeout", "The map took too long to load."));
+		}
+	}
+	FinishWaitingForPlayers();
+}
+
+void AWB_GameMode_Base::FinishWaitingForPlayers()
+{
+	bWaitingForPlayers = false;
+	GetWorldTimerManager().ClearTimer(LoadWaitTimer);
+	if (AWB_GameState_Base* SessionState = GetSessionGameState())
+	{
+		SessionState->SetAllPlayersLoaded(true);
+	}
 }

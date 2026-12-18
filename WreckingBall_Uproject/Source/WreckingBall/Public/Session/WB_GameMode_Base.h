@@ -104,6 +104,20 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Session|Look")
 	FWB_PlayerLook PickBotLook() const;
 
+	// ---- Loading (devis loading-screen, lot 4) ----
+
+	/** Server only (AWB_PlayerController::ServerReportLoadProgress). While this map waits for its players: the player's card goes to Loading with Percent. */
+	void ReportPlayerLoadProgress(AController* Player, int32 Percent);
+
+	/** Server only (AWB_PlayerController::ServerReportLoaded). While this map waits for its players: the player is Ready; OnAllPlayersLoaded when he was the last one. */
+	void ReportPlayerLoaded(AController* Player);
+
+	/** True while this map waits for the humans brought by a session travel (until AWB_GameState_Base::AreAllPlayersLoaded). */
+	UFUNCTION(BlueprintPure, Category = "Session|Loading")
+	bool IsWaitingForPlayers() const { return bWaitingForPlayers; }
+
+	virtual void Logout(AController* Exiting) override;
+
 	virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
 	virtual void InitGameState() override;
 
@@ -133,6 +147,27 @@ protected:
 	bool StartSessionTravel(const FString& MapPath, const TCHAR* From, const TArray<int32>& TeamColors = TArray<int32>());
 
 private:
+	/**
+	 * Map reached by a session travel: the GameState waits for every human (AreAllPlayersLoaded false) until each one is Ready, or until
+	 * MaxWaitTime (DA_LoadingScreen_Default). Without the Data Asset: a warning and no wait.
+	 */
+	void StartWaitingForPlayers();
+
+	/** Ends the wait when no human is still Connecting or Loading. */
+	void CheckAllPlayersLoaded();
+
+	/** MaxWaitTime ran out: every human still on his way is Dropped and disconnected (the match replaces him by a bot), then the wait ends. */
+	void HandleLoadWaitTimeout();
+
+	/** Ends the wait: AreAllPlayersLoaded becomes true on every machine. */
+	void FinishWaitingForPlayers();
+
+	/** True while this map waits for its players. */
+	bool bWaitingForPlayers = false;
+
+	/** MaxWaitTime of the wait. */
+	FTimerHandle LoadWaitTimer;
+
 	/** Set by InitGame from the URL option WBFrom=Hub. */
 	bool bArrivedFromHub = false;
 

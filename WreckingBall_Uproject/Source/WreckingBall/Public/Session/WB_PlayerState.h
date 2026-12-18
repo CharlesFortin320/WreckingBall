@@ -12,6 +12,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FWB_OnTeamChanged, int32, NewTeamInd
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FWB_OnLookChanged, const FWB_PlayerLook&, NewLook);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FWB_OnChosenBallChanged, UWB_BallType*, NewBall);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FWB_OnHubPresenceChanged, FGameplayTag, NewPresence);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FWB_OnLoadStateChanged, FGameplayTag, NewState, int32, Percent);
 
 /**
  * PlayerState of every player, human or bot, in the hub and in the match (devis fondations-hub, R1 and D6; formerly AWB_SoccerPlayerState).
@@ -109,6 +110,34 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Hub")
 	FWB_OnHubPresenceChanged OnHubPresenceChanged;
 
+	// ---- Loading ----
+
+	/**
+	 * Load state of the player while the session travels (Loading.State.*: Connecting, Loading, Ready, Dropped). Empty for a bot or outside
+	 * a travel. Set by the server only (AWB_GameMode_Base, from the reports of the player's machine); the loading screen shows it.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Loading")
+	FGameplayTag GetLoadState() const { return LoadState; }
+
+	/** Map load percentage of the player (0 to 100), sent by its machine during the travel. -1: unknown. */
+	UFUNCTION(BlueprintPure, Category = "Loading")
+	int32 GetLoadPercent() const { return LoadPercent == UnknownLoadPercent ? -1 : LoadPercent; }
+
+	/** True when the player is still on its way: Connecting or Loading. */
+	UFUNCTION(BlueprintPure, Category = "Loading")
+	bool IsLoadPending() const;
+
+	/**
+	 * Server only. Sets the load state and percentage (-1 = unknown, else clamped to 0..100) and fires OnLoadStateChanged when they change.
+	 * Also updates the card of the player on the loading screen of this machine.
+	 */
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Loading", meta = (AutoCreateRefTerm = "NewState"))
+	void SetLoadState(const FGameplayTag& NewState, int32 NewPercent = -1);
+
+	/** Called after the load state or percentage changed, on the server and the clients. Percent: -1 when unknown. */
+	UPROPERTY(BlueprintAssignable, Category = "Loading")
+	FWB_OnLoadStateChanged OnLoadStateChanged;
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
@@ -155,6 +184,20 @@ protected:
 	/** Arrival point of the return to the center. */
 	UPROPERTY(VisibleInstanceOnly, Replicated, Category = "Hub")
 	FVector HubRecallPoint = FVector::ZeroVector;
+
+	/** Value of LoadPercent when the percentage is unknown (technical: it fits in one byte). */
+	static constexpr uint8 UnknownLoadPercent = 255;
+
+	UFUNCTION()
+	void OnRep_LoadState();
+
+	/** Load state of the player during a travel (Loading.State.*). Empty: not travelling, or a bot. */
+	UPROPERTY(VisibleInstanceOnly, ReplicatedUsing = OnRep_LoadState, Category = "Loading")
+	FGameplayTag LoadState;
+
+	/** Map load percentage, 0 to 100; UnknownLoadPercent when unknown. */
+	UPROPERTY(VisibleInstanceOnly, ReplicatedUsing = OnRep_LoadState, Category = "Loading")
+	uint8 LoadPercent = UnknownLoadPercent;
 
 private:
 	/** Character hidden by ApplyRecallToPawn. */

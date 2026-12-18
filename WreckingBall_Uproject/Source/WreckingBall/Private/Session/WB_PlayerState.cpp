@@ -8,6 +8,7 @@
 #include "Player/Look/WB_CharacterLookComponent.h"
 #include "Session/LocalPlayers/WB_LocalPlayersSubsystem.h"
 #include "Session/WB_SessionTags.h"
+#include "UI/Loading/WB_LoadingScreenSubsystem.h"
 
 AWB_PlayerState::AWB_PlayerState()
 {
@@ -19,6 +20,14 @@ void AWB_PlayerState::BeginPlay()
 	Super::BeginPlay();
 	OnPawnSet.AddUniqueDynamic(this, &AWB_PlayerState::HandlePawnSet);
 	ApplyLookToPawn();
+	// A PlayerState that reaches this machine during a travel: its card on the loading screen takes its state.
+	if (LoadState.IsValid())
+	{
+		if (UWB_LoadingScreenSubsystem* Loading = UWB_LoadingScreenSubsystem::GetLoadingScreenSubsystem(this))
+		{
+			Loading->SetPlayerLoadState(GetPlayerId(), LoadState, GetLoadPercent());
+		}
+	}
 }
 
 void AWB_PlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -30,6 +39,8 @@ void AWB_PlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 	DOREPLIFETIME(AWB_PlayerState, ChosenBall);
 	DOREPLIFETIME(AWB_PlayerState, HubPresence);
 	DOREPLIFETIME(AWB_PlayerState, HubRecallPoint);
+	DOREPLIFETIME(AWB_PlayerState, LoadState);
+	DOREPLIFETIME(AWB_PlayerState, LoadPercent);
 }
 
 // ---- Team ----
@@ -183,5 +194,37 @@ void AWB_PlayerState::CopyProperties(APlayerState* PlayerState)
 		Other->SetLocalDisplayIndex(LocalDisplayIndex);
 		Other->SetLook(Look);
 		Other->SetChosenBall(ChosenBall);
+		Other->SetLoadState(LoadState, GetLoadPercent());
 	}
+}
+
+// ---- Loading ----
+
+bool AWB_PlayerState::IsLoadPending() const
+{
+	return LoadState == WBTags::Loading_State_Connecting || LoadState == WBTags::Loading_State_Loading;
+}
+
+void AWB_PlayerState::SetLoadState(const FGameplayTag& NewState, int32 NewPercent)
+{
+	const uint8 Percent = NewPercent < 0 ? UnknownLoadPercent : static_cast<uint8>(FMath::Min(NewPercent, 100));
+	if (NewState == LoadState && Percent == LoadPercent)
+	{
+		return;
+	}
+	LoadState = NewState;
+	LoadPercent = Percent;
+	OnRep_LoadState();
+}
+
+void AWB_PlayerState::OnRep_LoadState()
+{
+	if (LoadState.IsValid())
+	{
+		if (UWB_LoadingScreenSubsystem* Loading = UWB_LoadingScreenSubsystem::GetLoadingScreenSubsystem(this))
+		{
+			Loading->SetPlayerLoadState(GetPlayerId(), LoadState, GetLoadPercent());
+		}
+	}
+	OnLoadStateChanged.Broadcast(LoadState, GetLoadPercent());
 }
