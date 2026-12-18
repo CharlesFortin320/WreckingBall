@@ -130,5 +130,15 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GroundRing|Full Charge Pulse", meta = (ClampMin = "0", EditCondition = "bUseFullChargePulse"))
 	float FullChargePulseThickness = 0.2f;
 
+	// ---- Edge pulse (leash of the hub) ----
+
+	/** Size of the ring at the top of the pulse shown while the player pushes against the edge of the image in the hub (1.25 = 25% larger, 1 = no pulse). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GroundRing|Edge Pulse", meta = (ClampMin = "0.1"))
+	float EdgePulseScale = 1.25f;
+
+	/** Seconds of one edge pulse (larger, then back). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GroundRing|Edge Pulse", meta = (ClampMin = "0.05", Units = "Seconds"))
+	float EdgePulsePeriod = 0.5f;
+
 	UWB_GroundRingProfile();
 };

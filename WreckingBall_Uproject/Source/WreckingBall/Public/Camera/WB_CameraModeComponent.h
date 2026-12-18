@@ -13,7 +13,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FWB_OnCameraModeChanged, FGameplayT
  * Mode of the shared camera (devis gym-camera-p1, lot 4). Added to the camera manager CAMM_SoccerPlayer; BP_SoccerCamera asks it every tick
  * which point to frame (ComputeCameraTarget). Camera.Mode.Ball: the ball and its carrier (match, default). Camera.Mode.Player1: only the character
  * of Player 1, with the same walk-direction offset, also in a map without a ball. Both read the same DA_SoccerCamera_Default.
- * The switch is smoothed by the camera follow (BallFollowSpeed). Temporary debug: console command WB.CameraMode Ball | Player1 (until the debug menu).
+ * Camera.Mode.HubLocalPlayers: the local players of the machine (hub, its default mode), computed by UWB_HubCameraFramingComponent with its own profile.
+ * The switch is smoothed by the camera follow (BallFollowSpeed). Temporary debug: console command WB.CameraMode Ball | Player1 | Hub (until the debug menu).
  */
 UCLASS(Blueprintable, ClassGroup = (WreckingBall), meta = (BlueprintSpawnableComponent))
 class WRECKINGBALL_API UWB_CameraModeComponent : public UActorComponent
@@ -27,7 +28,7 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Camera|Mode")
 	FWB_OnCameraModeChanged OnCameraModeChanged;
 
-	/** Changes the camera mode (Camera.Mode.Ball, Camera.Mode.Player1 or Camera.Mode.Bot). Another tag is refused (warning). The camera glides to the new target. */
+	/** Changes the camera mode (Camera.Mode.Ball, Camera.Mode.Player1, Camera.Mode.Bot or Camera.Mode.HubLocalPlayers). Another tag is refused (warning). The camera glides to the new target. */
 	UFUNCTION(BlueprintCallable, Category = "Camera|Mode")
 	void SetCameraMode(FGameplayTag ModeTag);
 
@@ -39,12 +40,12 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Camera|Mode")
 	APawn* GetFollowPawn() const { return FollowPawn.Get(); }
 
-	/** Current camera mode. Camera.Mode.Ball until a mode is set. */
+	/** Current camera mode. Until a mode is set: Camera.Mode.HubLocalPlayers in the hub, Camera.Mode.Ball elsewhere. */
 	UFUNCTION(BlueprintPure, Category = "Camera|Mode")
 	FGameplayTag GetCameraMode() const;
 
 	/**
-	 * Sets the start mode of the map, by priority: the debug console variable WB.StartWithPlayer1Camera (WB Tools > Gym Mode, not in shipping), the DefaultCameraMode of the active gym (GM_Gym), else GameModeDefault
+	 * Sets the start mode of the map, by priority: the debug console variable WB.StartWithPlayer1Camera (WB Tools > Gym Mode, not in shipping), the DefaultCameraMode of the active gym (GM_Gym), else Camera.Mode.HubLocalPlayers in the hub, else GameModeDefault
 	 * (DefaultCameraMode of BP_SoccerGamemode), else Camera.Mode.Ball. Call once from BP_SoccerCamera BeginPlay.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Camera|Mode")
@@ -65,6 +66,9 @@ public:
 	static UWB_CameraModeComponent* GetCameraModeComponent(const UObject* WorldContextObject);
 
 private:
+	/** Mode of the map when none was set: the hub camera in the hub (AWB_HubGameState, on every machine), else the ball. */
+	FGameplayTag GetFallbackMode() const;
+
 	UPROPERTY(VisibleInstanceOnly, Category = "Camera|Mode")
 	FGameplayTag CurrentMode;
 

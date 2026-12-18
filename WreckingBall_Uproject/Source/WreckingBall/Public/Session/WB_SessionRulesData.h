@@ -7,12 +7,13 @@
 #include "WB_SessionRulesData.generated.h"
 
 class UWorld;
+class UWB_LaunchRulesData;
 class UWB_PassProfile;
 
 /**
  * Rules of a play session (devis fondations-hub, section 3.1): player caps, arrival and departure timings in the hub, travel maps.
  * The single place for the session rules (DA_SessionRules_Default, set in Project Settings > Game > Wrecking Ball Session).
- * The fields of the later hub chantiers (vote, map carousel, teams) are added here.
+ * The match launch (vote, teams, maps, draw) has its own rules: UWB_LaunchRulesData.
  */
 UCLASS(BlueprintType, meta = (WBCollection = "Collection.Design"))
 class WRECKINGBALL_API UWB_SessionRulesData : public UPrimaryDataAsset
@@ -31,10 +32,6 @@ public:
 	/** Most humans in one team (HM-01). Used by the provisional team split before a match (D4) and by the team screen (H8). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Session|Players", meta = (ClampMin = "1"))
 	int32 MaxPlayersPerTeam = 3;
-
-	/** Seconds of the countdown between two steps of the match launch (HM-26). Used by the Launch station (H8). */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Session|Launch", meta = (ClampMin = "0", Units = "s"))
-	float LaunchStepCountdown = 3.f;
 
 	/** Look of a player who never had one (no save game yet, or an unreadable one). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Session|Look")
@@ -100,6 +97,10 @@ public:
 	/** Session rules (DA_SessionRules_Default) read by UWB_SessionRulesData::GetSessionRules. Empty: arrivals, saves and travels are refused, with a warning. */
 	UPROPERTY(Config, EditAnywhere, Category = "Session")
 	TSoftObjectPtr<UWB_SessionRulesData> SessionRules;
+
+	/** Match launch rules (DA_LaunchRules) read by UWB_LaunchRulesData::GetLaunchRules. Empty: no match can be proposed in the hub, with a warning. */
+	UPROPERTY(Config, EditAnywhere, Category = "Session")
+	TSoftObjectPtr<UWB_LaunchRulesData> LaunchRules;
 
 	virtual FName GetCategoryName() const override { return TEXT("Game"); }
 };

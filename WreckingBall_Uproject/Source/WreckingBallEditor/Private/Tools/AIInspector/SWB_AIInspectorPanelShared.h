@@ -122,7 +122,7 @@ namespace
 	inline FString TeamName(int32 TeamIndex)
 	{
 		FWB_TeamDefinition Definition;
-		const FString Name = UWB_TeamLibrary::GetTeamDefinition(TeamIndex, Definition) && !Definition.DisplayName.IsEmpty()
+		const FString Name = UWB_TeamLibrary::GetTeamDefinition(UWB_AIInspectorLibrary::GetPIEDebug(), TeamIndex, Definition) && !Definition.DisplayName.IsEmpty()
 			? Definition.DisplayName.ToString() : FString::Printf(TEXT("Team"));
 		return FString::Printf(TEXT("%s (%d)"), *Name, TeamIndex);
 	}
@@ -130,7 +130,7 @@ namespace
 	inline FLinearColor TeamColor(int32 TeamIndex)
 	{
 		FWB_TeamDefinition Definition;
-		UWB_TeamLibrary::GetTeamDefinition(TeamIndex, Definition);
+		UWB_TeamLibrary::GetTeamDefinition(UWB_AIInspectorLibrary::GetPIEDebug(), TeamIndex, Definition);
 		return Definition.LabelColor;
 	}
 

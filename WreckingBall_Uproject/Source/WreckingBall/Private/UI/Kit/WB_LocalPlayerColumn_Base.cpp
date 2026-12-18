@@ -5,6 +5,7 @@
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "Framework/Application/SlateApplication.h"
+#include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "Input/Events.h"
 #include "Session/LocalPlayers/WB_LocalPlayersSubsystem.h"
@@ -59,12 +60,38 @@ bool UWB_LocalPlayerColumn_Base::BeginPlayerControl(int32 PlayerIndex)
 	{
 		PlayerController->FlushPressedKeys();
 	}
+	SetCharacterHeld(bHoldsCharacter);
 	OnColumnDoneChanged(false);
 	return true;
 }
 
+void UWB_LocalPlayerColumn_Base::SetCharacterHeld(bool bHeld)
+{
+	const ULocalPlayer* LocalPlayer = ControllingPlayer.Get();
+	APlayerController* PlayerController = LocalPlayer ? LocalPlayer->GetPlayerController(GetWorld()) : nullptr;
+	if (bHeld)
+	{
+		APawn* Pawn = PlayerController ? PlayerController->GetPawn() : nullptr;
+		if (Pawn)
+		{
+			Pawn->DisableInput(PlayerController);
+			HeldCharacter = Pawn;
+		}
+		return;
+	}
+	APawn* Pawn = HeldCharacter.Get();
+	HeldCharacter.Reset();
+	// An input block (pause, front door) took over meanwhile: it gives the inputs back itself.
+	const UWB_LocalPlayersSubsystem* LocalPlayers = GetLocalPlayersSubsystem(GetWorld());
+	if (Pawn && PlayerController && !(LocalPlayers && LocalPlayers->IsInputBlocked(LocalPlayer)))
+	{
+		Pawn->EnableInput(PlayerController);
+	}
+}
+
 void UWB_LocalPlayerColumn_Base::EndPlayerControl()
 {
+	SetCharacterHeld(false);
 	if (DeviceConnectionHandle.IsValid())
 	{
 		IPlatformInputDeviceMapper::Get().GetOnInputDeviceConnectionChange().Remove(DeviceConnectionHandle);
@@ -150,7 +177,7 @@ bool UWB_LocalPlayerColumn_Base::HandlePlayerKeyDown(const FKeyEvent& KeyEvent)
 	if (PauseKeys.Contains(Key))
 	{
 		const UWB_LocalPlayersSubsystem* LocalPlayers = GetLocalPlayersSubsystem(GetWorld());
-		if (!KeyEvent.IsRepeat() && LocalPlayers && LocalPlayers->GetLocalDisplayIndex(ControllingPlayer.Get()) == 1)
+		if (bAllowsPause && !KeyEvent.IsRepeat() && LocalPlayers && LocalPlayers->GetLocalDisplayIndex(ControllingPlayer.Get()) == 1)
 		{
 			OnPauseRequested.Broadcast();
 		}
@@ -175,7 +202,14 @@ bool UWB_LocalPlayerColumn_Base::HandlePlayerKeyDown(const FKeyEvent& KeyEvent)
 	{
 		if (!KeyEvent.IsRepeat())
 		{
-			SetDone(true);
+			if (bUseCustomBack)
+			{
+				OnColumnBack();
+			}
+			else
+			{
+				SetDone(true);
+			}
 		}
 	}
 	else if (PreviousTabKeys.Contains(Key) || NextTabKeys.Contains(Key))

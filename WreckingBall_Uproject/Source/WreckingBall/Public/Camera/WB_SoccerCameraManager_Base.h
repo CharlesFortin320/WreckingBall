@@ -31,6 +31,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Camera")
 	AWB_SoccerCamera_Base* GetSharedCamera() const { return SharedCamera; }
 
+	/** Shared camera of this machine (the one of Player 1), whoever asks. None without a shared camera. */
+	static AWB_SoccerCamera_Base* FindSharedCamera(const UObject* WorldContextObject);
+
 	/** View of the shared match camera (its Camera component), to turn the stick input into a world direction. None without a shared camera. */
 	UFUNCTION(BlueprintPure, Category = "Camera", meta = (WorldContext = "WorldContextObject"))
 	static USceneComponent* GetSharedCameraView(const UObject* WorldContextObject);

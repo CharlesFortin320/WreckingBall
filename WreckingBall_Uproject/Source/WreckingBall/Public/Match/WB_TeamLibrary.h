@@ -55,9 +55,25 @@ public:
 	static const UWB_TeamDefinitionData* GetTeamDefinitions();
 
 	/**
-	 * Look of TeamIndex (label and ring colors, body material) from the project team definitions.
+	 * Look of TeamIndex (name, label and ring colors, body material), the only place that decides it: the color chosen in the hub for this match
+	 * (AWB_GameState_Base::GetTeamColors), else red and blue (Teams of the project team definitions: hub, gyms, map opened directly, editor).
 	 * Returns false when the definitions are missing (warning in the log; OutDefinition is then a default white entry) or TeamIndex has no entry (OutDefinition is NoTeam).
 	 */
-	UFUNCTION(BlueprintPure, Category = "Team", meta = (ReturnDisplayName = "Found"))
-	static bool GetTeamDefinition(int32 TeamIndex, FWB_TeamDefinition& OutDefinition);
+	UFUNCTION(BlueprintPure, Category = "Team", meta = (WorldContext = "WorldContextObject", ReturnDisplayName = "Found"))
+	static bool GetTeamDefinition(const UObject* WorldContextObject, int32 TeamIndex, FWB_TeamDefinition& OutDefinition);
+
+	/**
+	 * Server only. Team with the most goals: 0 or 1, -1 on a tie. Name and color of the winner: GetTeamDefinition.
+	 * -1, with a warning in the log, when the GameMode does not give the score (WB Match Score Interface).
+	 */
+	UFUNCTION(BlueprintPure, Category = "Team", meta = (WorldContext = "WorldContextObject", ReturnDisplayName = "TeamIndex"))
+	static int32 GetLeadingTeam(const UObject* WorldContextObject);
+
+	/**
+	 * True while the world is closing (end of Play, travel to another map) or when there is no world.
+	 * Actors leave every overlap during that teardown: gate match events (ball out, goal...) with it
+	 * so they do not start a pause or create a widget in a dying world.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Match", meta = (WorldContext = "WorldContextObject", ReturnDisplayName = "TearingDown"))
+	static bool IsWorldTearingDown(const UObject* WorldContextObject);
 };

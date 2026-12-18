@@ -4,7 +4,10 @@
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
 #include "GameFramework/PlayerController.h"
+#include "Hub/Launch/WB_LaunchFlowComponent.h"
+#include "Hub/Recall/WB_HubRecallComponent.h"
 #include "Hub/Station/WB_HubStation_Base.h"
+#include "Hub/WB_HubGameMode.h"
 #include "TimerManager.h"
 #include "Session/LocalPlayers/WB_LocalPlayersSubsystem.h"
 #include "Session/Profile/WB_ProfileSubsystem.h"
@@ -118,7 +121,63 @@ void UWB_PlayerRequestComponent::RequestStationAction(FGameplayTag Action)
 	ServerStationAction(Action);
 }
 
+void UWB_PlayerRequestComponent::RequestProposeMatch()
+{
+	ServerProposeMatch();
+}
+
+void UWB_PlayerRequestComponent::RequestLaunchVote(bool bAccept)
+{
+	ServerLaunchVote(bAccept);
+}
+
+void UWB_PlayerRequestComponent::RequestMoveTeam(int32 Direction)
+{
+	ServerMoveTeam(Direction);
+}
+
+void UWB_PlayerRequestComponent::RequestCycleTeamColor(int32 Direction)
+{
+	ServerCycleTeamColor(Direction);
+}
+
+void UWB_PlayerRequestComponent::RequestCycleMap(int32 Direction)
+{
+	ServerCycleMap(Direction);
+}
+
+void UWB_PlayerRequestComponent::RequestSetLaunchReady(bool bReady)
+{
+	ServerSetLaunchReady(bReady);
+}
+
+void UWB_PlayerRequestComponent::RequestHubRecall(FVector Center)
+{
+	ServerHubRecall(Center);
+}
+
+void UWB_PlayerRequestComponent::RequestFinishHubRecall()
+{
+	ServerFinishHubRecall();
+}
+
 // ---- Server side ----
+
+void UWB_PlayerRequestComponent::ServerHubRecall_Implementation(FVector_NetQuantize Center)
+{
+	if (const AWB_HubGameMode* HubGameMode = GetWorld()->GetAuthGameMode<AWB_HubGameMode>())
+	{
+		HubGameMode->GetRecall()->RequestRecall(GetPlayerController(), Center);
+	}
+}
+
+void UWB_PlayerRequestComponent::ServerFinishHubRecall_Implementation()
+{
+	if (const AWB_HubGameMode* HubGameMode = GetWorld()->GetAuthGameMode<AWB_HubGameMode>())
+	{
+		HubGameMode->GetRecall()->FinishRecall(GetPlayerController(), false);
+	}
+}
 
 AWB_PlayerState* UWB_PlayerRequestComponent::GetServerPlayerState(const TCHAR* Request) const
 {
@@ -194,4 +253,74 @@ void UWB_PlayerRequestComponent::ServerStationAction_Implementation(FGameplayTag
 		return;
 	}
 	Station->HandleStationAction(PlayerState, Action);
+}
+
+UWB_LaunchFlowComponent* UWB_PlayerRequestComponent::GetServerLaunchFlow(const TCHAR* Request) const
+{
+	UWB_LaunchFlowComponent* LaunchFlow = UWB_LaunchFlowComponent::GetLaunchFlow(this);
+	if (!LaunchFlow)
+	{
+		UE_LOG(LogWBPlayerRequests, Warning, TEXT("%s refused: no match launch outside the hub."), Request);
+	}
+	return LaunchFlow;
+}
+
+void UWB_PlayerRequestComponent::ServerProposeMatch_Implementation()
+{
+	AWB_PlayerState* PlayerState = GetServerPlayerState(TEXT("RequestProposeMatch"));
+	UWB_LaunchFlowComponent* LaunchFlow = GetServerLaunchFlow(TEXT("RequestProposeMatch"));
+	if (PlayerState && LaunchFlow)
+	{
+		LaunchFlow->ProposeMatch(PlayerState);
+	}
+}
+
+void UWB_PlayerRequestComponent::ServerLaunchVote_Implementation(bool bAccept)
+{
+	AWB_PlayerState* PlayerState = GetServerPlayerState(TEXT("RequestLaunchVote"));
+	UWB_LaunchFlowComponent* LaunchFlow = GetServerLaunchFlow(TEXT("RequestLaunchVote"));
+	if (PlayerState && LaunchFlow)
+	{
+		LaunchFlow->SubmitVote(PlayerState, bAccept);
+	}
+}
+
+void UWB_PlayerRequestComponent::ServerMoveTeam_Implementation(int32 Direction)
+{
+	AWB_PlayerState* PlayerState = GetServerPlayerState(TEXT("RequestMoveTeam"));
+	UWB_LaunchFlowComponent* LaunchFlow = GetServerLaunchFlow(TEXT("RequestMoveTeam"));
+	if (PlayerState && LaunchFlow)
+	{
+		LaunchFlow->MoveTeam(PlayerState, Direction);
+	}
+}
+
+void UWB_PlayerRequestComponent::ServerCycleTeamColor_Implementation(int32 Direction)
+{
+	AWB_PlayerState* PlayerState = GetServerPlayerState(TEXT("RequestCycleTeamColor"));
+	UWB_LaunchFlowComponent* LaunchFlow = GetServerLaunchFlow(TEXT("RequestCycleTeamColor"));
+	if (PlayerState && LaunchFlow)
+	{
+		LaunchFlow->CycleTeamColor(PlayerState, Direction);
+	}
+}
+
+void UWB_PlayerRequestComponent::ServerCycleMap_Implementation(int32 Direction)
+{
+	AWB_PlayerState* PlayerState = GetServerPlayerState(TEXT("RequestCycleMap"));
+	UWB_LaunchFlowComponent* LaunchFlow = GetServerLaunchFlow(TEXT("RequestCycleMap"));
+	if (PlayerState && LaunchFlow)
+	{
+		LaunchFlow->CycleMap(PlayerState, Direction);
+	}
+}
+
+void UWB_PlayerRequestComponent::ServerSetLaunchReady_Implementation(bool bReady)
+{
+	AWB_PlayerState* PlayerState = GetServerPlayerState(TEXT("RequestSetLaunchReady"));
+	UWB_LaunchFlowComponent* LaunchFlow = GetServerLaunchFlow(TEXT("RequestSetLaunchReady"));
+	if (PlayerState && LaunchFlow)
+	{
+		LaunchFlow->SetReady(PlayerState, bReady);
+	}
 }

@@ -2,6 +2,9 @@
 
 #include "Engine/GameInstance.h"
 #include "GameFramework/PlayerState.h"
+#include "Hub/Launch/WB_LaunchFlowComponent.h"
+#include "Hub/Recall/WB_HubRecallComponent.h"
+#include "Hub/WB_HubGameMode.h"
 #include "Net/UnrealNetwork.h"
 #include "Session/LocalPlayers/WB_LocalPlayersSubsystem.h"
 #include "Session/WB_SessionTags.h"
@@ -11,6 +14,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogWBHub, Log, All);
 AWB_HubGameState::AWB_HubGameState()
 {
 	HubPhase = WBTags::Hub_Phase_Free;
+	LaunchFlow = CreateDefaultSubobject<UWB_LaunchFlowComponent>(TEXT("LaunchFlow"));
 }
 
 void AWB_HubGameState::BeginPlay()
@@ -19,8 +23,8 @@ void AWB_HubGameState::BeginPlay()
 	const UGameInstance* GameInstance = GetGameInstance();
 	if (UWB_LocalPlayersSubsystem* LocalPlayers = GameInstance ? GameInstance->GetSubsystem<UWB_LocalPlayersSubsystem>() : nullptr)
 	{
-		// No "new gamepad" request during the welcome screen: the first gamepad that presses is P1's.
-		LocalPlayers->SetJoinRequestsEnabled(HubPhase != WBTags::Hub_Phase_Welcome);
+		// No "new gamepad" request during the welcome screen: the first gamepad that presses is P1's. None during a launch either (HM-24).
+		LocalPlayers->SetJoinRequestsEnabled(HubPhase == WBTags::Hub_Phase_Free);
 	}
 }
 
@@ -46,6 +50,12 @@ void AWB_HubGameState::SetHubPhase(FGameplayTag NewPhase)
 	{
 		return;
 	}
+	// A match is proposed: a player on its way back to the center appears at once, so it can vote.
+	const AWB_HubGameMode* HubGameMode = GetWorld() ? GetWorld()->GetAuthGameMode<AWB_HubGameMode>() : nullptr;
+	if (HubGameMode && NewPhase == WBTags::Hub_Phase_Launching)
+	{
+		HubGameMode->GetRecall()->FinishAllRecalls();
+	}
 	HubPhase = NewPhase;
 	OnRep_HubPhase();
 }
@@ -56,7 +66,7 @@ void AWB_HubGameState::OnRep_HubPhase()
 	UWB_LocalPlayersSubsystem* LocalPlayers = GameInstance ? GameInstance->GetSubsystem<UWB_LocalPlayersSubsystem>() : nullptr;
 	if (LocalPlayers && HasActorBegunPlay())
 	{
-		LocalPlayers->SetJoinRequestsEnabled(HubPhase != WBTags::Hub_Phase_Welcome);
+		LocalPlayers->SetJoinRequestsEnabled(HubPhase == WBTags::Hub_Phase_Free);
 	}
 	OnHubPhaseChanged.Broadcast(HubPhase);
 }

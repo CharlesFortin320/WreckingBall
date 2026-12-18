@@ -1,5 +1,7 @@
 #include "Hub/Station/WB_HubStation_Base.h"
 
+#include "Hub/Recall/WB_HubRecallComponent.h"
+#include "Hub/WB_HubGameMode.h"
 #include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -306,6 +308,11 @@ bool AWB_HubStation_Base::TryEnter(APlayerController* Requester)
 	{
 		return A.GetPlayerState<AWB_PlayerState>()->GetLocalDisplayIndex() < B.GetPlayerState<AWB_PlayerState>()->GetLocalDisplayIndex();
 	});
+	// A player on its way back to the center appears first: the station places characters that are there.
+	if (const AWB_HubGameMode* HubGameMode = GetWorld()->GetAuthGameMode<AWB_HubGameMode>())
+	{
+		HubGameMode->GetRecall()->FinishAllRecalls();
+	}
 	for (int32 Index = 0; Index < Entrants.Num(); ++Index)
 	{
 		AddUser(Entrants[Index], FreeAnchors[Index]);

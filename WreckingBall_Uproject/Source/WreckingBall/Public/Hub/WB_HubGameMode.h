@@ -8,6 +8,7 @@ class AActor;
 class APlayerStart;
 class AWB_HubEntryPoint;
 class UAnimSequenceBase;
+class UWB_HubRecallComponent;
 
 /** The camera move started by BeginWelcomeExit is over: the view is on the hub camera. */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FWB_HubWelcomeViewArrivedSignature);
@@ -43,6 +44,9 @@ public:
 	/** The front door of this map (first AWB_HubEntryPoint found). None, with a warning, when the map has none. */
 	UFUNCTION(BlueprintPure, Category = "Hub")
 	AWB_HubEntryPoint* GetEntryPoint() const;
+
+	/** Return of the players left out to the center of the house (devis hub-3-camera). */
+	UWB_HubRecallComponent* GetRecall() const { return Recall; }
 
 	/** True for P1 of the host (the first local player of the server machine): it appears in the house, not at the door. */
 	UFUNCTION(BlueprintPure, Category = "Hub")
@@ -116,7 +120,7 @@ public:
 
 	virtual bool HandlePawnLeaving(AController* Exiting, APawn* LeavingPawn) override;
 
-	/** A leaving player also leaves the hub station it used (AWB_HubStation_Base). */
+	/** A leaving player also leaves the hub station it used (AWB_HubStation_Base) and the running match launch. */
 	virtual void Logout(AController* Exiting) override;
 
 protected:
@@ -128,6 +132,10 @@ protected:
 	virtual void HandleSeamlessTravelPlayer(AController*& C) override;
 
 private:
+	/** Return of the players left out to the center of the house. */
+	UPROPERTY(VisibleAnywhere, Category = "Hub")
+	TObjectPtr<UWB_HubRecallComponent> Recall;
+
 	/** True while a player brought by the seamless travel (back from a match) is set up: it appears in the house (D5). */
 	bool bRestartingTravelledPlayer = false;
 

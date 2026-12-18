@@ -1,5 +1,6 @@
 #include "Session/WB_PlayerController.h"
 
+#include "Camera/Hub/WB_HubLeashComponent.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
@@ -94,6 +95,8 @@ void AWB_PlayerController::PlayerTick(float DeltaTime)
 	{
 		TickEntryWalk();
 	}
+	// Hub: P2 to P4 cannot walk out of the image. After the inputs, before the movement of the pawn.
+	UWB_HubLeashComponent::FilterMoveInput(GetPawn());
 }
 
 void AWB_PlayerController::TickEntryWalk()

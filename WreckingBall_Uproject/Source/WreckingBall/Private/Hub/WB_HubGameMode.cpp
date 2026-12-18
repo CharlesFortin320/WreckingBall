@@ -11,6 +11,8 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerStart.h"
 #include "GameFramework/PlayerController.h"
+#include "Hub/Launch/WB_LaunchFlowComponent.h"
+#include "Hub/Recall/WB_HubRecallComponent.h"
 #include "Hub/WB_HubEntryPoint.h"
 #include "Hub/WB_HubGameState.h"
 #include "Hub/WB_HubWelcomeCamera.h"
@@ -49,6 +51,7 @@ namespace
 AWB_HubGameMode::AWB_HubGameMode()
 {
 	GameStateClass = AWB_HubGameState::StaticClass();
+	Recall = CreateDefaultSubobject<UWB_HubRecallComponent>(TEXT("Recall"));
 }
 
 AWB_HubGameState* AWB_HubGameMode::GetHubGameState() const
@@ -458,7 +461,12 @@ void AWB_HubGameMode::FinishEntry(TWeakObjectPtr<AWB_PlayerState> PlayerState)
 
 void AWB_HubGameMode::Logout(AController* Exiting)
 {
-	AWB_HubStation_Base::RemoveFromAllStations(this, Exiting ? Exiting->GetPlayerState<AWB_PlayerState>() : nullptr);
+	AWB_PlayerState* LeavingState = Exiting ? Exiting->GetPlayerState<AWB_PlayerState>() : nullptr;
+	AWB_HubStation_Base::RemoveFromAllStations(this, LeavingState);
+	if (const AWB_HubGameState* HubGameState = GetHubGameState())
+	{
+		HubGameState->GetLaunchFlow()->HandlePlayerLeft(LeavingState);
+	}
 	Super::Logout(Exiting);
 }
 

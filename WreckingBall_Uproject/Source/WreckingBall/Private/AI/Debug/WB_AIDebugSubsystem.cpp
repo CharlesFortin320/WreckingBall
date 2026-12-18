@@ -670,7 +670,7 @@ FString UWB_AIDebugSubsystem::GetBotDisplayName(const AController* Bot) const
 	}
 	FString TeamName = FString::Printf(TEXT("Team %d"), TeamOfBot(Bot));
 	FWB_TeamDefinition Definition;
-	if (UWB_TeamLibrary::GetTeamDefinition(TeamOfBot(Bot), Definition) && !Definition.DisplayName.IsEmpty())
+	if (UWB_TeamLibrary::GetTeamDefinition(Pawn, TeamOfBot(Bot), Definition) && !Definition.DisplayName.IsEmpty())
 	{
 		TeamName = Definition.DisplayName.ToString();
 	}
@@ -1540,7 +1540,7 @@ void UWB_AIDebugSubsystem::DrawLabels() const
 			Text += Data->bMuted ? TEXT("\nMUTED") : TEXT("\nPAUSED");
 		}
 		FWB_TeamDefinition Definition;
-		UWB_TeamLibrary::GetTeamDefinition(TeamOfBot(Bot), Definition);
+		UWB_TeamLibrary::GetTeamDefinition(this, TeamOfBot(Bot), Definition);
 		const FLinearColor Color = Bot == SelectedBot.Get() ? Style->Active : Definition.LabelColor;
 		UWB_DebugTextSubsystem::DrawChannelText(this, WBTags::Debug_Overhead_AILabel, Pawn, FVector(0.f, 0.f, Style->LabelHeight), Text, Color, 0.f, Style->LabelFontScale);
 	}

@@ -5,6 +5,7 @@
 /**
  * Native Gameplay Tags of the play session (devis fondations-hub, lot 1).
  * Hub.Phase: phase of the hub, in AWB_HubGameState. Hub.Presence: where a player stands in the hub, in AWB_PlayerState.
+ * Hub.Launch: step of the match launch and why it was cancelled, in UWB_LaunchFlowComponent.
  * Input.Block: why the inputs of a local player are blocked (UWB_LocalPlayersSubsystem); several reasons may stack.
  */
 namespace WBTags
@@ -14,13 +15,27 @@ namespace WBTags
 	WRECKINGBALL_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Hub_Phase_Free);
 	WRECKINGBALL_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Hub_Phase_Launching);
 
+	WRECKINGBALL_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Hub_Launch_Step);
+	WRECKINGBALL_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Hub_Launch_Step_Vote);
+	WRECKINGBALL_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Hub_Launch_Step_Teams);
+	WRECKINGBALL_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Hub_Launch_Step_Maps);
+	WRECKINGBALL_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Hub_Launch_Step_Draw);
+	WRECKINGBALL_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Hub_Launch_Step_Travel);
+	WRECKINGBALL_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Hub_Launch_Cancel);
+	WRECKINGBALL_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Hub_Launch_Cancel_Refused);
+	WRECKINGBALL_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Hub_Launch_Cancel_NoAnswer);
+	WRECKINGBALL_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Hub_Launch_Cancel_PlayerLeft);
+	WRECKINGBALL_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Hub_Launch_Cancel_Failed);
+
 	WRECKINGBALL_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Hub_Presence);
 	WRECKINGBALL_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Hub_Presence_Entering);
 	WRECKINGBALL_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Hub_Presence_Present);
 	WRECKINGBALL_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Hub_Presence_Leaving);
+	WRECKINGBALL_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Hub_Presence_Recalled);
 
 	WRECKINGBALL_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Block);
 	WRECKINGBALL_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Block_Station);
 	WRECKINGBALL_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Block_Pause);
 	WRECKINGBALL_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Block_Entering);
+	WRECKINGBALL_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Block_Recall);
 }

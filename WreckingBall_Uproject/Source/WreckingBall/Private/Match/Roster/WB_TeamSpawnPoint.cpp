@@ -68,7 +68,7 @@ void AWB_TeamSpawnPoint::OnConstruction(const FTransform& Transform)
 	Super::OnConstruction(Transform);
 
 	FWB_TeamDefinition Definition;
-	UWB_TeamLibrary::GetTeamDefinition(TeamIndex, Definition);
+	UWB_TeamLibrary::GetTeamDefinition(this, TeamIndex, Definition);
 	const FColor Color = Definition.RingColor.ToFColor(true);
 	for (UTextRenderComponent* Text : PreviewLabels)
 	{

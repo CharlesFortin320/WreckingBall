@@ -22,6 +22,11 @@ namespace
 	/** URL option that tells the new GameMode where the session comes from: WBFrom=Hub or WBFrom=Match (a newer value replaces the old one). */
 	const TCHAR* FromOption = TEXT("WBFrom");
 	const TCHAR* FromHub = TEXT("Hub");
+
+	/** URL option with the team colors of the match launch: WBColors=<team 0>-<team 1>, None without a launch (replaces an older value). */
+	const TCHAR* ColorsOption = TEXT("WBColors");
+	const TCHAR* NoColors = TEXT("None");
+
 	const TCHAR* FromMatch = TEXT("Match");
 
 	/** Long package name of MapName: kept when it starts with '/', otherwise searched among the maps of the project. Empty when not found. */
@@ -69,6 +74,17 @@ namespace
 			if (AWB_GameMode_Base* GameMode = GetSessionGameMode(World))
 			{
 				GameMode->ReturnToHub();
+			}
+		}));
+
+	FAutoConsoleCommandWithWorld GReplayMatchCommand(
+		TEXT("WB.Match.Replay"),
+		TEXT("WB.Match.Replay: plays the same match again, same map, teams and team colors (match reached from the hub only)."),
+		FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* World)
+		{
+			if (AWB_GameMode_Base* GameMode = GetSessionGameMode(World))
+			{
+				GameMode->ReplayMatch();
 			}
 		}));
 }
@@ -144,6 +160,13 @@ void AWB_GameMode_Base::InitGame(const FString& MapName, const FString& Options,
 	const FString From = UGameplayStatics::ParseOption(Options, FromOption);
 	bArrivedFromHub = From == FromHub;
 	bArrivedFromMatch = From == FromMatch;
+
+	LaunchedTeamColors.Reset();
+	FString Color0, Color1;
+	if (UGameplayStatics::ParseOption(Options, ColorsOption).Split(TEXT("-"), &Color0, &Color1))
+	{
+		LaunchedTeamColors = { FCString::Atoi(*Color0), FCString::Atoi(*Color1) };
+	}
 }
 
 void AWB_GameMode_Base::InitGameState()
@@ -151,6 +174,27 @@ void AWB_GameMode_Base::InitGameState()
 	Super::InitGameState();
 	// The GameState is new on each map: a match reached from the hub stays closed to arrivals; the hub reopens them (D5).
 	SetJoinLocked(bArrivedFromHub);
+	if (AWB_GameState_Base* SessionState = GetSessionGameState())
+	{
+		SessionState->SetTeamColors(LaunchedTeamColors);
+	}
+}
+
+void AWB_GameMode_Base::GetSeamlessTravelActorList(bool bToTransition, TArray<AActor*>& ActorList)
+{
+	if (bToTransition && GameState)
+	{
+		// Out of the PlayerArray, not only out of ActorList: the GameState travels to the transition map and must not point to PlayerStates left behind.
+		const TArray<TObjectPtr<APlayerState>> Players = GameState->PlayerArray;
+		for (APlayerState* Player : Players)
+		{
+			if (Player && Player->IsABot())
+			{
+				GameState->RemovePlayerState(Player);
+			}
+		}
+	}
+	Super::GetSeamlessTravelActorList(bToTransition, ActorList);
 }
 
 bool AWB_GameMode_Base::TravelToMatch(const FString& MapName)
@@ -170,6 +214,31 @@ bool AWB_GameMode_Base::TravelToMatch(const FString& MapName)
 	return StartSessionTravel(MapPath, FromHub);
 }
 
+bool AWB_GameMode_Base::TravelToLaunchedMatch(const FString& MapName, const TArray<int32>& TeamColors)
+{
+	const FString MapPath = ResolveMapPath(MapName);
+	if (MapPath.IsEmpty())
+	{
+		UE_LOG(LogWBSessionTravel, Warning, TEXT("TravelToLaunchedMatch: map '%s' not found, no travel."), *MapName);
+		return false;
+	}
+	SetJoinLocked(true);
+	return StartSessionTravel(MapPath, FromHub, TeamColors);
+}
+
+bool AWB_GameMode_Base::ReplayMatch()
+{
+	const UWorld* World = GetWorld();
+	const AWB_GameState_Base* SessionState = GetSessionGameState();
+	if (!bArrivedFromHub || !World || !SessionState)
+	{
+		UE_LOG(LogWBSessionTravel, Warning, TEXT("ReplayMatch: this map was not reached from the hub, no rematch."));
+		return false;
+	}
+	// The teams stay in the PlayerStates: no new split (AssignHumanTeams).
+	return StartSessionTravel(UWorld::RemovePIEPrefix(World->GetOutermost()->GetName()), FromHub, SessionState->GetTeamColors());
+}
+
 bool AWB_GameMode_Base::ReturnToHub()
 {
 	const UWB_SessionRulesData* Rules = UWB_SessionRulesData::GetSessionRules();
@@ -185,7 +254,7 @@ bool AWB_GameMode_Base::ReturnToHub()
 	return StartSessionTravel(Rules->HubMap.GetLongPackageName(), FromMatch);
 }
 
-bool AWB_GameMode_Base::StartSessionTravel(const FString& MapPath, const TCHAR* From)
+bool AWB_GameMode_Base::StartSessionTravel(const FString& MapPath, const TCHAR* From, const TArray<int32>& TeamColors)
 {
 	const UWB_SessionRulesData* Rules = UWB_SessionRulesData::GetSessionRules();
 	UWorld* World = GetWorld();
@@ -200,7 +269,8 @@ bool AWB_GameMode_Base::StartSessionTravel(const FString& MapPath, const TCHAR* 
 	// The engine reads its transition map from the project maps settings: the session rules are the only place that sets it.
 	GetMutableDefault<UGameMapsSettings>()->TransitionMap = Rules->TransitionMap.ToSoftObjectPath();
 
-	const FString URL = FString::Printf(TEXT("%s?%s=%s"), *MapPath, FromOption, From);
+	const FString Colors = TeamColors.Num() == 2 ? FString::Printf(TEXT("%d-%d"), TeamColors[0], TeamColors[1]) : FString(NoColors);
+	const FString URL = FString::Printf(TEXT("%s?%s=%s?%s=%s"), *MapPath, FromOption, From, ColorsOption, *Colors);
 	UE_LOG(LogWBSessionTravel, Log, TEXT("Session travel to %s."), *URL);
 	// Relative: the network clients follow the server and the session options (listen...) are kept; WBFrom replaces its previous value.
 	return World->ServerTravel(URL, false);
@@ -214,8 +284,8 @@ void AWB_GameMode_Base::AssignHumanTeams()
 	{
 		return;
 	}
-	constexpr int32 NumTeams = 2;
-	int32 Counts[NumTeams] = { 0, 0 };
+	constexpr int32 NumLaunchedTeams = 2;
+	int32 Counts[NumLaunchedTeams] = { 0, 0 };
 	int32 Turn = 0;
 	for (APlayerState* Player : State->PlayerArray)
 	{
@@ -224,7 +294,7 @@ void AWB_GameMode_Base::AssignHumanTeams()
 		{
 			continue;
 		}
-		int32 Team = Turn % NumTeams;
+		int32 Team = Turn % NumLaunchedTeams;
 		if (Counts[Team] >= Rules->MaxPlayersPerTeam)
 		{
 			Team = 1 - Team;

@@ -178,7 +178,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "PlayerCommand|Dash")
 	float GetActiveDashCharge() const { return ActiveDashCharge; }
 
-	/** Distance in cm of the current Dash (DashProfile at the active Dash charge). Read by the Dash and DashAnim events. 0 without a profile. */
+	/** Distance in cm of the current Dash (DashProfile at the active Dash charge, shortened by the leash of the hub). Read by the Dash and DashAnim events. 0 without a profile. */
 	UFUNCTION(BlueprintPure, Category = "PlayerCommand|Dash")
 	float GetActiveDashDistance() const;
 
@@ -332,6 +332,9 @@ private:
 
 	/** Charge of the current (or last) Dash. */
 	float ActiveDashCharge = 1.f;
+
+	/** Room in cm in front of the current (or last) Dash: the leash of the hub shortens it (UWB_HubLeashComponent). No limit elsewhere. */
+	float ActiveDashRoom = TNumericLimits<float>::Max();
 
 	/** True when a Dash may start now: Free, the state table allows Dashing, not exhausted (same refusals as RequestDash). */
 	bool CanStartDash() const;

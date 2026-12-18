@@ -7,6 +7,7 @@
 #include "Types/SlateEnums.h"
 #include "WB_LocalPlayerColumn_Base.generated.h"
 
+class APawn;
 class ULocalPlayer;
 class UWB_LocalPlayerColumn_Base;
 struct FAnalogInputEvent;
@@ -57,6 +58,18 @@ public:
 	/** Keys that show the next tab. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Config|Input")
 	TArray<FKey> NextTabKeys;
+
+	/** Back calls OnColumnBack instead of marking the panel done (launch screens: Back means No or not ready). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Config|Input")
+	bool bUseCustomBack = false;
+
+	/** The character of the player ignores every input while the panel is controlled, keyboard and mouse included. For a screen used away from a station, which already freezes the character. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Config|Input")
+	bool bHoldsCharacter = false;
+
+	/** P1 can ask for the pause menu from this panel. Off: the pause keys do nothing. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Config|Input")
+	bool bAllowsPause = true;
 
 	UWB_LocalPlayerColumn_Base(const FObjectInitializer& ObjectInitializer);
 
@@ -116,6 +129,10 @@ protected:
 	UFUNCTION(BlueprintImplementableEvent, Category = "Player Control")
 	void OnColumnAccept();
 
+	/** The player presses Back, only with Use Custom Back. Not called while the panel is done. */
+	UFUNCTION(BlueprintImplementableEvent, Category = "Player Control")
+	void OnColumnBack();
+
 	/** The panel became done or active again: update its look. Called before OnDoneChanged. */
 	UFUNCTION(BlueprintImplementableEvent, Category = "Player Control")
 	void OnColumnDoneChanged(bool bDone);
@@ -126,10 +143,16 @@ private:
 
 	void HandleDeviceConnectionChanged(EInputDeviceConnectionState NewState, FPlatformUserId User, FInputDeviceId Device);
 
+	/** Stops or gives back the inputs of the character of the player (bHoldsCharacter). */
+	void SetCharacterHeld(bool bHeld);
+
 	/** True for a key this panel uses. */
 	bool IsColumnKey(const FKeyEvent& KeyEvent) const;
 
 	TWeakObjectPtr<ULocalPlayer> ControllingPlayer;
 	FDelegateHandle DeviceConnectionHandle;
 	bool bIsDone = false;
+
+	/** Character whose inputs this panel stopped. */
+	TWeakObjectPtr<APawn> HeldCharacter;
 };

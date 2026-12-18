@@ -233,4 +233,116 @@ public:
 	/** Cosmetic item: scale of the icon at the start of the equip "poof". */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cosmetic", meta = (ClampMin = "0.5"))
 	float CosmeticEquipPopScale = 1.2f;
+
+	/** Match launch: entrance of the vote card and of the player panels. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch")
+	FWB_UITween LaunchCardSlide;
+
+	/** Match launch: distance the cards slide from, in Slate units. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch", meta = (ClampMin = "0"))
+	float LaunchCardSlideDistance = 300.f;
+
+	/** Match launch: the green or red mark stamped on a player who answered. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch")
+	FWB_UITween LaunchVoteStamp;
+
+	/** Match launch: scale the mark starts from when it is stamped. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch", meta = (ClampMin = "0.01"))
+	float LaunchVoteStampScale = 2.2f;
+
+	/** Match launch: length of the shake of the vote card when the launch is cancelled. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch", meta = (ClampMin = "0.01", Units = "s"))
+	float LaunchCancelShakeDuration = 0.45f;
+
+	/** Match launch: largest sideways offset of the cancel shake, in Slate units. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch", meta = (ClampMin = "0"))
+	float LaunchCancelShakeAmplitude = 18.f;
+
+	/** Match launch: back-and-forth moves per second of the cancel shake. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch", meta = (ClampMin = "0"))
+	float LaunchCancelShakeFrequency = 9.f;
+
+	/** Match launch: time the vote stays on screen after a refusal or a missing answer, before the players get their characters back. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch", meta = (ClampMin = "0.01", Units = "s"))
+	float LaunchCancelHold = 1.5f;
+
+	/** Match launch: entrance of "Ready!" and of each number of the 3-2-1. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch")
+	FWB_UITween LaunchCountdownPop;
+
+	/** Match launch: scale "Ready!" and the numbers start from. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch", meta = (ClampMin = "0.01"))
+	float LaunchCountdownPopScale = 0.2f;
+
+	/** Team choice: slide of the token of a player to another place (a back-out ease gives the small overshoot). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch|Teams")
+	FWB_UITween LaunchTokenSlide;
+
+	/** Team choice: fade of the "Full" cover on the side of a full team. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch|Teams")
+	FWB_UITween LaunchTeamFullFade;
+
+	/** Team choice: length of the shake of the token when the player pushes toward a full team. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch|Teams", meta = (ClampMin = "0.01", Units = "s"))
+	float LaunchTokenShakeDuration = 0.25f;
+
+	/** Team choice: largest sideways offset of that shake, in Slate units. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch|Teams", meta = (ClampMin = "0"))
+	float LaunchTokenShakeAmplitude = 10.f;
+
+	/** Team choice: back-and-forth moves per second of that shake. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch|Teams", meta = (ClampMin = "0"))
+	float LaunchTokenShakeFrequency = 12.f;
+
+	/** Map choice: sideways slide from a map picture to the next one. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch|Maps")
+	FWB_UITween LaunchMapSlide;
+
+	/** Map choice: "Ready!" stamped on the panel of a player who locked its map. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch|Maps")
+	FWB_UITween LaunchMapStamp;
+
+	/** Map choice: scale "Ready!" starts from when it is stamped. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch|Maps", meta = (ClampMin = "0.01"))
+	float LaunchMapStampScale = 2.2f;
+
+	/** Draw: how the frame slows down. Time 0 to 1 = the roll (Draw Roll Duration of DA_LaunchRules), value 0 to 1 = share of the jumps done. Must end at 1. Without a curve, the frame goes straight to the winner. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch|Draw")
+	TObjectPtr<UCurveFloat> LaunchDrawSlowdown = nullptr;
+
+	/** Draw: fewest jumps of the frame before it stops. A few more are added so that it ends on the winner. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch|Draw", meta = (ClampMin = "0"))
+	int32 LaunchDrawMinJumps = 12;
+
+	/** Draw: seconds for the three dots of "And the map is..." to appear, then start again. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch|Draw", meta = (ClampMin = "0.01", Units = "s"))
+	float LaunchDrawDotsPeriod = 1.2f;
+
+	/** Draw: bounce of the winning map when the frame stops (a back-out ease gives the bounce). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch|Draw")
+	FWB_UITween LaunchDrawWinnerBounce;
+
+	/** Draw: scale of the winning map after its bounce. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch|Draw", meta = (ClampMin = "0.5"))
+	float LaunchDrawWinnerScale = 1.1f;
+
+	/** Draw: fade of the losing maps when the frame stops. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch|Draw")
+	FWB_UITween LaunchDrawLoserFade;
+
+	/** Draw: opacity of the losing maps, which also turn grey (1 = no fade). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch|Draw", meta = (ClampMin = "0", ClampMax = "1"))
+	float LaunchDrawLoserOpacity = 0.45f;
+
+	/** Return to the center of the hub: slide of the badge from the edge of the image to the arrival point. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Recall")
+	FWB_UITween RecallSlide;
+
+	/** Return to the center: bend of the path of the badge, as a share of its length (0 = straight line). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Recall", meta = (ClampMin = "-1", ClampMax = "1"))
+	float RecallPathBend = 0.15f;
+
+	/** Return to the center: fade-out of the badge once the character is there. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Recall")
+	FWB_UITween RecallBadgeFade;
 };

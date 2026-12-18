@@ -62,6 +62,7 @@ void UWB_GroundRingComponent::BeginPlay()
 	}
 	RingMaterial->SetScalarParameterValue(WBGroundRing::KickPercentParam, KickPercent);
 
+	BaseVisualScale = RingVisual->GetRelativeScale3D();
 	bRingActive = Profile->bStartActive;
 	RefreshState();
 }
@@ -198,6 +199,20 @@ void UWB_GroundRingComponent::ApplyPulse(float Weight)
 	RingMaterial->SetVectorParameterValue(WBGroundRing::KickColorEndParam, FMath::Lerp(BaseKickColorEnd, Profile->FullChargePulseColor, Weight));
 }
 
+void UWB_GroundRingComponent::SetEdgePulse(bool bActive)
+{
+	if (bActive == bEdgePulse || !RingVisual || !Profile)
+	{
+		return;
+	}
+	bEdgePulse = bActive;
+	if (bActive && EdgePulseElapsed < 0.f)
+	{
+		EdgePulseElapsed = 0.f;
+		SetComponentTickEnabled(true);
+	}
+}
+
 void UWB_GroundRingComponent::SetRingActive(bool bActive)
 {
 	if (bActive == bRingActive)
@@ -215,7 +230,7 @@ void UWB_GroundRingComponent::RefreshState()
 		return;
 	}
 	const bool bSnap = UsesSnap();
-	SetComponentTickEnabled((bRingActive && bSnap) || bPulsing);
+	SetComponentTickEnabled((bRingActive && bSnap) || bPulsing || EdgePulseElapsed >= 0.f);
 
 	bool bShowDecal = bRingActive;
 	if (bShowDecal && bSnap)
@@ -239,6 +254,22 @@ void UWB_GroundRingComponent::TickComponent(float DeltaTime, ELevelTick TickType
 		{
 			bPulsing = false;
 			ApplyPulse(0.f);
+			RefreshState();
+		}
+	}
+
+	if (EdgePulseElapsed >= 0.f && RingVisual && Profile)
+	{
+		EdgePulseElapsed += DeltaTime;
+		const float Period = FMath::Max(Profile->EdgePulsePeriod, UE_KINDA_SMALL_NUMBER);
+		const bool bOver = !bEdgePulse && EdgePulseElapsed >= Period;
+		EdgePulseElapsed = bOver ? -1.f : (bEdgePulse ? FMath::Fmod(EdgePulseElapsed, Period) : EdgePulseElapsed);
+		const float Weight = bOver ? 0.f : FMath::Sin(EdgePulseElapsed / Period * UE_PI);
+		const float Scale = FMath::Lerp(1.f, Profile->EdgePulseScale, Weight);
+		// Flat scale: the mesh lies on X and Y, the decal projects along X.
+		RingVisual->SetRelativeScale3D(BaseVisualScale * (RingMesh ? FVector(Scale, Scale, 1.f) : FVector(1.f, Scale, Scale)));
+		if (bOver)
+		{
 			RefreshState();
 		}
 	}

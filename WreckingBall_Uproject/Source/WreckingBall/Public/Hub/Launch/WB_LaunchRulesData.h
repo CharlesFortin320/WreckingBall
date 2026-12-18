@@ -36,7 +36,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch|Draw", meta = (ClampMin = "0", Units = "s"))
 	float DrawRollDuration = 4.3f;
 
-	/** Draw: seconds the winning map stays on screen before the travel to the match. */
+	/** Draw: seconds the winning map stays on screen before the last 3-2-1 and the travel to the match. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Launch|Draw", meta = (ClampMin = "0", Units = "s"))
 	float DrawResultDuration = 2.7f;
 

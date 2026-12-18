@@ -1,12 +1,16 @@
 #include "Match/WB_TeamLibrary.h"
 
 #include "AIController.h"
+#include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Controller.h"
+#include "GameFramework/GameModeBase.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "Match/Roster/WB_TeamRosterComponent.h"
+#include "Match/WB_MatchScoreInterface.h"
+#include "Session/WB_GameState_Base.h"
 #include "Session/WB_PlayerState.h"
 #include "Player/Hit/WB_PlayerHitComponent.h"
 
@@ -148,7 +152,7 @@ const UWB_TeamDefinitionData* UWB_TeamLibrary::GetTeamDefinitions()
 	return Data;
 }
 
-bool UWB_TeamLibrary::GetTeamDefinition(int32 TeamIndex, FWB_TeamDefinition& OutDefinition)
+bool UWB_TeamLibrary::GetTeamDefinition(const UObject* WorldContextObject, int32 TeamIndex, FWB_TeamDefinition& OutDefinition)
 {
 	const UWB_TeamDefinitionData* Data = GetTeamDefinitions();
 	if (!Data)
@@ -156,5 +160,33 @@ bool UWB_TeamLibrary::GetTeamDefinition(int32 TeamIndex, FWB_TeamDefinition& Out
 		OutDefinition = FWB_TeamDefinition();
 		return false;
 	}
+	const UWorld* World = GEngine ? GEngine->GetWorldFromContextObject(WorldContextObject, EGetWorldErrorMode::ReturnNull) : nullptr;
+	const AWB_GameState_Base* SessionState = World ? World->GetGameState<AWB_GameState_Base>() : nullptr;
+	if (SessionState && SessionState->GetTeamColors().IsValidIndex(TeamIndex) && Data->ChoosableTeams.IsValidIndex(SessionState->GetTeamColors()[TeamIndex]))
+	{
+		OutDefinition = Data->ChoosableTeams[SessionState->GetTeamColors()[TeamIndex]];
+		return true;
+	}
 	return Data->FindTeamDefinition(TeamIndex, OutDefinition);
+}
+
+int32 UWB_TeamLibrary::GetLeadingTeam(const UObject* WorldContextObject)
+{
+	const UWorld* World = GEngine ? GEngine->GetWorldFromContextObject(WorldContextObject, EGetWorldErrorMode::LogAndReturnNull) : nullptr;
+	AGameModeBase* GameMode = World ? World->GetAuthGameMode() : nullptr;
+	if (!GameMode || !GameMode->GetClass()->ImplementsInterface(UWB_MatchScoreInterface::StaticClass()))
+	{
+		UE_LOG(LogWBTeam, Warning, TEXT("GetLeadingTeam: the GameMode %s does not implement WB_MatchScoreInterface, no winner."), *GetNameSafe(GameMode));
+		return -1;
+	}
+	const int32 Score0 = IWB_MatchScoreInterface::Execute_GetTeamScore(GameMode, 0);
+	const int32 Score1 = IWB_MatchScoreInterface::Execute_GetTeamScore(GameMode, 1);
+	return Score0 == Score1 ? -1 : (Score0 > Score1 ? 0 : 1);
+}
+
+bool UWB_TeamLibrary::IsWorldTearingDown(const UObject* WorldContextObject)
+{
+	// ReturnNull: no log, a missing world during teardown is expected.
+	const UWorld* World = GEngine ? GEngine->GetWorldFromContextObject(WorldContextObject, EGetWorldErrorMode::ReturnNull) : nullptr;
+	return !World || World->bIsTearingDown;
 }

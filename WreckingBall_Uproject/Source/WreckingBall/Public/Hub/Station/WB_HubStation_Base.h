@@ -78,6 +78,9 @@ public:
 	/** Server: removes PlayerState alone from every station of the world (departure of a player): the other users stay, also with bPullsAllLocalPlayers. */
 	static void RemoveFromAllStations(const UObject* WorldContext, AWB_PlayerState* PlayerState);
 
+	/** Server: the machine of a player (parent connection; null for the local players of the server). */
+	static UNetConnection* GetMachine(const APlayerController* PlayerController);
+
 	// ---- Queries ----
 
 	/** The station PlayerState uses, or None. Works on every machine (replicated users). */
@@ -172,9 +175,6 @@ private:
 
 	/** Server: places for PlayerCount players entering together: the smallest set with enough free anchors, else the set with the most. Clearance: an anchor closer than this to a user is not free. */
 	TArray<int32> FindFreeAnchors(int32 PlayerCount, float Clearance) const;
-
-	/** Server: the machine of a player (parent connection; null for the local players of the server). */
-	static UNetConnection* GetMachine(const APlayerController* PlayerController);
 
 	/** Users and their anchors (replicated). */
 	UPROPERTY(ReplicatedUsing = OnRep_Users)

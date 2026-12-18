@@ -90,13 +90,20 @@ public:
 
 	// ---- Hub presence ----
 
-	/** Where the player stands in the hub (Hub.Presence.Entering, Present, Leaving). Empty outside the hub. */
+	/** Where the player stands in the hub (Hub.Presence.Entering, Present, Recalled, Leaving). Empty outside the hub. */
 	UFUNCTION(BlueprintPure, Category = "Hub")
 	FGameplayTag GetHubPresence() const { return HubPresence; }
 
 	/** Server only. Sets the presence of the player in the hub and fires OnHubPresenceChanged when it changes. */
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Hub")
 	void SetHubPresence(FGameplayTag NewPresence);
+
+	/** Where the character appears at the end of its return to the center (capsule center), while the presence is Hub.Presence.Recalled. */
+	UFUNCTION(BlueprintPure, Category = "Hub")
+	FVector GetHubRecallPoint() const { return HubRecallPoint; }
+
+	/** Server only (UWB_HubRecallComponent). Sets the arrival point of the return to the center. */
+	void SetHubRecallPoint(const FVector& NewPoint) { HubRecallPoint = NewPoint; }
 
 	/** Called after the hub presence changed, on the server and the clients. */
 	UPROPERTY(BlueprintAssignable, Category = "Hub")
@@ -126,6 +133,9 @@ protected:
 	/** Applies Look to the character of the player, when it has a UWB_CharacterLookComponent. */
 	void ApplyLookToPawn() const;
 
+	/** Hides the character, without collision, while it is sent back to the center, then shows it again. On every machine. */
+	void ApplyRecallToPawn();
+
 	/** Number of the player on his machine (1 to 4), 0 = none. */
 	UPROPERTY(VisibleInstanceOnly, Replicated, Category = "Player")
 	int32 LocalDisplayIndex = 0;
@@ -141,4 +151,12 @@ protected:
 	/** Presence of the player in the hub. */
 	UPROPERTY(VisibleInstanceOnly, ReplicatedUsing = OnRep_HubPresence, Category = "Hub")
 	FGameplayTag HubPresence;
+
+	/** Arrival point of the return to the center. */
+	UPROPERTY(VisibleInstanceOnly, Replicated, Category = "Hub")
+	FVector HubRecallPoint = FVector::ZeroVector;
+
+private:
+	/** Character hidden by ApplyRecallToPawn. */
+	TWeakObjectPtr<APawn> RecallHiddenPawn;
 };
