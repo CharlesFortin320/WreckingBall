@@ -1,7 +1,7 @@
 # Wrecking Ball · Devis UI en match : scoreboard Derby et motion design
 
 Créé le 2026-12-19. Fusionne et remplace `Docs/Devis/devis-motion-ui.md` (2026-12-10) et `Docs/Devis/devis-scoreboard-derby.md` (2026-12-18). Toutes les mesures sont relevées dans le code des maquettes du canevas « Wrecking Ball — Mockups du hub et des stations » (https://claude.ai/artifact/ETc1uGwxE6LNRG9DD3ywQC), pages *En jeu — HUD et scoreboard* et *Motion — retenus*.
-**Mis à jour le 2026-12-19** après le [relevé du lot 0](releve-ui-match-lot-0.md) et les décisions du lead : C++ du lot 4 approuvé, bustes sans gardien, ordre des lots 1, 2 (formes du Derby), 4, 5, bustes 3D dans une étape à part (5c).
+**Mis à jour le 2026-12-19** après le [relevé du lot 0](releve-ui-match-lot-0.md) et les décisions du lead : C++ du lot 4 approuvé, bustes sans gardien, ordre des lots 1, 2-3 (formes du Derby d'abord), 4, 5, bustes 3D dans une étape à part (5c). Le même jour, après le lot 1 : lots 2 et 3 fusionnés, `SafeZone` prévue au lot 5.
 **Avant tout lot qui touche un Blueprint** : lire `Docs/guide-ergonomie-blueprint.md` et l'appliquer ; chaque lot se termine par le rapport de la section 8 du guide.
 
 ## 0. Référence d'écran et règles de mesure
@@ -23,7 +23,7 @@ Exigence du lead : quand on agrandit ou réduit la fenêtre du viewport (PIE, Se
 | Racine du HUD | **Déjà en place** : `SafeArea16x9` (`SizeBox` 1920 × 1080 centré) dans `WBP_MatchHUD` | Garder. Toutes les positions de ce devis se posent dans ce cadre. Hors 16:9, il reste 16:9 au centre et le reste est vide. |
 | Caméra du joueur | **Déjà en place** : 16:9 contraint dans `DA_SoccerCamera_Default` | Garder. Vérifier au lot 1 que la scène et le cadre ont les mêmes bandes noires. |
 | Designer UMG | — | Chaque widget plein écran se règle en *Screen Size* 1920 × 1080, *Fill Screen*. La maquette PNG correspondante est posée en image de référence à 50 % d'opacité dans un calque éditeur seulement, retiré avant de livrer. |
-| Zone sûre | — | `SafeZone` de CommonUI autour du cadre. Les bustes extérieurs du Derby sont à 1,1 % du bord : sur PC, rien ne change ; avec une zone sûre de console, ils rentrent. |
+| Zone sûre | Absente de `WBP_MatchHUD` (vu au lot 1) | **Au lot 5** : `SafeZone` autour du cadre. Les bustes extérieurs du Derby sont à 1,1 % du bord : sur PC, rien ne change ; avec une zone sûre de console, ils rentrent. |
 
 **Acceptation** : en PIE, fenêtre à 960 × 540, 1280 × 720, 1920 × 1080, 2560 × 1440 et 1600 × 1000, la case de score bleue mesure 114 × échelle px de large (± 1 px) et sa position relative reste x = 38,3 % du cadre 16:9. Même test en redimensionnant la fenêtre pendant un match. Les textes ne passent jamais à la ligne et rien ne sort du cadre.
 
@@ -188,8 +188,14 @@ D'abord ce que tout le reste réutilise (relevé, cadre 16:9, shaders), puis le 
 - Vérifier la conversion des tailles de police (section 0) sur le score du Derby.
 - Acceptation de la section 0.1.
 
-### Lot 2 · Shaders (≈ 1,5 à 2 j)
-Réutiliser d'abord les fonctions existantes ; n'ajouter que ce qui manque. **D'abord `MF_UI_SDFShapes` (trapèze) et `MF_UI_Halftone`, pour le Derby** ; les autres fonctions se font avec les lots 6 à 9 qui les utilisent.
+### Lot 2-3 · Shaders et textures (≈ 1,5 à 2 j, plus 1,5 à 2,5 j d'art)
+Lots 2 et 3 fusionnés le 2026-12-19 (décision du lead) : les textures servent surtout aux shaders et se testent avec eux. Ordre :
+1. **Formes du Derby** : `MF_UI_SDFShapes` (trapèze) et `MF_UI_Halftone`. Aucune texture.
+2. **Les autres fonctions, avec leurs textures.** Confettis, bruit et lignes de vent sont générés par calcul. Poussière, fumée et encre du tampon : une première version, à remplacer au besoin par un dessin à la main.
+
+Réutiliser d'abord les fonctions existantes ; n'ajouter que ce qui manque. Chaque graphe de matériau est rangé en blocs Comment, une étape par bloc. Chaque shader terminé est ouvert dans l'éditeur pour le lead, avec une explication des maths en français.
+
+**Shaders**
 
 | Asset | Rôle | Utilisé par |
 |---|---|---|
@@ -205,7 +211,8 @@ Réutiliser d'abord les fonctions existantes ; n'ajouter que ce qui manque. **D'
 
 Livrable : `WBP_Motion_ShaderGym`, une page de test avec les curseurs de chaque fonction.
 
-### Lot 3 · Textures (≈ 1,5 à 2,5 j d'art, en parallèle des lots 1 et 2)
+**Textures**
+
 La police display est déjà là (Lilita One, licence OFL dans le dépôt).
 
 | Texture | Format | Contenu |
@@ -232,6 +239,7 @@ Reprend les lots SB1 et SB2 du devis du 18 décembre, aux mesures de la section 
 - **5a · Bandeau jouable** : formes, textes, score et chrono branchés ; version compacte pour l'écran partagé (noms réduits, puis bustes retirés, avant de réduire les chiffres). Données lues dans le GameState (lot 4) ; le timer de rafraîchissement de 0,1 s disparaît.
 - **5b · Derby complet** : trame, apparition `HudIntro` (5.5), porteur, +1, dernières 15 s. À la place des bustes : pastille et initiales, qui restent le repli si un portrait manque.
 - **5c · Bustes 3D (après 5b)** : Blueprint de studio de portrait, à créer sur le modèle de `BP_BallPedestal` (Scene Capture, ShowOnly, capture à l'arrivée et au changement d'apparence, jamais à chaque image), 3/4 vers le centre, sortie 256² (`RT_Portrait_*`) pour un affichage de 126 px. Joueurs de champ seulement. Besoins à détailler avec le lead avant de commencer.
+- **Zone sûre** : `SafeZone` autour de `SafeArea16x9` dans `WBP_MatchHUD`. Sur PC, rien ne change ; à vérifier avec la zone sûre simulée de l'éditeur (`r.DebugSafeZone.TitleRatio`).
 - Comparaison avec `WBP_Debug_MockupOverlay` sur `ScoreDerby` et `ScoreDerbyFin` : écart ≤ 2 px à 1920 × 1080.
 - Ne dépend pas des lots OUT!, SCORE! ou transitions.
 
@@ -284,15 +292,14 @@ Reprend le lot 9 de l'ancien devis et SB3.
 |---|---|---|---|
 | 0 | Relevé et inventaire | 0,5 j | — |
 | 1 | Vérification du cadre 16:9 et gabarit de mesure | 0,25 j | 0 |
-| 2 | Shaders | 1,5 à 2 j | 0 |
-| 3 | Textures | 1,5 à 2,5 j d'art | 0 (parallèle) |
-| 4 | Fondation UI et données | 1 à 1,5 j | 1, 2 |
-| 5 | Scoreboard Derby (5a, 5b, puis 5c bustes 3D) | 1,5 à 2,5 j | 2 (formes du Derby), 4 |
-| 6 | Décompte | 2 j | 3, 4 |
-| 7 | OUT! | 2 j | 3, 4 |
-| 8 | SCORE! | 3 j | 3, 4 |
+| 2-3 | Shaders et textures (formes du Derby d'abord) | 1,5 à 2 j + 1,5 à 2,5 j d'art | 0 |
+| 4 | Fondation UI et données | 1 à 1,5 j | 1, 2-3 (formes du Derby) |
+| 5 | Scoreboard Derby (5a, 5b, puis 5c bustes 3D) | 1,5 à 2,5 j | 2-3 (formes du Derby), 4 |
+| 6 | Décompte | 2 j | 2-3, 4 |
+| 7 | OUT! | 2 j | 2-3, 4 |
+| 8 | SCORE! | 3 j | 2-3, 4 |
 | 9 | Transitions | 3,5 j | 4, 8 |
 | 10 | Sons, finition, perf, vérification | 1,75 à 2 j | tout |
-| **Total** | | **≈ 17 à 19,25 j de dev + 1,5 à 2,5 j d'art en parallèle** | |
+| **Total** | | **≈ 17 à 19,25 j de dev + 1,5 à 2,5 j d'art** | |
 
 Les deux anciens devis totalisaient environ 21¾ à 23 j (20 j pour le motion, dont 2 à 3 j d'art, plus 1¾ à 3 j pour le Derby, qui recouvrait le lot 5). L'écart vient de ce qui existe déjà (police, lecteur C++, plusieurs fonctions de matériau, tranche du Derby) et du lot 1 ajouté. À confirmer après le lot 0.

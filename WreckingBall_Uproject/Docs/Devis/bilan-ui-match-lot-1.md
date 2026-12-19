@@ -44,4 +44,4 @@ La case de score du jeu n'existe pas encore : la mesure valide le cadre. Elle se
 ## Corrections du devis
 
 1. Sections 0 et 9, point 5 : règle × 0,75 confirmée et *Skew Amount* de 0,25 ajouté. **Fait le 19 décembre 2026.**
-2. Section 0.1, « Zone sûre » : la `SafeZone` n'existe pas dans `WBP_MatchHUD`, et aucun lot ne la prévoit. Proposition : l'ajouter au lot 5. **En attente du lead.**
+2. Section 0.1, « Zone sûre » : la `SafeZone` n'existe pas dans `WBP_MatchHUD`, et aucun lot ne la prévoyait. Ajoutée au lot 5. **Fait le 19 décembre 2026.**
