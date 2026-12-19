@@ -95,7 +95,11 @@ namespace WBHubStation
 	{
 		TArray<USceneComponent*> Children;
 		Parent->GetChildrenComponents(false, Children);
-		Children.RemoveAll([](const USceneComponent* Child) { return !Child || Child->IsVisualizationComponent(); });
+		Children.RemoveAll([](const USceneComponent* Child) { return !Child; });
+#if WITH_EDITORONLY_DATA
+		// The sprites only exist in the editor: a packaged game has none to skip.
+		Children.RemoveAll([](const USceneComponent* Child) { return Child->IsVisualizationComponent(); });
+#endif
 		Children.Sort([](const USceneComponent& A, const USceneComponent& B) { return A.GetName() < B.GetName(); });
 		return Children;
 	}

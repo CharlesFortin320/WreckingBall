@@ -9,6 +9,7 @@
 #include "GameMapsSettings.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
+#include "Match/Roster/WB_TeamRosterComponent.h"
 #include "Match/Roster/WB_TeamSpawnPoint.h"
 #include "Misc/PackageName.h"
 #include "Session/WB_GameState_Base.h"
@@ -499,6 +500,21 @@ void AWB_GameMode_Base::FinishWaitingForPlayers()
 {
 	bWaitingForPlayers = false;
 	GetWorldTimerManager().ClearTimer(LoadWaitTimer);
+
+	// The roster is built when the server's map starts, with its local players only: a player of another machine arrives later and takes a bot's place.
+	UWB_TeamRosterComponent* Roster = UWB_TeamRosterComponent::GetTeamRoster(this);
+	if (Roster && Roster->IsRosterBuilt())
+	{
+		for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+		{
+			APlayerController* Player = It->Get();
+			if (Player && !Player->IsLocalController() && Roster->AddHumanCharacter(Player))
+			{
+				UE_LOG(LogWBSessionTravel, Log, TEXT("%s joins the match roster (%d bot(s) left)."), *GetNameSafe(Player), Roster->GetBotCount());
+			}
+		}
+	}
+
 	if (AWB_GameState_Base* SessionState = GetSessionGameState())
 	{
 		SessionState->SetAllPlayersLoaded(true);
