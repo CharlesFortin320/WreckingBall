@@ -179,6 +179,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Texts")
 	FWB_DerbyText Time;
 
+	/** Time left: width of the box of each digit. The digits of the font differ in width: one box each keeps the clock still while it runs. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Texts", meta = (ClampMin = "1"))
+	float TimeDigitWidth = 32.f;
+
+	/** Time left: width of the box of the colon. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Texts", meta = (ClampMin = "1"))
+	float TimeColonWidth = 16.f;
+
 	/** Size of one bust (field players only, never the goalkeeper). It is cut by the bottom of the bar. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Busts")
 	FVector2D BustSize = FVector2D(126.0, 126.0);

@@ -1,7 +1,7 @@
 # Wrecking Ball · Devis UI en match : scoreboard Derby et motion design
 
 Créé le 2026-12-19. Fusionne et remplace `Docs/Devis/devis-motion-ui.md` (2026-12-10) et `Docs/Devis/devis-scoreboard-derby.md` (2026-12-18). Toutes les mesures sont relevées dans le code des maquettes du canevas « Wrecking Ball — Mockups du hub et des stations » (https://claude.ai/artifact/ETc1uGwxE6LNRG9DD3ywQC), pages *En jeu — HUD et scoreboard* et *Motion — retenus*.
-**Mis à jour le 2026-12-19** après le [relevé du lot 0](releve-ui-match-lot-0.md) et les décisions du lead : C++ du lot 4 approuvé, bustes sans gardien, ordre des lots 1, 2-3 (formes du Derby d'abord), 4, 5, bustes 3D dans une étape à part (5c). Le même jour, après le lot 1 : lots 2 et 3 fusionnés, `SafeZone` prévue au lot 5.
+**Mis à jour le 2026-12-19** après le [relevé du lot 0](releve-ui-match-lot-0.md) et les décisions du lead : C++ du lot 4 approuvé, bustes sans gardien, ordre des lots 1, 2-3 (formes du Derby d'abord), 4, 5, bustes 3D dans une étape à part (5c). Le même jour, après le lot 1 : lots 2 et 3 fusionnés, `SafeZone` prévue au lot 5. Au début du lot 5 : trame et case de score aux mesures de la maquette, version compacte retirée, porteur et joueurs de champ répliqués.
 **Avant tout lot qui touche un Blueprint** : lire `Docs/guide-ergonomie-blueprint.md` et l'appliquer ; chaque lot se termine par le rapport de la section 8 du guide.
 
 ## 0. Référence d'écran et règles de mesure
@@ -81,7 +81,7 @@ Maquettes : `ScoreDerby` et `ScoreDerbyFin`. Le bandeau occupe le haut de l'écr
 |---|---|---|---|---|
 | Barre des Bleus | Trapèze, bout droit oblique, déborde à gauche | (−30, 66) (737,9, 66) (720,8, 129) (−30, 129) | 63 de haut ; bout à x 738 en haut (38,4 %) | Bleu plein, puis dégradé vers bleu clair de x 600 à 738 ; trame (5.3) ; contour 6 px |
 | Barre des Rouges | Miroir exact autour de x = 960 | (1182,1, 66) (1950, 66) (1950, 129) (1199,2, 129) | idem | idem en rouge |
-| Case score Bleus | Trapèze penché | (765, 21) (879, 21) (849,8, 129) (735,8, 129) | 114 de large en haut, 108 de haut | Fond `#2B1A10` ; filet bleu 4,5 px en retrait de 6 px ; intérieur crème en retrait de 12 px ; bande `#EFDCBF` du bas à partir de y 90 ; reflet blanc 6 px à y 42 |
+| Case score Bleus | Trapèze penché | (765, 21) (879, 21) (849,8, 129) (735,8, 129) | 114 de large en haut, 108 de haut | Fond `#2B1A10` ; filet bleu 4,5 px, son bord extérieur à 5,25 px du bord de la case ; intérieur crème à 13,5 px du bord ; bande `#EFDCBF` du bas à partir de y 90 ; reflet blanc 6 px à y 42 |
 | Case score Rouges | Miroir | (1041, 21) (1155, 21) (1184,2, 129) (1070,2, 129) | idem | idem, filet rouge |
 | Chrono | Trapèze qui s'élargit vers le bas, emboîté entre les cases | (885,5, 36) (1034,6, 36) (1062,9, 141) (857,1, 141) | 149 de large en haut, 206 en bas, 105 de haut | Crème ; bande `#EFDCBF` à partir de y 123 ; contour 6 px |
 
@@ -106,7 +106,7 @@ Pas entre deux bustes : 135 px. Le Derby entier va de x 21 (1,1 %) à x 1899 (98
 
 ### 5.3 Trame des barres
 
-Grille de points en quinconce : pas horizontal **13,5 px** (rangées décalées de 6,75 px), pas vertical **11,7 px**, 7 rangées. Couleur : foncé de l'équipe. **Rayon de 6,3 px au bord de l'écran, qui diminue en ligne droite jusqu'à 0 à x 618 pour les Bleus et x 1302 pour les Rouges** (sur 648 px à partir du bout débordant de la barre). Les points restent coupés par la forme de la barre. Dans `MF_UI_Halftone` : `Pitch` (13,5 ; 11,7), `Stagger` 0,5, `RadiusMax` 6,3, `FadeLength` 648 px.
+Grille de points en quinconce : pas horizontal **13,5 px** (rangées décalées de 6,75 px), pas vertical **11,7 px**, 7 rangées. Couleur : foncé de l'équipe. **Rayon de 6,3 px au bord de l'écran, qui diminue selon une puissance 1,4 (mesurée sur la maquette) jusqu'à 0 à x 618 pour les Bleus et x 1302 pour les Rouges** (sur 648 px à partir du bout débordant de la barre). Les points restent coupés par la forme de la barre. Dans `MF_UI_Halftone` : `Pitch` (13,5 ; 11,7), `Stagger` 0,5, `RadiusMax` 6,3, `FadeLength` 648 px, `FadePower` 1,4.
 
 ### 5.4 États
 
@@ -236,8 +236,8 @@ Tout le reste (cases, trames, rayons, rubans, volets, anneaux, bulles) est en SD
 
 ### Lot 5 · Scoreboard Derby (≈ 1,5 à 2,5 j)
 Reprend les lots SB1 et SB2 du devis du 18 décembre, aux mesures de la section 5.
-- **5a · Bandeau jouable** : formes, textes, score et chrono branchés ; version compacte pour l'écran partagé (noms réduits, puis bustes retirés, avant de réduire les chiffres). Données lues dans le GameState (lot 4) ; le timer de rafraîchissement de 0,1 s disparaît.
-- **5b · Derby complet** : trame, apparition `HudIntro` (5.5), porteur, +1, dernières 15 s. À la place des bustes : pastille et initiales, qui restent le repli si un portrait manque.
+- **5a · Bandeau jouable** : formes, textes, score et chrono branchés, une case par chiffre pour le chrono. Pas de version compacte : l'écran partagé est désactivé, tous les joueurs voient la même caméra. Données lues dans le GameState (lot 4) ; le timer de rafraîchissement de 0,1 s disparaît.
+- **5b · Derby complet** : trame, apparition `HudIntro` (5.5), porteur, +1, dernières 15 s. À la place des bustes : pastille et initiales, qui restent le repli si un portrait manque. Le porteur et la liste des joueurs de champ sont répliqués par `AWB_GameState_Base` (`GetBallCarrier`, `GetFieldPlayers`).
 - **5c · Bustes 3D (après 5b)** : Blueprint de studio de portrait, à créer sur le modèle de `BP_BallPedestal` (Scene Capture, ShowOnly, capture à l'arrivée et au changement d'apparence, jamais à chaque image), 3/4 vers le centre, sortie 256² (`RT_Portrait_*`) pour un affichage de 126 px. Joueurs de champ seulement. Besoins à détailler avec le lead avant de commencer.
 - **Zone sûre** : `SafeZone` autour de `SafeArea16x9` dans `WBP_MatchHUD`. Sur PC, rien ne change ; à vérifier avec la zone sûre simulée de l'éditeur (`r.DebugSafeZone.TitleRatio`).
 - Comparaison avec `WBP_Debug_MockupOverlay` sur `ScoreDerby` et `ScoreDerbyFin` : écart ≤ 2 px à 1920 × 1080.

@@ -4,6 +4,7 @@
 #include "Match/WB_TeamLibrary.h"
 #include "NativeGameplayTags.h"
 #include "Net/UnrealNetwork.h"
+#include "Session/WB_PlayerState.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogWBSessionState, Log, All);
 
@@ -22,6 +23,8 @@ void AWB_GameState_Base::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	DOREPLIFETIME(AWB_GameState_Base, CountdownStepsLeft);
 	DOREPLIFETIME(AWB_GameState_Base, CountdownSeed);
 	DOREPLIFETIME(AWB_GameState_Base, bKickedOff);
+	DOREPLIFETIME(AWB_GameState_Base, FieldPlayers);
+	DOREPLIFETIME(AWB_GameState_Base, BallCarrier);
 }
 
 void AWB_GameState_Base::SetAllPlayersLoaded(bool bLoaded)
@@ -204,4 +207,46 @@ void AWB_GameState_Base::ApplyMatchScores(int32 Team0Score, int32 Team1Score)
 void AWB_GameState_Base::OnRep_MatchScores()
 {
 	OnMatchScoreChanged.Broadcast(GetMatchScore(0), GetMatchScore(1));
+}
+
+TArray<AWB_PlayerState*> AWB_GameState_Base::GetFieldPlayers(int32 TeamIndex) const
+{
+	TArray<AWB_PlayerState*> Players;
+	for (const FWB_MatchFieldPlayer& Item : FieldPlayers)
+	{
+		if (Item.TeamIndex == TeamIndex && IsValid(Item.Player))
+		{
+			Players.Add(Item.Player);
+		}
+	}
+	return Players;
+}
+
+void AWB_GameState_Base::SetFieldPlayers(const TArray<FWB_MatchFieldPlayer>& NewPlayers)
+{
+	if (HasAuthority() && NewPlayers != FieldPlayers)
+	{
+		FieldPlayers = NewPlayers;
+		OnRep_FieldPlayers();
+	}
+}
+
+void AWB_GameState_Base::OnRep_FieldPlayers()
+{
+	OnFieldPlayersChanged.Broadcast();
+}
+
+void AWB_GameState_Base::SetBallCarrier(AWB_PlayerState* NewCarrier)
+{
+	if (HasAuthority() && NewCarrier != BallCarrier)
+	{
+		BallCarrier = NewCarrier;
+		OnRep_BallCarrier();
+		ForceNetUpdate();
+	}
+}
+
+void AWB_GameState_Base::OnRep_BallCarrier()
+{
+	OnBallCarrierChanged.Broadcast(BallCarrier);
 }

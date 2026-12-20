@@ -9,6 +9,7 @@
 #include "WB_TeamRosterComponent.generated.h"
 
 class AWB_SoccerAIController_Base;
+class AWB_PlayerState;
 class AWB_TeamSpawnPoint;
 class APlayerController;
 class UWB_MatchFormatData;
@@ -269,6 +270,24 @@ private:
 		FGameplayTag Place;
 	};
 	TArray<FRosterEntry> Entries;
+
+	/** Field players in the order of the scoreboard (AWB_GameState_Base::GetFieldPlayers). The order is set by BuildRoster, then kept. */
+	struct FFieldSlot
+	{
+		int32 TeamIndex = -1;
+		TWeakObjectPtr<AWB_PlayerState> Player;
+	};
+	TArray<FFieldSlot> ScoreboardSlots;
+
+	/** Ball in the hands of a player, and that player (last possession change). */
+	TWeakObjectPtr<AActor> HeldBall;
+	TWeakObjectPtr<APawn> BallHolder;
+
+	/** Sends the field players to the GameState. A new player takes the slot of the one who left its team. */
+	void PublishFieldPlayers();
+
+	/** Sends the player who drives BallHolder to the GameState (None for a goalkeeper). Call it when the ball or a character changes hands. */
+	void PublishBallCarrier();
 
 	bool bBuilt = false;
 	bool bBotsActive = false;

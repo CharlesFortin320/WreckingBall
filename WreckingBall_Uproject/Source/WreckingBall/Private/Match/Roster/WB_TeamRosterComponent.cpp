@@ -22,7 +22,9 @@
 #include "Match/Roster/WB_TeamSpawnPoint.h"
 #include "Match/WB_GoalkeeperSpawnComponent.h"
 #include "Match/WB_MatchPlaceTags.h"
+#include "Misc/ScopeExit.h"
 #include "Session/WB_GameMode_Base.h"
+#include "Session/WB_GameState_Base.h"
 #include "Session/WB_PlayerState.h"
 #include "Match/WB_TeamGoalComponent.h"
 #include "Match/WB_TeamLibrary.h"
@@ -258,6 +260,17 @@ bool UWB_TeamRosterComponent::BuildRoster()
 	{
 		OnRosterCharacterAdded.Broadcast(Entry.Character.Get(), Entry.TeamIndex, Entry.PlaceIndex);
 	}
+
+	ScoreboardSlots.Reset();
+	for (const FRosterEntry& Entry : Entries)
+	{
+		if (!IsGoalkeeper(Entry.Character.Get()))
+		{
+			ScoreboardSlots.Add({ Entry.TeamIndex, nullptr });
+		}
+	}
+	PublishFieldPlayers();
+	PublishBallCarrier();
 
 	const UWB_MatchFormatData* Format = GetMatchFormat();
 	const FString FormatName = Format ? Format->GetName() : FString(TEXT("no format"));
@@ -1052,12 +1065,81 @@ bool UWB_TeamRosterComponent::SwitchToCharacter(APlayerController* PlayerControl
 	{
 		Bot->Destroy();
 	}
+	PublishFieldPlayers();
+	PublishBallCarrier();
 	OnCharacterSwitched.Broadcast(PlayerController, OldCharacter, Target);
 	return true;
 }
 
+void UWB_TeamRosterComponent::PublishFieldPlayers()
+{
+	AWB_GameState_Base* SessionState = GetWorld() ? GetWorld()->GetGameState<AWB_GameState_Base>() : nullptr;
+	if (!SessionState)
+	{
+		return;
+	}
+
+	// Players who drive a field character now. Those already shown keep their slot; the others fill the slots left in their team.
+	TArray<FFieldSlot> Arrivals;
+	TArray<const AWB_PlayerState*> Current;
+	for (const FRosterEntry& Entry : Entries)
+	{
+		const APawn* Character = Entry.Character.Get();
+		AWB_PlayerState* Player = Character && !IsGoalkeeper(Character) ? Character->GetPlayerState<AWB_PlayerState>() : nullptr;
+		if (!Player)
+		{
+			continue;
+		}
+		Current.Add(Player);
+		if (!ScoreboardSlots.ContainsByPredicate([Player](const FFieldSlot& Slot) { return Slot.Player.Get() == Player; }))
+		{
+			Arrivals.Add({ Entry.TeamIndex, Player });
+		}
+	}
+
+	TArray<FWB_MatchFieldPlayer> Published;
+	for (FFieldSlot& Slot : ScoreboardSlots)
+	{
+		if (!Slot.Player.IsValid() || !Current.Contains(Slot.Player.Get()))
+		{
+			const int32 Index = Arrivals.IndexOfByPredicate([&Slot](const FFieldSlot& Arrival) { return Arrival.TeamIndex == Slot.TeamIndex; });
+			Slot.Player = Index != INDEX_NONE ? Arrivals[Index].Player : nullptr;
+			if (Index != INDEX_NONE)
+			{
+				Arrivals.RemoveAt(Index);
+			}
+		}
+		FWB_MatchFieldPlayer& Item = Published.AddDefaulted_GetRef();
+		Item.TeamIndex = Slot.TeamIndex;
+		Item.Player = Slot.Player.Get();
+	}
+	SessionState->SetFieldPlayers(Published);
+}
+
+void UWB_TeamRosterComponent::PublishBallCarrier()
+{
+	if (AWB_GameState_Base* SessionState = GetWorld() ? GetWorld()->GetGameState<AWB_GameState_Base>() : nullptr)
+	{
+		const APawn* Holder = HeldBall.IsValid() ? BallHolder.Get() : nullptr;
+		SessionState->SetBallCarrier(Holder && FindEntry(Holder) && !IsGoalkeeper(Holder) ? Holder->GetPlayerState<AWB_PlayerState>() : nullptr);
+	}
+}
+
 void UWB_TeamRosterComponent::HandleBallPossessionChanged(AActor* Ball, AActor* NewPossessor, AActor* OldPossessor)
 {
+	if (NewPossessor)
+	{
+		HeldBall = Ball;
+		BallHolder = Cast<APawn>(NewPossessor);
+	}
+	else if (HeldBall.Get() == Ball)
+	{
+		HeldBall.Reset();
+		BallHolder.Reset();
+	}
+	// Last: a human may take the character who caught the ball below.
+	ON_SCOPE_EXIT { PublishBallCarrier(); };
+
 	for (int32 i = PendingPasses.Num() - 1; i >= 0; --i)
 	{
 		const FPendingPass Pass = PendingPasses[i];
@@ -1216,6 +1298,8 @@ bool UWB_TeamRosterComponent::AddHumanCharacter(APlayerController* PlayerControl
 		SparePawn->Destroy();
 	}
 	PlayerController->Possess(Target);
+	PublishFieldPlayers();
+	PublishBallCarrier();
 	return true;
 }
 
@@ -1236,6 +1320,8 @@ bool UWB_TeamRosterComponent::ReleaseHumanCharacter(APawn* Character)
 		Previous->UnPossess();
 	}
 	Bot->Possess(Character);
+	PublishFieldPlayers();
+	PublishBallCarrier();
 	return true;
 }
 

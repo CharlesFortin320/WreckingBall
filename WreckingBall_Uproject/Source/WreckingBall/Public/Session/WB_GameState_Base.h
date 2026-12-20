@@ -6,6 +6,8 @@
 #include "GameplayTagContainer.h"
 #include "WB_GameState_Base.generated.h"
 
+class AWB_PlayerState;
+
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FWB_OnJoinLockChanged, bool, bLocked);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FWB_OnTeamColorsChanged);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FWB_OnAllPlayersLoaded);
@@ -15,6 +17,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FWB_OnCountdownStep, int32, StepsLe
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FWB_OnKickoff, bool, bMatchStart);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FWB_OnGoalScored, int32, ScoringTeam, FVector, BallLocation, int32, Seed);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FWB_OnMatchBallOut, FVector, BallLocation, int32, Seed);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FWB_OnFieldPlayersChanged);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FWB_OnBallCarrierChanged, AWB_PlayerState*, NewCarrier);
 
 /**
  * Match clock as every machine computes it: the server sends it only when the clock starts, stops or jumps, never every second.
@@ -36,6 +40,23 @@ struct FWB_MatchClock
 	/** Server world time at which a running clock reaches zero. */
 	UPROPERTY()
 	double EndServerTime = 0.0;
+};
+
+/** One field player of the match, human or bot, as the match UI shows it. Its place in the list never changes when a human switches character. */
+USTRUCT()
+struct FWB_MatchFieldPlayer
+{
+	GENERATED_BODY()
+
+	/** Team of the player (0 = red side, 1 = blue side). */
+	UPROPERTY()
+	int32 TeamIndex = -1;
+
+	/** The player: name, look, human or bot. */
+	UPROPERTY()
+	TObjectPtr<AWB_PlayerState> Player;
+
+	bool operator==(const FWB_MatchFieldPlayer& Other) const { return TeamIndex == Other.TeamIndex && Player == Other.Player; }
 };
 
 /**
@@ -178,6 +199,31 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Session|Match")
 	FWB_OnMatchBallOut OnBallOut;
 
+	/**
+	 * Field players of a team (humans and bots, never the goalkeeper), in the order of the scoreboard: the first one is the outermost. The order stays
+	 * the same when a human switches character. Empty before the roster is built. A player not received yet by a guest is skipped.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Session|Match", meta = (ReturnDisplayName = "Players"))
+	TArray<AWB_PlayerState*> GetFieldPlayers(int32 TeamIndex) const;
+
+	/** Field player who holds the ball. None when the ball is free or in the hands of a goalkeeper. */
+	UFUNCTION(BlueprintPure, Category = "Session|Match")
+	AWB_PlayerState* GetBallCarrier() const { return BallCarrier; }
+
+	/** Server only (UWB_TeamRosterComponent). Publishes the field players of both teams. */
+	void SetFieldPlayers(const TArray<FWB_MatchFieldPlayer>& NewPlayers);
+
+	/** Server only (UWB_TeamRosterComponent). Publishes the field player who holds the ball, None when there is none. */
+	void SetBallCarrier(AWB_PlayerState* NewCarrier);
+
+	/** Called after the list of field players changed (roster built, human joining or leaving), on the server and the clients. */
+	UPROPERTY(BlueprintAssignable, Category = "Session|Match")
+	FWB_OnFieldPlayersChanged OnFieldPlayersChanged;
+
+	/** Called after the ball changed hands, on the server and the clients. NewCarrier: None when no field player holds it. */
+	UPROPERTY(BlueprintAssignable, Category = "Session|Match")
+	FWB_OnBallCarrierChanged OnBallCarrierChanged;
+
 protected:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
@@ -231,6 +277,20 @@ protected:
 	/** True after the first GO! of the match. */
 	UPROPERTY(VisibleInstanceOnly, Replicated, Category = "Session|Match")
 	bool bKickedOff = false;
+
+	UFUNCTION()
+	void OnRep_FieldPlayers();
+
+	/** Field players of both teams, in the order of the scoreboard. */
+	UPROPERTY(ReplicatedUsing = OnRep_FieldPlayers)
+	TArray<FWB_MatchFieldPlayer> FieldPlayers;
+
+	UFUNCTION()
+	void OnRep_BallCarrier();
+
+	/** Field player who holds the ball. */
+	UPROPERTY(VisibleInstanceOnly, ReplicatedUsing = OnRep_BallCarrier, Category = "Session|Match")
+	TObjectPtr<AWB_PlayerState> BallCarrier;
 
 	UFUNCTION(NetMulticast, Reliable)
 	void MulticastCountdownStep(int32 StepsLeft, int32 Seed);
