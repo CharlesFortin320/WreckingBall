@@ -6,6 +6,8 @@
 #include "GameplayTagContainer.h"
 #include "WB_DerbyLayout.generated.h"
 
+class UTexture2D;
+
 /**
  * One slanted shape of the Derby scoreboard (bar, score box, clock), drawn by an instance of M_UI_DerbyShape. Every value is in Slate units
  * of the 1920 x 1080 frame, for the LEFT side of the screen: the right side is its mirror around the middle (x = 960).
@@ -199,6 +201,34 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Busts")
 	float BustSpacing = 135.f;
 
+	/** Entrance after GO!: seconds before the outermost bust starts to rise (the bars are in place by then). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Busts", meta = (ClampMin = "0.01", Units = "Seconds"))
+	float BustEntranceDelay = 0.64f;
+
+	/** Entrance after GO!: extra seconds before each next bust, from the outermost one to the one nearest the center. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Busts", meta = (ClampMin = "0", Units = "Seconds"))
+	float BustEntranceStagger = 0.07f;
+
+	/** Badge shown in place of a bust (no portrait): radius of the team-colored disc, centered in the bust. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Initials Badge", meta = (ClampMin = "1"))
+	float BadgeRadius = 51.f;
+
+	/** Badge: width of the ink outline of the disc. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Initials Badge", meta = (ClampMin = "0"))
+	float BadgeOutlineWidth = 6.f;
+
+	/** Badge: font of the initials, centered in the disc. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Initials Badge")
+	FSlateFontInfo InitialsFont;
+
+	/** Badge: color of the initials. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Initials Badge", meta = (Categories = "UI.Color"))
+	FGameplayTag InitialsColor;
+
+	/** Badge: offset of the solid ink shadow of the initials. (0, 0) = no shadow. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Initials Badge")
+	FVector2D InitialsShadowOffset = FVector2D(0.0, 4.5);
+
 	/** Gamer tag: widest size of the pill, centered under its bust. A longer name is cut with an ellipsis. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Gamer Tags", meta = (ClampMin = "1"))
 	float TagMaxWidth = 132.f;
@@ -259,6 +289,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ball Carrier", meta = (ClampMin = "0"))
 	float CarrierTagRingWidth = 3.f;
 
+	/** Ball carrier: icon of the ball. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ball Carrier")
+	TObjectPtr<UTexture2D> CarrierIcon = nullptr;
+
+	/** Ball carrier: color of the outline around the bust and of the ring around the gamer tag. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ball Carrier", meta = (Categories = "UI.Color"))
+	FGameplayTag CarrierColor;
+
 	/** Final seconds: the clock changes color and pulses when this many seconds are left. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Final Seconds", meta = (ClampMin = "0", Units = "Seconds"))
 	float FinalSecondsThreshold = 15.f;
@@ -298,6 +336,18 @@ public:
 	/** Goal: color of the halo. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Goal", meta = (Categories = "UI.Color"))
 	FGameplayTag GoalHaloColor;
+
+	/** Goal: look and place of the "+1" at the start of its rise (left side of the screen). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Goal")
+	FWB_DerbyText GoalPlusOne;
+
+	/** Goal: seconds for the "+1" to rise and fade, once the score box is at its largest. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Goal", meta = (ClampMin = "0.01", Units = "Seconds"))
+	float GoalPlusOneFadeDuration = 0.67f;
+
+	/** Goal: seconds for the halo to fade, once the score box is at its largest. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Goal", meta = (ClampMin = "0.01", Units = "Seconds"))
+	float GoalHaloFadeDuration = 0.55f;
 
 	/** Place of a widget on the right side of the screen: mirror, around the middle of the frame, of a widget of size Size at Position on the left side. */
 	UFUNCTION(BlueprintPure, Category = "UI|Derby")

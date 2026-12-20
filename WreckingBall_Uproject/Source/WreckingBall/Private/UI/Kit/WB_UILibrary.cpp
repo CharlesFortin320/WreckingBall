@@ -128,6 +128,20 @@ void UWB_UILibrary::SetBorderOutlineColor(UBorder* Target, FLinearColor OutlineC
 	Target->SetBrush(Brush);
 }
 
+FText UWB_UILibrary::GetNameInitials(const FText& Name)
+{
+	static const TCHAR* Separators[] = { TEXT(" "), TEXT("_"), TEXT("-"), TEXT(".") };
+	const FString NameString = Name.ToString();
+	TArray<FString> Words;
+	NameString.ParseIntoArray(Words, Separators, UE_ARRAY_COUNT(Separators), true);
+	if (Words.IsEmpty())
+	{
+		return FText::GetEmpty();
+	}
+	const FString Initials = Words.Num() > 1 ? Words[0].Left(1) + Words[1].Left(1) : Words[0].Left(2);
+	return FText::FromString(Initials.ToUpper());
+}
+
 FText UWB_UILibrary::TruncateDisplayName(const FText& Name, const FText& Suffix, const FSlateFontInfo& Font, float MaxWidth)
 {
 	const FString NameString = Name.ToString();

@@ -120,6 +120,14 @@ public:
 	static FText TruncateDisplayName(const FText& Name, const FText& Suffix, const FSlateFontInfo& Font, float MaxWidth);
 
 	/**
+	 * Two capital letters that stand for a player name on a badge without a portrait: first character of the first two words ("COM 3" gives "C3",
+	 * "Lou_Kicks" gives "LK"), or the first two characters of a single word ("Hugo" gives "HU"). Spaces, '_', '-' and '.' separate the words.
+	 * Empty when the name is empty.
+	 */
+	UFUNCTION(BlueprintPure, Category = "UI|Text", meta = (ReturnDisplayName = "Initials"))
+	static FText GetNameInitials(const FText& Name);
+
+	/**
 	 * Applies the look of a text block (WBP_BaseText.SyncTextAndFont): the text style of Options when it is set, otherwise FallbackFont and
 	 * FallbackColor, then the outline and shadow overrides of Options. Without a style or an override, the shadow is turned off.
 	 * @param Target Text block to restyle. Nothing happens when it is None.

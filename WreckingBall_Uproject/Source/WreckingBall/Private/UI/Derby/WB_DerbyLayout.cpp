@@ -1,5 +1,7 @@
 #include "UI/Derby/WB_DerbyLayout.h"
 
+#include "Engine/Texture2D.h"
+
 #include UE_INLINE_GENERATED_CPP_BY_NAME(WB_DerbyLayout)
 
 FVector2D UWB_DerbyLayout::GetMirroredPosition(FVector2D Position, FVector2D Size) const
