@@ -17,6 +17,12 @@
 - La zone sûre entoure le cadre 16:9. Une `ScaleBox` a été ajoutée : sans elle, le cadre de taille fixe ne rétrécirait pas.
 - 25 events vides, laissés par d'anciennes lectures d'outils, sont supprimés.
 
+**Ancien scoreboard retiré** (accord du lead, 19 décembre)
+
+- Le groupe `ScoreBar`, ses fonctions et l'option `UseDerbyScoreboard` sont supprimés de `WBP_MatchHUD`. `WBP_MatchTimer` est supprimé du projet.
+- Le fondu d'écran agit maintenant sur le bandeau Derby seul. Ses variables gardent leur nom `ScoreBarFade…`.
+- Match de test refait après le retrait, avec un hôte et un invité : même résultat. Le fondu ne s'est pas déclenché pendant ce match.
+
 **Données pour 5b** (C++, même compilation)
 
 - `GetFieldPlayers` : joueurs de champ de chaque équipe, sans le gardien. L'ordre ne change pas quand un humain change de personnage.
