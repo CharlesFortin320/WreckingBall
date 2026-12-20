@@ -10,6 +10,8 @@
 
 class UCommonButtonStyle;
 class UCommonTextStyle;
+class UWB_DerbyLayout;
+class UWB_MotionSet;
 class UWB_UIMotion;
 class UWB_LoadingScreenData;
 
@@ -201,6 +203,14 @@ public:
 	/** Loading screen settings (DA_LoadingScreen_Default) read by UWB_LoadingScreenData::GetLoadingScreenData. Empty: no loading screen, with a warning. */
 	UPROPERTY(Config, EditAnywhere, Category = "UI")
 	TSoftObjectPtr<UWB_LoadingScreenData> LoadingScreen;
+
+	/** Measures and states of the Derby scoreboard (DA_DerbyLayout_Default) read by UWB_UILibrary::GetDerbyLayout. */
+	UPROPERTY(Config, EditAnywhere, Category = "UI|Match")
+	TSoftObjectPtr<UWB_DerbyLayout> DerbyLayout;
+
+	/** Motion sequences of the match (DA_MotionSet_Default) read by UWB_UILibrary::GetMotionSet: countdown, OUT!, SCORE!, goal transitions. */
+	UPROPERTY(Config, EditAnywhere, Category = "UI|Match")
+	TSoftObjectPtr<UWB_MotionSet> MotionSet;
 
 	virtual FName GetCategoryName() const override { return TEXT("Game"); }
 };

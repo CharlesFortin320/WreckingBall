@@ -31,6 +31,7 @@ UWB_MotionPlayer* UWB_MotionPlayer::PlayMotion(UObject* Owner, float Duration, b
 	Player->bLoop = bLoop;
 	Player->Seed = Seed >= 0 ? Seed : FMath::Rand();
 	Player->Stream.Initialize(Player->Seed);
+	Player->LastStepTime = FPlatformTime::Seconds();
 	Player->bPlaying = true;
 	Subsystem->AddMotion(Player);
 	return Player;
@@ -140,7 +141,9 @@ bool UWB_MotionPlayer::Advance(float DeltaSeconds)
 		return false;
 	}
 
-	Elapsed += DeltaSeconds;
+	const double Now = FPlatformTime::Seconds();
+	Elapsed += FMath::Min(DeltaSeconds, static_cast<float>(Now - LastStepTime));
+	LastStepTime = Now;
 	if (Elapsed < Duration)
 	{
 		ApplyShake(false);

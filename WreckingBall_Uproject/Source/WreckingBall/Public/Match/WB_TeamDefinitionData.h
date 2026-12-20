@@ -29,6 +29,18 @@ struct WRECKINGBALL_API FWB_TeamDefinition
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Team")
 	FLinearColor IndicatorColor = FLinearColor::White;
 
+	/** Main color of the team on the match UI (Derby scoreboard, SCORE!, goal transitions). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Team|Match UI")
+	FLinearColor UIColor = FLinearColor::White;
+
+	/** Light version of UIColor (end of the Derby bars, light rays and tiles). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Team|Match UI")
+	FLinearColor UILightColor = FLinearColor::White;
+
+	/** Dark version of UIColor (halftone dots, dark letters). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Team|Match UI")
+	FLinearColor UIDarkColor = FLinearColor::Gray;
+
 	/** Material put on the character mesh (slot 0): MI_TeamRed, MI_TeamBlue. Empty: the mesh material is not changed. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Team")
 	TObjectPtr<UMaterialInterface> TeamMaterial = nullptr;

@@ -1,12 +1,42 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Engine/NetSerialization.h"
 #include "GameFramework/GameStateBase.h"
+#include "GameplayTagContainer.h"
 #include "WB_GameState_Base.generated.h"
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FWB_OnJoinLockChanged, bool, bLocked);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FWB_OnTeamColorsChanged);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FWB_OnAllPlayersLoaded);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FWB_OnMatchPhaseChanged, FGameplayTag, NewPhase);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FWB_OnMatchScoreChanged, int32, Team0Score, int32, Team1Score);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FWB_OnCountdownStep, int32, StepsLeft, int32, Seed);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FWB_OnKickoff, bool, bMatchStart);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FWB_OnGoalScored, int32, ScoringTeam, FVector, BallLocation, int32, Seed);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FWB_OnMatchBallOut, FVector, BallLocation, int32, Seed);
+
+/**
+ * Match clock as every machine computes it: the server sends it only when the clock starts, stops or jumps, never every second.
+ * Running: the time left is EndServerTime minus the server clock. Stopped: it is SecondsLeft.
+ */
+USTRUCT()
+struct FWB_MatchClock
+{
+	GENERATED_BODY()
+
+	/** True while the time runs down. */
+	UPROPERTY()
+	bool bRunning = false;
+
+	/** Time left when the clock was last started or stopped. */
+	UPROPERTY()
+	float SecondsLeft = 0.f;
+
+	/** Server world time at which a running clock reaches zero. */
+	UPROPERTY()
+	double EndServerTime = 0.0;
+};
 
 /**
  * Shared state of a play session, replicated to every machine (devis fondations-hub, R1): base of the hub and match GameStates.
@@ -69,6 +99,85 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Session|Loading")
 	FWB_OnAllPlayersLoaded OnAllPlayersLoaded;
 
+	// ---- Match (devis ui-match, lot 4) ----
+	// The GameMode (BP_SoccerGamemode) stays the authority and publishes here. The match UI reads only this, on the host and on the guests.
+
+	/** Phase of the match (Match.Phase.*). Empty before the match starts, and in the hub. */
+	UFUNCTION(BlueprintPure, Category = "Session|Match")
+	FGameplayTag GetMatchPhase() const { return MatchPhase; }
+
+	/** Goals scored by a team (0 = red side, 1 = blue side). 0 for another index. */
+	UFUNCTION(BlueprintPure, Category = "Session|Match", meta = (ReturnDisplayName = "Score"))
+	int32 GetMatchScore(int32 TeamIndex) const { return MatchScores.IsValidIndex(TeamIndex) ? MatchScores[TeamIndex] : 0; }
+
+	/** Seconds left in the match, computed from the server clock on every machine. Never below zero. */
+	UFUNCTION(BlueprintPure, Category = "Session|Match", meta = (ReturnDisplayName = "Seconds"))
+	float GetMatchTimeRemaining() const;
+
+	/** True while the time runs down (false during the countdown, after a goal, after a ball out and at the end). */
+	UFUNCTION(BlueprintPure, Category = "Session|Match")
+	bool IsMatchClockRunning() const { return MatchClock.bRunning; }
+
+	/** Number shown by the countdown (3, 2, 1, then 0 for GO!). Only means something while the phase is Match.Phase.Countdown. */
+	UFUNCTION(BlueprintPure, Category = "Session|Match")
+	int32 GetCountdownStepsLeft() const { return CountdownStepsLeft; }
+
+	/** Seed of the countdown, the same for all its numbers and on every machine. A HUD created after the first number reads it here. */
+	UFUNCTION(BlueprintPure, Category = "Session|Match")
+	int32 GetCountdownSeed() const { return CountdownSeed; }
+
+	/** True after the first GO! of the match. A HUD created later shows the scoreboard at once, without its entrance. */
+	UFUNCTION(BlueprintPure, Category = "Session|Match")
+	bool HasKickedOff() const { return bKickedOff; }
+
+	/** Server only (the GameMode calls it). Sets the phase and fires OnMatchPhaseChanged when it changes. */
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Session|Match")
+	void SetMatchPhase(FGameplayTag NewPhase);
+
+	/** Server only. Publishes the clock; call it each time the timer of the match starts, stops or jumps (goal, ball out, restart, debug). */
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Session|Match")
+	void SetMatchClock(float SecondsLeft, bool bRunning);
+
+	/** Server only. Announces a number of the countdown (3, 2, 1, 0 = GO!) on every machine. */
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Session|Match")
+	void NotifyCountdownStep(int32 StepsLeft);
+
+	/** Server only. Announces that the play starts. bMatchStart: true for the GO! of the match, false for a restart after a goal or a ball out. */
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Session|Match")
+	void NotifyKickoff(bool bMatchStart);
+
+	/** Server only. Publishes the new scores and announces the goal on every machine. BallLocation: where the ball was when the goal counted. */
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Session|Match")
+	void NotifyGoal(int32 ScoringTeam, int32 Team0Score, int32 Team1Score, FVector BallLocation);
+
+	/** Server only. Announces on every machine that the ball left the play area. BallLocation: where it went out. */
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Session|Match")
+	void NotifyBallOut(FVector BallLocation);
+
+	/** Called after the phase changed, on the server and the clients. A widget created later reads GetMatchPhase first. */
+	UPROPERTY(BlueprintAssignable, Category = "Session|Match")
+	FWB_OnMatchPhaseChanged OnMatchPhaseChanged;
+
+	/** Called after the score changed, on the server and the clients. A widget created later reads GetMatchScore first. */
+	UPROPERTY(BlueprintAssignable, Category = "Session|Match")
+	FWB_OnMatchScoreChanged OnMatchScoreChanged;
+
+	/** Called once per number of the countdown (0 = GO!), on the server and the clients. Seed: the same for all the numbers (GetCountdownSeed). Never replayed for a late player. */
+	UPROPERTY(BlueprintAssignable, Category = "Session|Match")
+	FWB_OnCountdownStep OnCountdownStep;
+
+	/** Called once when the play starts (bMatchStart: GO! of the match; false: a restart), on the server and the clients. */
+	UPROPERTY(BlueprintAssignable, Category = "Session|Match")
+	FWB_OnKickoff OnKickoff;
+
+	/** Called once per goal, on the server and the clients; GetMatchScore already has the new score. Never replayed for a late player. */
+	UPROPERTY(BlueprintAssignable, Category = "Session|Match")
+	FWB_OnGoalScored OnGoalScored;
+
+	/** Called once when the ball leaves the play area, on the server and the clients. Never replayed for a late player. */
+	UPROPERTY(BlueprintAssignable, Category = "Session|Match")
+	FWB_OnMatchBallOut OnBallOut;
+
 protected:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
@@ -92,4 +201,49 @@ protected:
 	/** True when every human has loaded this map, or the wait ran out. */
 	UPROPERTY(VisibleInstanceOnly, ReplicatedUsing = OnRep_AllPlayersLoaded, Category = "Session|Loading")
 	bool bAllPlayersLoaded = true;
+
+	UFUNCTION()
+	void OnRep_MatchPhase();
+
+	/** Phase of the match (Match.Phase.*). */
+	UPROPERTY(VisibleInstanceOnly, ReplicatedUsing = OnRep_MatchPhase, Category = "Session|Match")
+	FGameplayTag MatchPhase;
+
+	UFUNCTION()
+	void OnRep_MatchScores();
+
+	/** Goals of team 0 and team 1. Empty before the first goal. */
+	UPROPERTY(VisibleInstanceOnly, ReplicatedUsing = OnRep_MatchScores, Category = "Session|Match")
+	TArray<int32> MatchScores;
+
+	/** Clock of the match (see FWB_MatchClock). */
+	UPROPERTY(Replicated)
+	FWB_MatchClock MatchClock;
+
+	/** Last number of the countdown. */
+	UPROPERTY(VisibleInstanceOnly, Replicated, Category = "Session|Match")
+	int32 CountdownStepsLeft = 0;
+
+	/** Seed of the countdown, drawn when the phase becomes Match.Phase.Countdown. */
+	UPROPERTY(Replicated)
+	int32 CountdownSeed = 0;
+
+	/** True after the first GO! of the match. */
+	UPROPERTY(VisibleInstanceOnly, Replicated, Category = "Session|Match")
+	bool bKickedOff = false;
+
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastCountdownStep(int32 StepsLeft, int32 Seed);
+
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastKickoff(bool bMatchStart);
+
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastGoal(int32 ScoringTeam, int32 Team0Score, int32 Team1Score, FVector_NetQuantize BallLocation, int32 Seed);
+
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastBallOut(FVector_NetQuantize BallLocation, int32 Seed);
+
+	/** Stores the scores and fires OnMatchScoreChanged when they change. */
+	void ApplyMatchScores(int32 Team0Score, int32 Team1Score);
 };

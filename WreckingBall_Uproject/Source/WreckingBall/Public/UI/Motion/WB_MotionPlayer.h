@@ -129,6 +129,8 @@ private:
 	float Elapsed = 0.f;
 	bool bLoop = false;
 	bool bPlaying = false;
+	/** Platform time of the last step (of PlayMotion at first): a step never counts more than the time really spent since, so a long frame that started before the motion (level load) is not counted. */
+	double LastStepTime = 0.0;
 };
 
 /** Ticks the real-time motions of the game instance (UWB_MotionPlayer), also while the game is paused. */

@@ -13,6 +13,8 @@ class UCommonActivatableWidgetContainerBase;
 class UCommonTextStyle;
 class UTextBlock;
 class UWidget;
+class UWB_DerbyLayout;
+class UWB_MotionSet;
 class UWB_UIPalette;
 class UWB_UIMotion;
 
@@ -74,6 +76,14 @@ public:
 	/** UI timings (DA_UIMotion_Hub) set in Project Settings > Game > Wrecking Ball UI. None, with a warning in the log, when the setting is empty. */
 	UFUNCTION(BlueprintPure, Category = "UI|Motion")
 	static const UWB_UIMotion* GetUIMotion();
+
+	/** Measures of the Derby scoreboard (DA_DerbyLayout_Default) set in Project Settings > Game > Wrecking Ball UI. None, with a warning in the log, when the setting is empty. */
+	UFUNCTION(BlueprintPure, Category = "UI|Match")
+	static const UWB_DerbyLayout* GetDerbyLayout();
+
+	/** Motion sequences of the match (DA_MotionSet_Default) set in Project Settings > Game > Wrecking Ball UI. None, with a warning in the log, when the setting is empty. */
+	UFUNCTION(BlueprintPure, Category = "UI|Match")
+	static const UWB_MotionSet* GetMotionSet();
 
 	/**
 	 * Interface color of Tag (UI.Color.*) from the UI palette. Returns false, with magenta in OutColor and a warning in the log,

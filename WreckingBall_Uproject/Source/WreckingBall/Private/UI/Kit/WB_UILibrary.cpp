@@ -9,7 +9,9 @@
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Rendering/SlateRenderer.h"
+#include "UI/Derby/WB_DerbyLayout.h"
 #include "UI/Kit/WB_UIPalette.h"
+#include "UI/Motion/WB_MotionSet.h"
 #include "UI/Motion/WB_UIMotion.h"
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(WB_UILibrary)
@@ -46,6 +48,38 @@ const UWB_UIMotion* UWB_UILibrary::GetUIMotion()
 		}
 	}
 	return Motion;
+}
+
+const UWB_DerbyLayout* UWB_UILibrary::GetDerbyLayout()
+{
+	const UWB_UIDeveloperSettings* Settings = GetDefault<UWB_UIDeveloperSettings>();
+	const UWB_DerbyLayout* Asset = Settings ? Settings->DerbyLayout.LoadSynchronous() : nullptr;
+	if (!Asset)
+	{
+		static bool bWarned = false;
+		if (!bWarned)
+		{
+			bWarned = true;
+			UE_LOG(LogWBUI, Warning, TEXT("No Derby Layout: set Project Settings > Game > Wrecking Ball UI > Derby Layout (DA_DerbyLayout_Default)."));
+		}
+	}
+	return Asset;
+}
+
+const UWB_MotionSet* UWB_UILibrary::GetMotionSet()
+{
+	const UWB_UIDeveloperSettings* Settings = GetDefault<UWB_UIDeveloperSettings>();
+	const UWB_MotionSet* Asset = Settings ? Settings->MotionSet.LoadSynchronous() : nullptr;
+	if (!Asset)
+	{
+		static bool bWarned = false;
+		if (!bWarned)
+		{
+			bWarned = true;
+			UE_LOG(LogWBUI, Warning, TEXT("No Motion Set: set Project Settings > Game > Wrecking Ball UI > Motion Set (DA_MotionSet_Default)."));
+		}
+	}
+	return Asset;
 }
 
 bool UWB_UILibrary::GetUIColor(FGameplayTag Tag, FLinearColor& OutColor)
