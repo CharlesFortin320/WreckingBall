@@ -14,6 +14,7 @@ class UWB_DerbyLayout;
 class UWB_MotionSet;
 class UWB_UIMotion;
 class UWB_LoadingScreenData;
+class UWB_PortraitStudioProfile;
 
 /**
  * One surface of the UI kit (card, menu item, chip, key badge...): the brush drawn by the widgets and the values pushed into its material instance.
@@ -211,6 +212,14 @@ public:
 	/** Motion sequences of the match (DA_MotionSet_Default) read by UWB_UILibrary::GetMotionSet: countdown, OUT!, SCORE!, goal transitions. */
 	UPROPERTY(Config, EditAnywhere, Category = "UI|Match")
 	TSoftObjectPtr<UWB_MotionSet> MotionSet;
+
+	/** Player portraits (DA_PortraitStudio_Default) read by UWB_PortraitSubsystem: studio, pose, image size. Empty: no portrait (badges instead), with a warning. */
+	UPROPERTY(Config, EditAnywhere, Category = "UI|Portrait")
+	TSoftObjectPtr<UWB_PortraitStudioProfile> PortraitStudio;
+
+	/** Most generated images kept in memory by UWB_ImageCacheSubsystem (portraits...); the least recently used go first. */
+	UPROPERTY(Config, EditAnywhere, Category = "UI|Portrait", meta = (ClampMin = "1"))
+	int32 ImageCacheMaxImages = 64;
 
 	virtual FName GetCategoryName() const override { return TEXT("Game"); }
 };
