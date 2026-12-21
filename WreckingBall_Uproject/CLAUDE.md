@@ -1,5 +1,9 @@
 # Wrecking Ball — consignes pour Claude Code
 
+Avant toute tâche, applique la vérification du profil prévue dans `Agent.md`. Les règles d’autonomie ci-dessous s’appliquent dans le périmètre validé de `Agent.local.md` ou de la session.
+
+Pour toute mise en place ou retouche des collisions ou du NavMesh d’une map, lis et applique le [guide des collisions et du NavMesh](Docs/guide-collisions-navmesh.md).
+
 Les faits du projet partagés avec l'équipe (ouvrir le projet, maps, nommage, arborescence) sont dans le README : @../README.md
 
 ## 1. Langue et communication
@@ -91,9 +95,9 @@ Les faits du projet partagés avec l'équipe (ouvrir le projet, maps, nommage, a
 - **Le lead autorise ou refuse chaque commit et chaque push.** Il peut les faire lui-même ou te demander de les faire. Ne commite et ne pousse que s'il le demande, et n'enchaîne jamais un pull ou un push à un commit sans demande explicite.
 - Un commit avant et un commit après chaque lot, à proposer au lead.
 - Ferme l'éditeur avant un pull : les maps et les assets binaires ne doivent pas être ouverts pendant la mise à jour.
-- **À commiter** : `Source/`, `Config/`, `Content/`, `WreckingBall.uproject`, `Docs/`, `CLAUDE.md`, le `README.md` de la racine.
+- **À commiter** : `Source/`, `Config/`, `Content/`, `WreckingBall.uproject`, `Docs/`, `CLAUDE.md`, `Agent.md` et les fichiers `AGENTS.md`, `CLAUDE.md` et `README.md` de la racine Git.
 - **Exception `Binaries/`** (décision du lead, 2026-11-17) : `Binaries/Win64/UnrealEditor-WreckingBall.dll`, `Binaries/Win64/UnrealEditor-WreckingBallEditor.dll`, `Binaries/Win64/UnrealEditor.modules` et `Binaries/Win64/WreckingBallEditor.target` sont commités, pour que les collègues sans Visual Studio puissent ouvrir le projet. Après tout changement C++, fais une compilation complète avec `Build.bat` et commite la DLL avec le code source correspondant.
-- **Ne commite jamais** : `Binaries/` (sauf l'exception ci-dessus), `Intermediate/`, `DerivedDataCache/`, `Saved/`, `.vs/`, `.vscode/`, `CLAUDE.local.md`, ni les fichiers `*.sln`, `*.slnx`, `*.code-workspace`.
+- **Ne commite jamais** : `Binaries/` (sauf l'exception ci-dessus), `Intermediate/`, `DerivedDataCache/`, `Saved/`, `.vs/`, `.vscode/`, `CLAUDE.local.md`, `Agent.local.md`, ni les fichiers `*.sln`, `*.slnx`, `*.code-workspace`.
 
 ## 7. Conventions de contenu
 
