@@ -30,6 +30,9 @@ public class WreckingBall : ModuleRules
 		PublicDependencyModuleNames.Add("UMG");
 		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore" });
 
+		// Portrait cache keys use FUniqueNetIdWrapper::ToString for online players.
+		PrivateDependencyModuleNames.Add("CoreOnline");
+
 		// UI kit (devis main-menu-hub): UWB_UIPalette references the CommonUI text and button styles it fills (TS_*, BS_Toy_*).
 		PrivateDependencyModuleNames.Add("CommonUI");
 

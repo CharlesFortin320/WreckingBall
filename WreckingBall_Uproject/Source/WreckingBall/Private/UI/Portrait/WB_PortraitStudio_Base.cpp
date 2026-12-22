@@ -83,9 +83,9 @@ TArray<UPrimitiveComponent*> AWB_PortraitStudio_Base::GetSubjectPrimitives() con
 	if (Subject)
 	{
 		Primitives.Add(Subject);
-		TArray<USceneComponent*> Children;
-		Subject->GetChildrenComponents(/*bIncludeAllDescendants=*/true, Children);
-		for (USceneComponent* Child : Children)
+		TArray<USceneComponent*> SubjectChildren;
+		Subject->GetChildrenComponents(/*bIncludeAllDescendants=*/true, SubjectChildren);
+		for (USceneComponent* Child : SubjectChildren)
 		{
 			if (UPrimitiveComponent* Primitive = Cast<UPrimitiveComponent>(Child))
 			{

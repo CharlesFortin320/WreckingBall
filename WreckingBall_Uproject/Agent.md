@@ -24,6 +24,10 @@ Ce fichier s’applique aux demandes qui concernent Wrecking Ball. Les chemins c
 - Applique les limites aussi aux modifications indirectes, par exemple lorsqu’un outil WB Tools modifie plusieurs assets, qu’une compilation régénère des fichiers ou qu’une sauvegarde touche une map. Une permission ponctuelle se limite à l’action et à la tâche convenues. Modifie une règle persistante seulement avec l’accord explicite de la personne.
 - Garde `Agent.local.md` local. N’y inscris aucun secret, et n’en publie pas le contenu dans les commits, les rapports partagés ou les outils de mémoire partagée.
 
+## Changement de lot
+
+- **Nouveau lot ou sous-lot = nouvelle conversation.** Avant de commencer, mets à jour le bilan du chantier avec l’état, les décisions et la prochaine étape. Demande au lead d’ouvrir une nouvelle conversation et donne-lui une phrase prête à coller. Attends cette nouvelle conversation pour commencer le lot.
+
 ## Connexion à Unreal Editor
 
 - Wrecking Ball expose le serveur MCP local `unreal-mcp`, configuré dans [`.mcp.json`](.mcp.json) à `http://127.0.0.1:8000/mcp`. Privilégie le MCP de la session Unreal ouverte pour lire, modifier, sauvegarder et vérifier les maps et les assets.
