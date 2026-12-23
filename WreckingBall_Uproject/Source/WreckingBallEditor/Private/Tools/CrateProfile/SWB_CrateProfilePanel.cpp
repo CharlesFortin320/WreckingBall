@@ -193,7 +193,6 @@ void SWB_CrateProfilePanel::RebuildDetails()
 	{
 		Details->AddSlot().AutoHeight().Padding(0.f, Step * 2.f, 0.f, Step)[S.MakeToolSectionTitle(Title)];
 	};
-	auto Corner = [](const FVector& Point) { return FString::Printf(TEXT("%8.2f  %8.2f  %8.2f"), Point.X, Point.Y, Point.Z); };
 
 	AddTitle(LOCTEXT("Crate", "Crate"));
 	AddLine(LOCTEXT("Blueprint", "Blueprint"), State.Blueprint.IsNull() ? TEXT("-") : State.Blueprint.GetAssetName(), FText::FromString(State.Blueprint.ToString()));
@@ -206,17 +205,53 @@ void SWB_CrateProfilePanel::RebuildDetails()
 	AddTitle(LOCTEXT("ProfileTitle", "Profile"));
 	AddLine(LOCTEXT("Asset", "Asset"), State.Profile.GetAssetName(), FText::FromString(State.Profile.ToString()));
 	AddLine(LOCTEXT("Revision", "Revision"), FString::FromInt(State.Revision));
-	AddLine(LOCTEXT("WallMargin", "Wall margin"), FString::Printf(TEXT("%.2f cm"), State.WallMargin));
-	AddLine(LOCTEXT("MaxFillHeight", "Max fill height"), FString::Printf(TEXT("%.2f cm"), State.MaxFillHeight));
+
+	// Typed values go to the shared profile through the library (undoable, every crate of the model follows).
+	TWeakObjectPtr<UWB_CrateProfile> WeakProfile = GetProfile();
+	auto AddEditLine = [this, &S, Step](const FText& Label, TSharedRef<SWidget> Fields, const FText& ToolTip)
+	{
+		Details->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, Step)
+		[
+			SNew(SHorizontalBox).ToolTipText(ToolTip)
+			+ SHorizontalBox::Slot().FillWidth(0.3f).VAlign(VAlign_Center)
+			[
+				SNew(STextBlock).Font(S.BodyFont()).Text(Label).ColorAndOpacity(S.Color(&UWB_ToolsStyleProfile::TextSecondary))
+			]
+			+ SHorizontalBox::Slot().FillWidth(0.7f)[Fields]
+		];
+	};
+	const float Margin = State.WallMargin;
+	const float Height = State.MaxFillHeight;
+	AddEditLine(LOCTEXT("WallMargin", "Wall margin (cm)"),
+		S.MakeNumberField(Margin, [WeakProfile, Height](float Value) { UWB_CrateProfileLibrary::SetCrateProfileSettings(WeakProfile.Get(), Value, Height); }),
+		LOCTEXT("WallMarginTip", "Clearance kept from the walls by the fill. Type a value, then Enter (undoable)."));
+	AddEditLine(LOCTEXT("MaxFillHeight", "Max fill height (cm)"),
+		S.MakeNumberField(Height, [WeakProfile, Margin](float Value) { UWB_CrateProfileLibrary::SetCrateProfileSettings(WeakProfile.Get(), Margin, Value); }),
+		LOCTEXT("MaxFillHeightTip", "Highest point of the fill above the floor; above the rim it forms a mound. Type a value, then Enter (undoable)."));
 
 	AddTitle(LOCTEXT("Corners", "Corners (X  Y  Z, cm, frame of the component)"));
-	for (int32 I = 0; I < State.FloorCorners.Num(); ++I)
+	for (const bool bRim : {false, true})
 	{
-		AddLine(FText::Format(LOCTEXT("Floor", "Floor {0}"), I + 1), Corner(State.FloorCorners[I]));
-	}
-	for (int32 I = 0; I < State.RimCorners.Num(); ++I)
-	{
-		AddLine(FText::Format(LOCTEXT("Rim", "Rim {0}"), I + 1), Corner(State.RimCorners[I]));
+		const TArray<FVector>& Points = bRim ? State.RimCorners : State.FloorCorners;
+		for (int32 I = 0; I < Points.Num(); ++I)
+		{
+			TSharedRef<SHorizontalBox> Fields = SNew(SHorizontalBox);
+			for (int32 Axis = 0; Axis < 3; ++Axis)
+			{
+				const FVector Point = Points[I];
+				Fields->AddSlot().AutoWidth().Padding(0.f, 0.f, Step, 0.f)
+				[
+					S.MakeNumberField(Point[Axis], [WeakProfile, bRim, I, Axis, Point](float Value)
+					{
+						FVector Moved = Point;
+						Moved[Axis] = Value;
+						UWB_CrateProfileLibrary::SetCrateProfileCorner(WeakProfile.Get(), bRim, I + 1, Moved);
+					}, Axis)
+				];
+			}
+			AddEditLine(FText::Format(bRim ? LOCTEXT("Rim", "Rim {0}") : LOCTEXT("Floor", "Floor {0}"), I + 1), Fields,
+				LOCTEXT("CornerTip", "Corner of the shared profile, in the frame of the Crate Profile component. Type a value, then Enter (undoable); the handles in the Blueprint viewport move it too."));
+		}
 	}
 
 	AddTitle(LOCTEXT("SharedBy", "Shared by (saved Blueprints)"));

@@ -8,6 +8,7 @@
 #include "Tools/WB_ToolsSettings.h"
 #include "Widgets/Images/SImage.h"
 #include "Widgets/Input/SButton.h"
+#include "Widgets/Input/SNumericEntryBox.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/SBoxPanel.h"
@@ -464,6 +465,26 @@ TSharedRef<SWidget> FWB_ToolsStyle::MakeEmptyMessage(TAttribute<FText> Text)
 			.Font(BodyFont())
 			.ColorAndOpacity(Color(&UWB_ToolsStyleProfile::TextSecondary))
 		];
+}
+
+TSharedRef<SWidget> FWB_ToolsStyle::MakeNumberField(float Value, TFunction<void(float)> OnCommit, int32 Axis, float Width)
+{
+	// Axis colors of the engine (Details panel Transform fields), so the WB Tools read like the rest of the editor.
+	static const FLinearColor AxisColors[] = {
+		SNumericEntryBox<float>::RedLabelBackgroundColor,
+		SNumericEntryBox<float>::GreenLabelBackgroundColor,
+		SNumericEntryBox<float>::BlueLabelBackgroundColor};
+	TSharedRef<SNumericEntryBox<float>> Field = SNew(SNumericEntryBox<float>)
+		.Font(MonoFont())
+		.AllowSpin(false)
+		.Value(TOptional<float>(Value))
+		.LabelPadding(FMargin(0.f))
+		.Label()
+		[
+			Axis >= 0 && Axis < 3 ? SNumericEntryBox<float>::BuildNarrowColorLabel(AxisColors[Axis]) : SNullWidget::NullWidget
+		]
+		.OnValueCommitted_Lambda([OnCommit](float NewValue, ETextCommit::Type) { OnCommit(NewValue); });
+	return SNew(SBox).WidthOverride(Width > 0.f ? Width : Step() * 22.f)[Field];
 }
 
 TSharedRef<STextBlock> FWB_ToolsStyle::MakeSecondaryText(TAttribute<FText> Text, bool bWrap)

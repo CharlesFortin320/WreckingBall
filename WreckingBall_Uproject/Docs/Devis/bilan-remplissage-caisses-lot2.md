@@ -116,6 +116,19 @@ Une caisse (`BP_PO_SuperMarket_Crate_A_02`) passe le filtre comme produit, puisq
 - Essayer **New Seed** et **Keep Seed**. Sauvegarder la recette si une graine plaît.
 - Calibrer dans les recettes, le profil et `DA_CrateFillSettings_Default` (plafond).
 
+## Corrections après le test du lead — 23 décembre 2026
+
+Le lead a approuvé le lot 2 (commit `cd95656`) et signalé des fruits qui flottent, ainsi que le besoin de saisir les coins du profil dans le panneau.
+
+**Fruits qui flottent.** Les fruits libres se posent sur la collision du lit, à la hauteur du lit. Les fruits du lit étaient placés depuis le fond, et beaucoup restaient sous ce plan : les fruits libres reposaient sur une surface invisible, ce qui aurait été aussi le cas en jeu. Corrections :
+
+- les fruits de la couche du dessus du lit sont remontés : leur sommet arrive entre la hauteur du lit et cette hauteur plus le relief ;
+- nouveau réglage de recette **Free Stack Height** (8 cm par défaut) : hauteur maximale de la base d’un fruit libre au-dessus du lit quand il repose sur d’autres fruits libres. Un fruit perché plus haut sur un seul contact est refusé, avec la cause « would rest too high on other free objects ». 0 n’autorise que le lit.
+
+Après correction, la poire et les poivrons gardent 12 objets libres sur 12. Leurs bases restent entre 35 et 48 cm, contre 67 cm avant pour la plus haute. La graine reproduit toujours le montage.
+
+**Saisie dans le panneau.** Dans la section Profile du panneau Crate Profile, la marge, la hauteur maximale et les X, Y, Z des huit coins sont des champs à saisir. Une valeur validée par Entrée modifie le profil partagé ; elle s’annule avec Ctrl+Z, comme un déplacement de poignée. Les champs X, Y et Z portent la bande rouge, verte ou bleue des champs Transform d’Unreal. Ce champ numérique fait maintenant partie du kit de style des WB Tools, donc les autres outils peuvent le reprendre.
+
 ## Limites connues
 
 - Recompiler le Blueprint ou déplacer une caisse placée reconstruit la caisse : l’aperçu disparaît, et il faut générer de nouveau. Le panneau le signale.

@@ -591,6 +591,18 @@ namespace WBCrateFill
 						const FQuat Rotation = RandomRotation(Volume, Stream, Recipe->YawRange, Recipe->TiltRange);
 						// The grid point is the center of the product, not its pivot.
 						FTransform Transform(Rotation, Location - Rotation.RotateVector(Product.Center));
+						if (Layer == Layers.Num() - 1)
+						{
+							// The top layer reaches the bed collision: its tops end between the bed height and the relief, so the free
+							// objects resting on the collision lie on fruit, not on air.
+							double Top = TNumericLimits<double>::Lowest();
+							for (const FVector& Point : Product.Points)
+							{
+								Top = FMath::Max(Top, Volume.Height(Transform.TransformPosition(Point)));
+							}
+							const double Wanted = BedHeight + Stream.FRandRange(0.0, Recipe->BedRelief);
+							Transform.AddToTranslation(Volume.Up * (Wanted - Top));
+						}
 						if (FitInside(Volume, Product, Transform, Cap, FitIterations))
 						{
 							Report.Bed.Add(MakePlacement(Product, Transform));
@@ -776,6 +788,12 @@ namespace WBCrateFill
 					Free = Next;
 				}
 
+				// An object perched high on other free objects (one contact, gap below) is refused.
+				if (Rest + Lowest - SupportHeight > Recipe->FreeStackHeight + Volume.Tolerance * 2.0)
+				{
+					++Causes.FindOrAdd(TEXT("would rest too high on other free objects"));
+					continue;
+				}
 				const FTransform Final = PoseAt(Rest);
 				TransformPoints(Product, Final, Points);
 				FVector Push;

@@ -66,6 +66,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Free Layer", meta = (ClampMin = "0"))
 	int32 FreeObjectCount = 12;
 
+	/** How high a free object may rest on other free objects: largest height of its bottom above the bed (cm). 0 = only on the bed. Lower avoids objects perched on one contact. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Free Layer", meta = (ClampMin = "0", Units = "Centimeters"))
+	float FreeStackHeight = 8.f;
+
 	/** Products of the bed: Bed Products, or Products when it is empty. */
 	const TArray<FWB_CrateFillEntry>& GetBedProducts() const { return BedProducts.IsEmpty() ? Products : BedProducts; }
 };
