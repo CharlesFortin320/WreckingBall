@@ -1,6 +1,7 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #include "Tools/Toolsets/WB_ContentToolset.h"
+#include "Tools/CrateProfile/WB_CrateProfile.h"
 
 #include "Editor.h"
 #include "HAL/FileManager.h"
@@ -111,4 +112,34 @@ FWB_CaptureReport UWB_ContentToolset::CaptureOpenMapShot()
 FWB_CaptureReport UWB_ContentToolset::CaptureAllMapShots()
 {
 	return UWB_CaptureLibrary::CaptureAllMapShots();
+}
+
+FWB_CrateProfileState UWB_ContentToolset::GetCrateProfileState(UObject* Target)
+{
+	return UWB_CrateProfileLibrary::GetCrateProfileState(Target);
+}
+
+FWB_CrateProfileState UWB_ContentToolset::ValidateCrateProfile(UObject* Target)
+{
+	return UWB_CrateProfileLibrary::ValidateCrateProfile(Target);
+}
+
+FWB_CrateProfileState UWB_ContentToolset::CreateCrateProfile(UObject* Target, const FString& ProfileName, UWB_CrateProfile* CopyFrom)
+{
+	return UWB_CrateProfileLibrary::CreateCrateProfile(Target, ProfileName, CopyFrom);
+}
+
+FWB_CrateProfileState UWB_ContentToolset::AssignCrateProfile(UBlueprint* Crate, UWB_CrateProfile* Profile)
+{
+	return UWB_CrateProfileLibrary::AssignCrateProfile(Crate, Profile);
+}
+
+FWB_CrateProfileState UWB_ContentToolset::SetCrateProfileCorner(UWB_CrateProfile* Profile, bool bRim, int32 Corner, FVector Location)
+{
+	return UWB_CrateProfileLibrary::SetCrateProfileCorner(Profile, bRim, Corner, Location);
+}
+
+FWB_CrateProfileState UWB_ContentToolset::SetCrateProfileSettings(UWB_CrateProfile* Profile, float WallMargin, float MaxFillHeight)
+{
+	return UWB_CrateProfileLibrary::SetCrateProfileSettings(Profile, WallMargin, MaxFillHeight);
 }

@@ -8,6 +8,7 @@
 #include "Tools/AIInspector/SWB_AIInspectorPanel.h"
 #include "Tools/Capture/SWB_UICapturesPanel.h"
 #include "Tools/Collections/SWB_CollectionsPanel.h"
+#include "Tools/CrateProfile/SWB_CrateProfilePanel.h"
 #include "Tools/DebugKeys/SWB_DebugKeysPanel.h"
 #include "Tools/FieldLayout/SWB_FieldLayoutPanel.h"
 #include "Tools/Framework/WB_ToolIds.h"
@@ -52,6 +53,8 @@ namespace WBToolRegistry
 			LOCTEXT("UIPaletteTip", "Copies the UI palette (DA_UIPalette) into the CommonUI text styles, button styles and the material instances of the UI kit."), EWB_ToolContext::None));
 		Tools.Add(Tool<SWB_UICapturesPanel>(WBToolIds::UICaptures, TEXT("Content"), LOCTEXT("UICaptures", "UI Captures"),
 			LOCTEXT("UICapturesTip", "Captures the images of the menus: ball icons (ball studio) and official map shots (MapShot camera), saved as UI textures."), EWB_ToolContext::None));
+		Tools.Add(Tool<SWB_CrateProfilePanel>(WBToolIds::CrateProfile, TEXT("Content"), LOCTEXT("CrateProfile", "Crate Profile"),
+			LOCTEXT("CrateProfileTip", "Inner volume of a crate model (floor and rim corners), shared by its Blueprints: create or assign it, check it, see its corners."), EWB_ToolContext::None));
 		Tools.Add(Tool<SWB_RetargetPanel>(WBToolIds::Retarget, TEXT("Animation"), LOCTEXT("Retarget", "Retarget"),
 			LOCTEXT("RetargetTip", "Copies animations from one character to another: IK Rigs, retargeter, chain mapping, batch retarget and the touch-ups of the target character."), EWB_ToolContext::None));
 		Tools.Add(Tool<SWB_GymSelectorPanel>(WBToolIds::GymMode, TEXT("Gym"), LOCTEXT("GymMode", "Gym Mode"),

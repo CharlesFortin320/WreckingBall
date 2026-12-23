@@ -190,6 +190,54 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "UI Captures|Map Shots", meta = (ClampMin = "1", ClampMax = "256"))
 	int32 MapShotWarmupRenders = 32;
 
+	/** Folder of the crate profiles made by WB Tools > Content > Crate Profile (DA_CrateProfile_*). Empty: creating a profile is refused with a warning. */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Profile", meta = (ContentDir))
+	FDirectoryPath CrateProfileFolder;
+
+	/** Start of the name of a new crate profile (DA_CrateProfile_), followed by the crate Blueprint name without its BP_PO_ start. */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Profile")
+	FString CrateProfilePrefix = TEXT("DA_CrateProfile_");
+
+	/** Smallest distance between two corners, and smallest rim height, as a fraction of the crate size (diagonal of the eight corners). 0.001 = 1.7 mm on a 1.7 m crate. */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Profile|Validation", meta = (ClampMin = "0", ClampMax = "0.1"))
+	float CrateProfileRelativeTolerance = 0.001f;
+
+	/** Largest distance of a corner from the plane of its contour, as a fraction of the crate size. Above it the contour must be flattened. 0.03 = 7 cm on a 1.7 m crate (diagonal 2.45 m). */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Profile|Validation", meta = (ClampMin = "0", ClampMax = "1"))
+	float CrateProfileFlatnessTolerance = 0.03f;
+
+	/** Smallest angle at a corner of a contour, in degrees. Below it the contour is crossed or its corners are aligned. */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Profile|Validation", meta = (ClampMin = "0", ClampMax = "45", Units = "Degrees"))
+	float CrateProfileMinCornerAngle = 2.f;
+
+	/** Color of the floor contour and its handles in the viewport. */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Profile|Display")
+	FLinearColor CrateProfileFloorColor = FLinearColor::Green;
+
+	/** Color of the rim contour, its handles and the walls in the viewport. */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Profile|Display")
+	FLinearColor CrateProfileRimColor = FLinearColor::Yellow;
+
+	/** Color of the whole profile and of the diagnostic text while the profile is invalid. */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Profile|Display")
+	FLinearColor CrateProfileInvalidColor = FLinearColor::Red;
+
+	/** Color of the handle being edited. */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Profile|Display")
+	FLinearColor CrateProfileSelectedColor = FLinearColor::White;
+
+	/** Thickness of the contour lines, in pixels. */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Profile|Display", meta = (ClampMin = "0", ClampMax = "10"))
+	float CrateProfileLineThickness = 1.5f;
+
+	/** Size of a corner handle, in pixels. */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Profile|Display", meta = (ClampMin = "2", ClampMax = "40"))
+	float CrateProfileHandleSize = 12.f;
+
+	/** Position of the diagnostic text in the viewport, in pixels from the top left corner. */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Profile|Display")
+	FVector2D CrateProfileDiagnosticPosition = FVector2D(20.f, 60.f);
+
 	virtual FName GetCategoryName() const override { return TEXT("Editor"); }
 };
 

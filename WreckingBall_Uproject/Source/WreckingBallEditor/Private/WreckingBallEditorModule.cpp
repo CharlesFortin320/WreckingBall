@@ -1,5 +1,9 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
+#include "UnrealEdGlobals.h"
+#include "Editor/UnrealEdEngine.h"
+#include "Tools/CrateProfile/WB_CrateProfileComponent.h"
+#include "Tools/CrateProfile/WB_CrateProfileVisualizer.h"
 #include "Modules/ModuleInterface.h"
 #include "Modules/ModuleManager.h"
 #include "ToolsetRegistry/UToolsetRegistry.h"
@@ -22,6 +26,13 @@ class FWreckingBallEditorModule : public IModuleInterface
 public:
 	virtual void StartupModule() override
 	{
+		// WB Tools > Content > Crate Profile: viewport handles of the crate profile component (devis remplissage-caisses, lot 1).
+		if (GUnrealEd)
+		{
+			auto Visualizer = MakeShared<FWB_CrateProfileVisualizer>();
+			GUnrealEd->RegisterComponentVisualizer(UWB_CrateProfileComponent::StaticClass()->GetFName(), Visualizer);
+			Visualizer->OnRegister();
+		}
 		UToolsetRegistry::RegisterToolsetClass(UWB_RetargetToolset::StaticClass());
 		// WB Tools by domain (devis systematisation-wb-tools, 1.5): a new domain = a new toolset here.
 		UToolsetRegistry::RegisterToolsetClass(UWB_LevelToolset::StaticClass());
@@ -37,6 +48,10 @@ public:
 
 	virtual void ShutdownModule() override
 	{
+		if (GUnrealEd)
+		{
+			GUnrealEd->UnregisterComponentVisualizer(UWB_CrateProfileComponent::StaticClass()->GetFName());
+		}
 		UWB_AIInspectorLibrary::UnregisterPIEHook();
 		UWB_FieldLayoutLibrary::UnregisterMapOpenValidation();
 		FWB_CollectionsUI::Unregister();

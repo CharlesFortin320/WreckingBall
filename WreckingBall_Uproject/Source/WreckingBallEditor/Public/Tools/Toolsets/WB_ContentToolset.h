@@ -8,6 +8,7 @@
 #include "Tools/Capture/WB_CaptureLibrary.h"
 #include "Tools/BlueprintSignatures/WB_BlueprintSignatureLibrary.h"
 #include "Tools/Collections/WB_CollectionsLibrary.h"
+#include "Tools/CrateProfile/WB_CrateProfileLibrary.h"
 #include "Tools/DebugKeys/WB_DebugKeysLibrary.h"
 #include "ToolsetRegistry/ToolsetDefinition.h"
 
@@ -159,4 +160,43 @@ public:
 	/** Opens every official map in turn, shoots it from its MapShot camera, then opens the first map again. Save the open map first. */
 	UFUNCTION(meta = (AICallable), Category = "WB Tools|UI Captures")
 	static FWB_CaptureReport CaptureAllMapShots();
+
+	/**
+	 * Reads a crate and its shared profile (WB Tools > Content > Crate Profile): Blueprint, component, profile, corners, wall margin, maximum
+	 * fill height, revision, diagnostic (Error with the correction to make) and the saved Blueprints that share the profile. Changes nothing.
+	 * @param Target A crate Blueprint, a placed crate, or a crate profile asset (UWB_CrateProfile).
+	 */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|Crate Profile")
+	static FWB_CrateProfileState GetCrateProfileState(UObject* Target);
+
+	/** Same as GetCrateProfileState, and reports the diagnostic in the log and the toast. */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|Crate Profile")
+	static FWB_CrateProfileState ValidateCrateProfile(UObject* Target);
+
+	/**
+	 * Creates a crate profile in the crate profile folder (Project Settings > Editor > WB Tools > Crate Profile) and assigns it to the crate
+	 * Blueprint. Never overwrites an asset. Save the profile and the Blueprint after.
+	 * @param Target Crate Blueprint with a Crate Profile component, or a placed crate (its real meshes give the start bounds).
+	 * @param ProfileName Asset name; empty gives DA_CrateProfile_<Blueprint name without BP_PO_>.
+	 * @param CopyFrom Profile to copy; None starts from the mesh bounds (then move the corners onto the inner faces).
+	 */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|Crate Profile")
+	static FWB_CrateProfileState CreateCrateProfile(UObject* Target, const FString& ProfileName, UWB_CrateProfile* CopyFrom);
+
+	/** Assigns a crate profile to the Crate Profile component of a crate Blueprint (None clears it; undoable). Save the Blueprint after. */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|Crate Profile")
+	static FWB_CrateProfileState AssignCrateProfile(UBlueprint* Crate, UWB_CrateProfile* Profile);
+
+	/**
+	 * Moves one corner of a crate profile (undoable): every crate of the model follows. Save the profile after.
+	 * @param bRim True for a rim corner, false for a floor corner.
+	 * @param Corner Corner number, 1 to 4 (counterclockwise seen from above).
+	 * @param Location New location in the frame of the Crate Profile component (cm).
+	 */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|Crate Profile")
+	static FWB_CrateProfileState SetCrateProfileCorner(UWB_CrateProfile* Profile, bool bRim, int32 Corner, FVector Location);
+
+	/** Sets the wall margin and the maximum fill height of a crate profile (cm, undoable). Save the profile after. */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|Crate Profile")
+	static FWB_CrateProfileState SetCrateProfileSettings(UWB_CrateProfile* Profile, float WallMargin, float MaxFillHeight);
 };
