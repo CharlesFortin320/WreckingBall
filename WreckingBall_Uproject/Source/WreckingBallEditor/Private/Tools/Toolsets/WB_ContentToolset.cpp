@@ -1,6 +1,10 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #include "Tools/Toolsets/WB_ContentToolset.h"
+#include "Tools/CrateFill/WB_CrateFillComposition.h"
+#include "Tools/CrateFill/WB_CrateFillRecipe.h"
+#include "Tools/CrateFill/WB_CrateFillSettings.h"
+#include "Tools/CrateProfile/WB_CrateProfile.h"
 
 #include "Editor.h"
 #include "HAL/FileManager.h"
@@ -111,4 +115,80 @@ FWB_CaptureReport UWB_ContentToolset::CaptureOpenMapShot()
 FWB_CaptureReport UWB_ContentToolset::CaptureAllMapShots()
 {
 	return UWB_CaptureLibrary::CaptureAllMapShots();
+}
+
+FWB_CrateProfileState UWB_ContentToolset::GetCrateProfileState(UObject* Target)
+{
+	return UWB_CrateProfileLibrary::GetCrateProfileState(Target);
+}
+
+FWB_CrateProfileState UWB_ContentToolset::ValidateCrateProfile(UObject* Target)
+{
+	return UWB_CrateProfileLibrary::ValidateCrateProfile(Target);
+}
+
+FWB_CrateProfileState UWB_ContentToolset::CreateCrateProfile(UObject* Target, const FString& ProfileName, UWB_CrateProfile* CopyFrom)
+{
+	return UWB_CrateProfileLibrary::CreateCrateProfile(Target, ProfileName, CopyFrom);
+}
+
+FWB_CrateProfileState UWB_ContentToolset::AssignCrateProfile(UBlueprint* Crate, UWB_CrateProfile* Profile)
+{
+	return UWB_CrateProfileLibrary::AssignCrateProfile(Crate, Profile);
+}
+
+FWB_CrateProfileState UWB_ContentToolset::SetCrateProfileCorner(UWB_CrateProfile* Profile, bool bRim, int32 Corner, FVector Location)
+{
+	return UWB_CrateProfileLibrary::SetCrateProfileCorner(Profile, bRim, Corner, Location);
+}
+
+FWB_CrateProfileState UWB_ContentToolset::SetCrateProfileSettings(UWB_CrateProfile* Profile, float WallMargin, float MaxFillHeight)
+{
+	return UWB_CrateProfileLibrary::SetCrateProfileSettings(Profile, WallMargin, MaxFillHeight);
+}
+
+FWB_CrateFillReport UWB_ContentToolset::GenerateCrateFillPreview(UObject* Target, UWB_CrateFillRecipe* Recipe, UWB_CrateFillSettings* Settings,
+	int32 Seed, bool bShowBedCollision)
+{
+	return UWB_CrateFillLibrary::GenerateCrateFillPreview(Target, Recipe, Settings, Seed, bShowBedCollision);
+}
+
+FWB_ToolResult UWB_ContentToolset::ClearCrateFillPreview(UObject* Target)
+{
+	return UWB_CrateFillLibrary::ClearCrateFillPreview(Target);
+}
+
+FWB_CrateFillReport UWB_ContentToolset::GetCrateFillPreview(UObject* Target)
+{
+	return UWB_CrateFillLibrary::GetCrateFillPreview(Target);
+}
+
+FWB_ToolResult UWB_ContentToolset::SetCrateFillRecipeSeed(UWB_CrateFillRecipe* Recipe, int32 Seed)
+{
+	return UWB_CrateFillLibrary::SetCrateFillRecipeSeed(Recipe, Seed);
+}
+
+FWB_CrateFillAssignmentState UWB_ContentToolset::SaveCrateFillComposition(UObject* Target, const FString& Name)
+{
+	return UWB_CrateFillLibrary::SaveCrateFillComposition(Target, Name);
+}
+
+FWB_CrateFillAssignmentState UWB_ContentToolset::OverwriteCrateFillComposition(UObject* Target, UWB_CrateFillComposition* Composition)
+{
+	return UWB_CrateFillLibrary::OverwriteCrateFillComposition(Target, Composition);
+}
+
+FWB_CrateFillAssignmentState UWB_ContentToolset::AssignCrateFillComposition(UObject* Target, FName Crate, UWB_CrateFillComposition* Composition)
+{
+	return UWB_CrateFillLibrary::AssignCrateFillComposition(Target, Crate, Composition);
+}
+
+FWB_CrateFillAssignmentState UWB_ContentToolset::ClearCrateFillOverride(UObject* Target, FName Crate)
+{
+	return UWB_CrateFillLibrary::ClearCrateFillOverride(Target, Crate);
+}
+
+FWB_CrateFillAssignmentState UWB_ContentToolset::GetCrateFillAssignments(UObject* Target)
+{
+	return UWB_CrateFillLibrary::GetCrateFillAssignments(Target);
 }

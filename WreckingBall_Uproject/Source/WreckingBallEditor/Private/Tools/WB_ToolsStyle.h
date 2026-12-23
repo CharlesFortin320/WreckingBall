@@ -103,6 +103,11 @@ public:
 	TSharedRef<SWidget> MakeStatusBlock(TSharedRef<STextBlock> Text, TAttribute<EWB_ToolsStatus> Status);
 	/** Message of an empty list, or of a tool that has nothing to show yet (secondary text, centered). */
 	TSharedRef<SWidget> MakeEmptyMessage(TAttribute<FText> Text);
+	/**
+	 * Number field committed with Enter, in the mono font. Axis 0, 1 or 2 puts the editor's X, Y or Z color band in front of it (the colors
+	 * of the Transform fields of the Details panel); INDEX_NONE gives a plain field.
+	 */
+	TSharedRef<SWidget> MakeNumberField(float Value, TFunction<void(float)> OnCommit, int32 Axis = INDEX_NONE, float Width = 0.f);
 	/** Secondary text (explanations, paths, counts). */
 	TSharedRef<STextBlock> MakeSecondaryText(TAttribute<FText> Text, bool bWrap = true);
 	/** Content on the active background with the left stripe of the active color when bActive (selected gym, open map). */

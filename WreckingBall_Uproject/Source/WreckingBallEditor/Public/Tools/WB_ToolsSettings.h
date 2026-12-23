@@ -14,6 +14,8 @@ class UWorld;
 class AWB_FieldLayout;
 class AWB_GymSettings;
 class UWB_CaptureStudioProfile;
+class UWB_CrateFillSettings;
+class UWB_PhysicsProfile;
 class UWB_SortLevelRules;
 class UWB_ToolsMenuData;
 class UWB_ToolsStyleProfile;
@@ -189,6 +191,98 @@ public:
 	/** Renders made before the map shot is kept, so the exposure and the global illumination settle. */
 	UPROPERTY(Config, EditAnywhere, Category = "UI Captures|Map Shots", meta = (ClampMin = "1", ClampMax = "256"))
 	int32 MapShotWarmupRenders = 32;
+
+	/** Folder of the crate profiles made by WB Tools > Content > Crate Profile (DA_CrateProfile_*). Empty: creating a profile is refused with a warning. */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Profile", meta = (ContentDir))
+	FDirectoryPath CrateProfileFolder;
+
+	/** Start of the name of a new crate profile (DA_CrateProfile_), followed by the crate Blueprint name without its BP_PO_ start. */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Profile")
+	FString CrateProfilePrefix = TEXT("DA_CrateProfile_");
+
+	/** Smallest distance between two corners, and smallest rim height, as a fraction of the crate size (diagonal of the eight corners). 0.001 = 1.7 mm on a 1.7 m crate. */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Profile|Validation", meta = (ClampMin = "0", ClampMax = "0.1"))
+	float CrateProfileRelativeTolerance = 0.001f;
+
+	/** Largest distance of a corner from the plane of its contour, as a fraction of the crate size. Above it the contour must be flattened. 0.03 = 7 cm on a 1.7 m crate (diagonal 2.45 m). */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Profile|Validation", meta = (ClampMin = "0", ClampMax = "1"))
+	float CrateProfileFlatnessTolerance = 0.03f;
+
+	/** Smallest angle at a corner of a contour, in degrees. Below it the contour is crossed or its corners are aligned. */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Profile|Validation", meta = (ClampMin = "0", ClampMax = "45", Units = "Degrees"))
+	float CrateProfileMinCornerAngle = 2.f;
+
+	/** Color of the floor contour and its handles in the viewport. */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Profile|Display")
+	FLinearColor CrateProfileFloorColor = FLinearColor::Green;
+
+	/** Color of the rim contour, its handles and the walls in the viewport. */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Profile|Display")
+	FLinearColor CrateProfileRimColor = FLinearColor::Yellow;
+
+	/** Color of the whole profile and of the diagnostic text while the profile is invalid. */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Profile|Display")
+	FLinearColor CrateProfileInvalidColor = FLinearColor::Red;
+
+	/** Color of the handle being edited. */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Profile|Display")
+	FLinearColor CrateProfileSelectedColor = FLinearColor::White;
+
+	/** Thickness of the contour lines, in pixels. */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Profile|Display", meta = (ClampMin = "0", ClampMax = "10"))
+	float CrateProfileLineThickness = 1.5f;
+
+	/** Size of a corner handle, in pixels. */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Profile|Display", meta = (ClampMin = "2", ClampMax = "40"))
+	float CrateProfileHandleSize = 12.f;
+
+	/** Position of the diagnostic text in the viewport, in pixels from the top left corner. */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Profile|Display")
+	FVector2D CrateProfileDiagnosticPosition = FVector2D(20.f, 60.f);
+
+	/** Physics profiles (DA_Physics_*) a crate fill product may use: the Light and Very Light objects. A recipe product with another profile is refused. Empty: every generation is refused with a warning. */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Fill")
+	TArray<TSoftObjectPtr<UWB_PhysicsProfile>> CrateFillAllowedPhysicsProfiles;
+
+	/** Crate fill settings (DA_CrateFillSettings_*) picked by the generator when the panel opens. The panel and the MCP tools can pick another one. */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Fill")
+	TSoftObjectPtr<UWB_CrateFillSettings> CrateFillDefaultSettings;
+
+	/** Folder of the compositions saved by the generator (DA_CrateFillComposition_*). Empty: saving a composition is refused with a warning. */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Fill", meta = (ContentDir))
+	FDirectoryPath CrateFillCompositionFolder;
+
+	/** Start of the name of a saved composition (DA_CrateFillComposition_), followed by the name of the variant. */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Fill")
+	FString CrateFillCompositionPrefix = TEXT("DA_CrateFillComposition_");
+
+	/** Tries to find a free spot for each free object before it is counted as refused. Higher fills tighter crates but takes longer. */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Fill|Generation", meta = (ClampMin = "1", ClampMax = "500"))
+	int32 CrateFillMaxAttempts = 40;
+
+	/** Tries to fit each bed product inside the walls (pushed away from the wall each time) before it is left out. */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Fill|Generation", meta = (ClampMin = "1", ClampMax = "10"))
+	int32 CrateFillBedFitIterations = 4;
+
+	/** Poses drawn for one bed product (a pose too tall for the bed is drawn again) before its spot is left empty. Higher fills the bed tighter. */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Fill|Generation", meta = (ClampMin = "1", ClampMax = "20"))
+	int32 CrateFillBedPoseTries = 4;
+
+	/** Gap kept between a product and the walls, the floor and the maximum fill height, so resting contacts do not count as overlaps (cm). */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Fill|Generation", meta = (ClampMin = "0", ClampMax = "5", Units = "Centimeters"))
+	float CrateFillContactTolerance = 0.25f;
+
+	/** Step of the vertical drop of a free object onto the bed and the other objects (cm). Keep it below a quarter of the smallest product. */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Fill|Generation", meta = (ClampMin = "0.1", ClampMax = "10", Units = "Centimeters"))
+	float CrateFillDropStep = 1.5f;
+
+	/** Color of the outline of the bed collision in the preview. */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Fill|Display")
+	FLinearColor CrateFillBedCollisionColor = FLinearColor(0.f, 0.8f, 1.f);
+
+	/** Thickness of the outline of the bed collision, in pixels. */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Fill|Display", meta = (ClampMin = "0", ClampMax = "10"))
+	float CrateFillBedCollisionThickness = 1.5f;
 
 	virtual FName GetCategoryName() const override { return TEXT("Editor"); }
 };

@@ -8,6 +8,8 @@
 #include "Tools/Capture/WB_CaptureLibrary.h"
 #include "Tools/BlueprintSignatures/WB_BlueprintSignatureLibrary.h"
 #include "Tools/Collections/WB_CollectionsLibrary.h"
+#include "Tools/CrateFill/WB_CrateFillLibrary.h"
+#include "Tools/CrateProfile/WB_CrateProfileLibrary.h"
 #include "Tools/DebugKeys/WB_DebugKeysLibrary.h"
 #include "ToolsetRegistry/ToolsetDefinition.h"
 
@@ -159,4 +161,101 @@ public:
 	/** Opens every official map in turn, shoots it from its MapShot camera, then opens the first map again. Save the open map first. */
 	UFUNCTION(meta = (AICallable), Category = "WB Tools|UI Captures")
 	static FWB_CaptureReport CaptureAllMapShots();
+
+	/**
+	 * Reads a crate and its shared profile (WB Tools > Content > Crate Profile): Blueprint, component, profile, corners, wall margin, maximum
+	 * fill height, revision, diagnostic (Error with the correction to make) and the saved Blueprints that share the profile. Changes nothing.
+	 * @param Target A crate Blueprint, a placed crate, or a crate profile asset (UWB_CrateProfile).
+	 */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|Crate Profile")
+	static FWB_CrateProfileState GetCrateProfileState(UObject* Target);
+
+	/** Same as GetCrateProfileState, and reports the diagnostic in the log and the toast. */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|Crate Profile")
+	static FWB_CrateProfileState ValidateCrateProfile(UObject* Target);
+
+	/**
+	 * Creates a crate profile in the crate profile folder (Project Settings > Editor > WB Tools > Crate Profile) and assigns it to the crate
+	 * Blueprint. Never overwrites an asset. Save the profile and the Blueprint after.
+	 * @param Target Crate Blueprint with a Crate Profile component, or a placed crate (its real meshes give the start bounds).
+	 * @param ProfileName Asset name; empty gives DA_CrateProfile_<Blueprint name without BP_PO_>.
+	 * @param CopyFrom Profile to copy; None starts from the mesh bounds (then move the corners onto the inner faces).
+	 */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|Crate Profile")
+	static FWB_CrateProfileState CreateCrateProfile(UObject* Target, const FString& ProfileName, UWB_CrateProfile* CopyFrom);
+
+	/** Assigns a crate profile to the Crate Profile component of a crate Blueprint (None clears it; undoable). Save the Blueprint after. */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|Crate Profile")
+	static FWB_CrateProfileState AssignCrateProfile(UBlueprint* Crate, UWB_CrateProfile* Profile);
+
+	/**
+	 * Moves one corner of a crate profile (undoable): every crate of the model follows. Save the profile after.
+	 * @param bRim True for a rim corner, false for a floor corner.
+	 * @param Corner Corner number, 1 to 4 (counterclockwise seen from above).
+	 * @param Location New location in the frame of the Crate Profile component (cm).
+	 */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|Crate Profile")
+	static FWB_CrateProfileState SetCrateProfileCorner(UWB_CrateProfile* Profile, bool bRim, int32 Corner, FVector Location);
+
+	/** Sets the wall margin and the maximum fill height of a crate profile (cm, undoable). Save the profile after. */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|Crate Profile")
+	static FWB_CrateProfileState SetCrateProfileSettings(UWB_CrateProfile* Profile, float WallMargin, float MaxFillHeight);
+
+	/**
+	 * Generates a crate fill and shows it as a preview on the crate (devis remplissage-caisses, lot 2): static bed instances, outline of the bed
+	 * collision, free objects dropped on the bed. Writes nothing to disk; the same profile, recipe and seed give the same fill. Returns the counts
+	 * (bed instances, free objects asked, aimed, placed, refused), the refusal causes, the bed collision corners and every placement.
+	 * @param Target A crate Blueprint (its editor opens, the preview goes in its viewport) or a placed crate.
+	 * @param Recipe Crate fill recipe (UWB_CrateFillRecipe).
+	 * @param Settings Crate fill settings (UWB_CrateFillSettings): the cap of free objects.
+	 * @param Seed Seed of the draw; -1 uses the seed of the recipe.
+	 * @param bShowBedCollision Draws the outline of the bed collision.
+	 */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|Crate Fill")
+	static FWB_CrateFillReport GenerateCrateFillPreview(UObject* Target, UWB_CrateFillRecipe* Recipe, UWB_CrateFillSettings* Settings, int32 Seed,
+		bool bShowBedCollision);
+
+	/** Removes the crate fill preview of a crate Blueprint viewport or of a placed crate. */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|Crate Fill")
+	static FWB_ToolResult ClearCrateFillPreview(UObject* Target);
+
+	/** Last crate fill report of a crate while its preview is shown (Neutral when none). Changes nothing. */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|Crate Fill")
+	static FWB_CrateFillReport GetCrateFillPreview(UObject* Target);
+
+	/** Writes a seed into a crate fill recipe (undoable), to keep the arrangement found. Save the recipe after. */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|Crate Fill")
+	static FWB_ToolResult SetCrateFillRecipeSeed(UWB_CrateFillRecipe* Recipe, int32 Seed);
+
+	/**
+	 * Saves the crate fill preview shown on a crate as a new composition (devis remplissage-caisses, lot 3): DA_CrateFillComposition_<Name> in the
+	 * composition folder, written to disk. Refused when the name is taken. Returns the compositions of the crate and the saved asset.
+	 * @param Target The crate Blueprint or placed crate that shows the preview (GenerateCrateFillPreview first).
+	 * @param Name Name of the variant; the prefix DA_CrateFillComposition_ is added when missing.
+	 */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|Crate Fill")
+	static FWB_CrateFillAssignmentState SaveCrateFillComposition(UObject* Target, const FString& Name);
+
+	/** Replaces a saved composition (UWB_CrateFillComposition) by the preview shown on the crate (undoable, written to disk); every crate that shows it follows. */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|Crate Fill")
+	static FWB_CrateFillAssignmentState OverwriteCrateFillComposition(UObject* Target, UWB_CrateFillComposition* Composition);
+
+	/**
+	 * Assigns a composition (undoable): default of a crate Blueprint, override of a placed crate, override of one crate of a group Blueprint
+	 * (assembly), or level override of one crate of a placed group. Adds the Crate Fill (Group) component when missing. An incompatible
+	 * composition (other profile, profile changed, product changed) is refused and the current one stays. Save the Blueprint or the level after.
+	 * @param Target Crate Blueprint, placed crate, group Blueprint (BP_GRP_*) or placed group.
+	 * @param Crate Child Actor component of the crate in the group (Crate_01...); None for a crate.
+	 * @param Composition Composition to show; None shows no fill.
+	 */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|Crate Fill")
+	static FWB_CrateFillAssignmentState AssignCrateFillComposition(UObject* Target, FName Crate, UWB_CrateFillComposition* Composition);
+
+	/** Removes the override of a crate at the level of the target (placed crate, group Blueprint or placed group): it shows the inherited composition again (undoable). */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|Crate Fill")
+	static FWB_CrateFillAssignmentState ClearCrateFillOverride(UObject* Target, FName Crate);
+
+	/** Compositions of a crate or of every crate of a group: composition, source (Crate Blueprint, Placed crate, Group Blueprint, Level), override flag and diagnostic. Changes nothing. */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|Crate Fill")
+	static FWB_CrateFillAssignmentState GetCrateFillAssignments(UObject* Target);
 };

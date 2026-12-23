@@ -66,4 +66,6 @@ Toutes les valeurs de gameplay et de feel (vitesses, durées, distances, coûts,
 ## Docs
 - `WreckingBall_Uproject/Docs/Devis/` : devis des chantiers et bilans de lots (copies ; les originaux sont dans le projet claude.ai « Wrecking Ball - Alagaesia »).
 - `WreckingBall_Uproject/Docs/guide-ergonomie-blueprint.md` : règles de mise en page des Blueprints.
-- `WreckingBall_Uproject/CLAUDE.md` : consignes pour Claude Code.
+- `WreckingBall_Uproject/Agent.md` : consignes communes à tous les agents (profil local, règles du projet). Le profil et les préférences de chacun vont dans `Agent.local.md`, jamais commité.
+- `WreckingBall_Uproject/CLAUDE.md` : particularités de Claude Code.
+- `AGENTS.md` et `CLAUDE.md` à la racine : points d'entrée des agents, qui renvoient à `Agent.md`.
