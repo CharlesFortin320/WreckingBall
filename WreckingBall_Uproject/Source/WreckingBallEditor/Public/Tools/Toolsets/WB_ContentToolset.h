@@ -226,4 +226,36 @@ public:
 	/** Writes a seed into a crate fill recipe (undoable), to keep the arrangement found. Save the recipe after. */
 	UFUNCTION(meta = (AICallable), Category = "WB Tools|Crate Fill")
 	static FWB_ToolResult SetCrateFillRecipeSeed(UWB_CrateFillRecipe* Recipe, int32 Seed);
+
+	/**
+	 * Saves the crate fill preview shown on a crate as a new composition (devis remplissage-caisses, lot 3): DA_CrateFillComposition_<Name> in the
+	 * composition folder, written to disk. Refused when the name is taken. Returns the compositions of the crate and the saved asset.
+	 * @param Target The crate Blueprint or placed crate that shows the preview (GenerateCrateFillPreview first).
+	 * @param Name Name of the variant; the prefix DA_CrateFillComposition_ is added when missing.
+	 */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|Crate Fill")
+	static FWB_CrateFillAssignmentState SaveCrateFillComposition(UObject* Target, const FString& Name);
+
+	/** Replaces a saved composition (UWB_CrateFillComposition) by the preview shown on the crate (undoable, written to disk); every crate that shows it follows. */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|Crate Fill")
+	static FWB_CrateFillAssignmentState OverwriteCrateFillComposition(UObject* Target, UWB_CrateFillComposition* Composition);
+
+	/**
+	 * Assigns a composition (undoable): default of a crate Blueprint, override of a placed crate, override of one crate of a group Blueprint
+	 * (assembly), or level override of one crate of a placed group. Adds the Crate Fill (Group) component when missing. An incompatible
+	 * composition (other profile, profile changed, product changed) is refused and the current one stays. Save the Blueprint or the level after.
+	 * @param Target Crate Blueprint, placed crate, group Blueprint (BP_GRP_*) or placed group.
+	 * @param Crate Child Actor component of the crate in the group (Crate_01...); None for a crate.
+	 * @param Composition Composition to show; None shows no fill.
+	 */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|Crate Fill")
+	static FWB_CrateFillAssignmentState AssignCrateFillComposition(UObject* Target, FName Crate, UWB_CrateFillComposition* Composition);
+
+	/** Removes the override of a crate at the level of the target (placed crate, group Blueprint or placed group): it shows the inherited composition again (undoable). */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|Crate Fill")
+	static FWB_CrateFillAssignmentState ClearCrateFillOverride(UObject* Target, FName Crate);
+
+	/** Compositions of a crate or of every crate of a group: composition, source (Crate Blueprint, Placed crate, Group Blueprint, Level), override flag and diagnostic. Changes nothing. */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|Crate Fill")
+	static FWB_CrateFillAssignmentState GetCrateFillAssignments(UObject* Target);
 };

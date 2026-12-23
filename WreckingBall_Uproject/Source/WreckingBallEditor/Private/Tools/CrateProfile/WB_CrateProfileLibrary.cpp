@@ -16,6 +16,7 @@
 #include "IAssetTools.h"
 #include "Kismet2/BlueprintEditorUtils.h"
 #include "Misc/PackageName.h"
+#include "Tools/CrateFill/WB_CrateFillLibrary.h"
 #include "Tools/CrateProfile/WB_CrateProfile.h"
 #include "Tools/CrateProfile/WB_CrateProfileComponent.h"
 #include "Tools/Framework/WB_ToolIds.h"
@@ -231,8 +232,11 @@ namespace WBCrateProfile
 			const UWB_CrateProfileComponent* Component = UWB_CrateProfileLibrary::FindProfileComponent(Crate, &bInherited);
 			if (!Component)
 			{
-				State.Result = FWB_ToolResult::Make(EWB_ToolsStatus::Warning,
-					FString::Printf(TEXT("%s has no Crate Profile component: add one under the crate mesh (Components > Add > Crate Profile)."), *Crate->GetName()));
+				State.Result = UWB_CrateFillLibrary::IsCrateGroup(Crate)
+					? FWB_ToolResult::Make(EWB_ToolsStatus::Neutral,
+						FString::Printf(TEXT("%s is a group of crates: assign the compositions of its crates in the Composition section."), *Crate->GetName()))
+					: FWB_ToolResult::Make(EWB_ToolsStatus::Warning,
+						FString::Printf(TEXT("%s has no Crate Profile component: add one under the crate mesh (Components > Add > Crate Profile)."), *Crate->GetName()));
 				return State;
 			}
 			State.ComponentName = Component->GetName().Replace(TEXT("_GEN_VARIABLE"), TEXT(""));
@@ -607,7 +611,7 @@ UObject* UWB_CrateProfileLibrary::GetSelectedCrateTarget()
 		{
 			AActor* Actor = Cast<AActor>(*It);
 			UBlueprint* Crate = Actor ? UBlueprint::GetBlueprintFromClass(Actor->GetClass()) : nullptr;
-			if (Crate && FindProfileComponent(Crate))
+			if (Crate && (FindProfileComponent(Crate) || UWB_CrateFillLibrary::IsCrateGroup(Crate)))
 			{
 				return Actor;
 			}

@@ -8,6 +8,7 @@
 #include "Tools/Framework/SWB_ToolPanelBase.h"
 
 class SVerticalBox;
+class UWB_CrateFillComposition;
 class UWB_CrateFillRecipe;
 class UWB_CrateFillSettings;
 struct FPropertyChangedEvent;
@@ -17,6 +18,7 @@ struct FPropertyChangedEvent;
  * its shared profile, the corners and the diagnostic. Create or assign the profile of the model here; move the corners with the handles of
  * the Crate Profile component in the crate Blueprint viewport. The panel follows every change of the profile (handles, undo).
  * Generator section (lot 2): a recipe, crate fill settings and a seed give a fill previewed on the crate (Blueprint viewport or placed crate).
+ * Composition section (lot 3): save the preview as a named composition, assign it to the crate or to one crate of a group, clear an override.
  */
 class SWB_CrateProfilePanel : public SWB_ToolPanelBase
 {
@@ -38,6 +40,10 @@ private:
 	TSharedRef<SWidget> MakeGenerator();
 	/** Generates the fill preview with the current recipe, settings and seed. */
 	void Generate();
+	TSharedRef<SWidget> MakeComposition();
+	void RebuildCompositionDetails();
+	/** Takes the recipe, settings and seed of the chosen composition, then generates them on the crate. */
+	void Regenerate();
 	UBlueprint* GetCrate() const;
 	UWB_CrateProfile* GetProfile() const;
 
@@ -54,4 +60,11 @@ private:
 	bool bShowBedCollision = true;
 	FWB_CrateFillReport FillReport;
 	TSharedPtr<SVerticalBox> FillDetails;
+
+	/** Composition: name of a new variant, composition chosen, crate chosen in a group, and the compositions of the target. */
+	FString CompositionName;
+	TWeakObjectPtr<UWB_CrateFillComposition> Composition;
+	FName SelectedCrate;
+	FWB_CrateFillAssignmentState Assignments;
+	TSharedPtr<SVerticalBox> CompositionDetails;
 };

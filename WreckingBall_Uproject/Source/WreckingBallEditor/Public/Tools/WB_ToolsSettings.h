@@ -248,6 +248,14 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Crate Fill")
 	TSoftObjectPtr<UWB_CrateFillSettings> CrateFillDefaultSettings;
 
+	/** Folder of the compositions saved by the generator (DA_CrateFillComposition_*). Empty: saving a composition is refused with a warning. */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Fill", meta = (ContentDir))
+	FDirectoryPath CrateFillCompositionFolder;
+
+	/** Start of the name of a saved composition (DA_CrateFillComposition_), followed by the name of the variant. */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Fill")
+	FString CrateFillCompositionPrefix = TEXT("DA_CrateFillComposition_");
+
 	/** Tries to find a free spot for each free object before it is counted as refused. Higher fills tighter crates but takes longer. */
 	UPROPERTY(Config, EditAnywhere, Category = "Crate Fill|Generation", meta = (ClampMin = "1", ClampMax = "500"))
 	int32 CrateFillMaxAttempts = 40;

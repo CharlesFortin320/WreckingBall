@@ -1,6 +1,7 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #include "Tools/Toolsets/WB_ContentToolset.h"
+#include "Tools/CrateFill/WB_CrateFillComposition.h"
 #include "Tools/CrateFill/WB_CrateFillRecipe.h"
 #include "Tools/CrateFill/WB_CrateFillSettings.h"
 #include "Tools/CrateProfile/WB_CrateProfile.h"
@@ -165,4 +166,29 @@ FWB_CrateFillReport UWB_ContentToolset::GetCrateFillPreview(UObject* Target)
 FWB_ToolResult UWB_ContentToolset::SetCrateFillRecipeSeed(UWB_CrateFillRecipe* Recipe, int32 Seed)
 {
 	return UWB_CrateFillLibrary::SetCrateFillRecipeSeed(Recipe, Seed);
+}
+
+FWB_CrateFillAssignmentState UWB_ContentToolset::SaveCrateFillComposition(UObject* Target, const FString& Name)
+{
+	return UWB_CrateFillLibrary::SaveCrateFillComposition(Target, Name);
+}
+
+FWB_CrateFillAssignmentState UWB_ContentToolset::OverwriteCrateFillComposition(UObject* Target, UWB_CrateFillComposition* Composition)
+{
+	return UWB_CrateFillLibrary::OverwriteCrateFillComposition(Target, Composition);
+}
+
+FWB_CrateFillAssignmentState UWB_ContentToolset::AssignCrateFillComposition(UObject* Target, FName Crate, UWB_CrateFillComposition* Composition)
+{
+	return UWB_CrateFillLibrary::AssignCrateFillComposition(Target, Crate, Composition);
+}
+
+FWB_CrateFillAssignmentState UWB_ContentToolset::ClearCrateFillOverride(UObject* Target, FName Crate)
+{
+	return UWB_CrateFillLibrary::ClearCrateFillOverride(Target, Crate);
+}
+
+FWB_CrateFillAssignmentState UWB_ContentToolset::GetCrateFillAssignments(UObject* Target)
+{
+	return UWB_CrateFillLibrary::GetCrateFillAssignments(Target);
 }

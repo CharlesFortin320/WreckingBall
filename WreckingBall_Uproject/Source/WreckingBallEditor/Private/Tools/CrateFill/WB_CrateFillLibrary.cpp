@@ -2,7 +2,9 @@
 
 #include "Tools/CrateFill/WB_CrateFillLibrary.h"
 
+#include "AssetToolsModule.h"
 #include "BlueprintEditor.h"
+#include "Components/ChildActorComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/LineBatchComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -13,6 +15,14 @@
 #include "Engine/SimpleConstructionScript.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "FileHelpers.h"
+#include "IAssetTools.h"
+#include "Kismet2/BlueprintEditorUtils.h"
+#include "Kismet2/KismetEditorUtilities.h"
+#include "Misc/PackageName.h"
+#include "Tools/CrateFill/WB_CrateFillComponent.h"
+#include "Tools/CrateFill/WB_CrateFillComposition.h"
+#include "Tools/CrateFill/WB_CrateFillGroupComponent.h"
 #include "Impact/Profile/WB_PhysicsProfile.h"
 #include "Misc/ScopeExit.h"
 #include "PhysicsEngine/BodySetup.h"
@@ -484,6 +494,7 @@ namespace WBCrateFill
 		Placement.Mesh = Product.Mesh;
 		Placement.ActorTransform = ActorTransform;
 		Placement.MeshTransform = Product.MeshToActor * ActorTransform;
+		Placement.Materials = Product.Materials;
 		return Placement;
 	}
 
@@ -659,6 +670,11 @@ namespace WBCrateFill
 			}
 		}
 		LastReports().Remove(Crate);
+		// The saved composition of the crate shows again.
+		if (UWB_CrateFillComponent* Fill = Crate->FindComponentByClass<UWB_CrateFillComponent>())
+		{
+			Fill->SetHiddenForPreview(false);
+		}
 		return bRemoved;
 	}
 
@@ -1024,6 +1040,12 @@ FWB_CrateFillReport UWB_CrateFillLibrary::GenerateCrateFillPreview(UObject* Targ
 	FRandomStream Stream(Report.Seed);
 
 	RemovePreview(Crate);
+	Report.Settings = FSoftObjectPath(Settings);
+	// The saved composition of the crate would overlap the preview: hidden until the preview is removed.
+	if (UWB_CrateFillComponent* Fill = Crate->FindComponentByClass<UWB_CrateFillComponent>())
+	{
+		Fill->SetHiddenForPreview(true);
+	}
 
 	// Bed and its collision.
 	Report.BedHeight = FMath::Clamp(Recipe->BedHeight, 0.f, Profile->MaxFillHeight);
@@ -1143,6 +1165,837 @@ FWB_ToolResult UWB_CrateFillLibrary::SetCrateFillRecipeSeed(UWB_CrateFillRecipe*
 	}
 	FWB_ToolsEditorUtils::Report(WBToolIds::CrateProfile, Result);
 	return Result;
+}
+
+// ---- Compositions and assignment (devis remplissage-caisses, lot 3) ----
+
+namespace WBCrateFill
+{
+	/** Version of the generator written into the saved compositions. Raise it when the same inputs would give another fill. */
+	constexpr int32 GeneratorVersion = 1;
+
+	enum class ETargetKind : uint8 { None, CrateBlueprint, PlacedCrate, GroupBlueprint, PlacedGroup };
+
+	/** What a target of the Composition section points at. */
+	struct FTarget
+	{
+		ETargetKind Kind = ETargetKind::None;
+		/** Crate Blueprint, or group Blueprint. */
+		UBlueprint* Blueprint = nullptr;
+		/** Placed crate or placed group. */
+		AActor* Actor = nullptr;
+		/** Crate of the group when a crate inside a placed group was chosen. */
+		FName Crate;
+
+		bool IsGroup() const { return Kind == ETargetKind::GroupBlueprint || Kind == ETargetKind::PlacedGroup; }
+		bool IsPlaced() const { return Kind == ETargetKind::PlacedCrate || Kind == ETargetKind::PlacedGroup; }
+	};
+
+	/** One crate of a group: its Child Actor component and its crate Blueprint. */
+	struct FSlot
+	{
+		FName Name;
+		UBlueprint* Crate = nullptr;
+	};
+
+	UBlueprint* BlueprintOf(const UObject* Target)
+	{
+		if (const UBlueprint* Blueprint = Cast<UBlueprint>(Target))
+		{
+			return const_cast<UBlueprint*>(Blueprint);
+		}
+		if (const AActor* Actor = Cast<AActor>(Target))
+		{
+			return UBlueprint::GetBlueprintFromClass(Actor->GetClass());
+		}
+		if (const UClass* Class = Cast<UClass>(Target))
+		{
+			return UBlueprint::GetBlueprintFromClass(Class);
+		}
+		return nullptr;
+	}
+
+	/** First component template of a class in the construction script of a Blueprint or of its parents. */
+	template <typename T>
+	T* FindTemplate(const UBlueprint* Blueprint, USCS_Node** OutNode = nullptr, bool* bOutInherited = nullptr)
+	{
+		for (const UBlueprint* Level = Blueprint; Level; Level = UBlueprint::GetBlueprintFromClass(Level->ParentClass))
+		{
+			if (!Level->SimpleConstructionScript)
+			{
+				continue;
+			}
+			for (USCS_Node* Node : Level->SimpleConstructionScript->GetAllNodes())
+			{
+				if (T* Template = Cast<T>(Node->ComponentTemplate))
+				{
+					if (OutNode)
+					{
+						*OutNode = Node;
+					}
+					if (bOutInherited)
+					{
+						*bOutInherited = Level != Blueprint;
+					}
+					return Template;
+				}
+			}
+		}
+		return nullptr;
+	}
+
+	bool IsCrate(const UBlueprint* Blueprint)
+	{
+		return Blueprint && FindTemplate<UWB_CrateProfileComponent>(Blueprint) != nullptr;
+	}
+
+	/** Crates of a group Blueprint, in the order of its construction script. */
+	TArray<FSlot> GetSlots(const UBlueprint* Group)
+	{
+		TArray<FSlot> Slots;
+		for (const UBlueprint* Level = Group; Level; Level = UBlueprint::GetBlueprintFromClass(Level->ParentClass))
+		{
+			if (!Level->SimpleConstructionScript)
+			{
+				continue;
+			}
+			for (USCS_Node* Node : Level->SimpleConstructionScript->GetAllNodes())
+			{
+				const UChildActorComponent* Slot = Cast<UChildActorComponent>(Node->ComponentTemplate);
+				UBlueprint* Crate = Slot ? UBlueprint::GetBlueprintFromClass(Slot->GetChildActorClass()) : nullptr;
+				if (IsCrate(Crate))
+				{
+					Slots.Add({Node->GetVariableName(), Crate});
+				}
+			}
+		}
+		return Slots;
+	}
+
+	UWB_CrateProfile* CrateProfileOf(const UBlueprint* Crate)
+	{
+		const UWB_CrateProfileComponent* Frame = Crate ? FindTemplate<UWB_CrateProfileComponent>(Crate) : nullptr;
+		return Frame ? Frame->Profile.Get() : nullptr;
+	}
+
+	bool ResolveTarget(UObject* Object, FTarget& Out, FString& OutError)
+	{
+		Out = FTarget();
+		if (AActor* Actor = Cast<AActor>(Object))
+		{
+			if (Actor->GetWorld() && Actor->GetWorld()->IsGameWorld())
+			{
+				OutError = TEXT("stop Play In Editor, then choose the crate of the editor.");
+				return false;
+			}
+			// A crate inside a placed group: its group holds the override.
+			if (const UChildActorComponent* Slot = Cast<UChildActorComponent>(Actor->GetParentComponent()))
+			{
+				if (AActor* Group = Slot->GetOwner())
+				{
+					Out.Crate = Slot->GetFName();
+					Actor = Group;
+				}
+			}
+			Out.Actor = Actor;
+		}
+		Out.Blueprint = BlueprintOf(Out.Actor ? Out.Actor : Object);
+		if (IsCrate(Out.Blueprint))
+		{
+			Out.Kind = Out.Actor ? ETargetKind::PlacedCrate : ETargetKind::CrateBlueprint;
+		}
+		else if (UWB_CrateFillLibrary::IsCrateGroup(Out.Blueprint))
+		{
+			Out.Kind = Out.Actor ? ETargetKind::PlacedGroup : ETargetKind::GroupBlueprint;
+		}
+		else
+		{
+			OutError = TEXT("choose a crate Blueprint, a placed crate, a group of crates or a placed group.");
+			return false;
+		}
+		return true;
+	}
+
+	/** Correction when the Crate Fill component of a crate Blueprint is missing or is not on the frame of the Crate Profile component. */
+	FString GetFrameDiagnostic(const UBlueprint* Crate)
+	{
+		const UWB_CrateFillComponent* Fill = FindTemplate<UWB_CrateFillComponent>(Crate);
+		if (!Fill)
+		{
+			return FString::Printf(TEXT("%s has no Crate Fill component yet: Assign adds it."), *Crate->GetName());
+		}
+		const UWB_CrateProfileComponent* Frame = FindTemplate<UWB_CrateProfileComponent>(Crate);
+		if (Frame && !Fill->GetRelativeTransform().Equals(Frame->GetRelativeTransform(), KINDA_SMALL_NUMBER))
+		{
+			return FString::Printf(TEXT("the Crate Fill component of %s is not on the Crate Profile component: Assign puts it back."), *Crate->GetName());
+		}
+		return FString();
+	}
+
+	FWB_CrateFillAssignment MakeRow(FName Crate, const UBlueprint* CrateBlueprint, const UWB_CrateFillComposition* Composition, const TCHAR* Source,
+		bool bOverride)
+	{
+		FWB_CrateFillAssignment Row;
+		Row.Crate = Crate;
+		Row.CrateBlueprint = FSoftObjectPath(CrateBlueprint);
+		Row.Composition = FSoftObjectPath(Composition);
+		Row.Source = Composition || bOverride ? Source : TEXT("None");
+		Row.bOverride = bOverride;
+		Row.Diagnostic = GetFrameDiagnostic(CrateBlueprint);
+		if (Row.Diagnostic.IsEmpty())
+		{
+			Row.Diagnostic = UWB_CrateFillLibrary::GetCompositionDiagnostic(Composition, CrateProfileOf(CrateBlueprint));
+		}
+		return Row;
+	}
+
+	const FWB_CrateFillOverride* FindEntry(const TArray<FWB_CrateFillOverride>& Overrides, FName Crate)
+	{
+		return Overrides.FindByPredicate([Crate](const FWB_CrateFillOverride& Entry) { return Entry.Crate == Crate; });
+	}
+
+	/** Reads the compositions of a target with a silent result. */
+	FWB_CrateFillAssignmentState ReadAssignments(const FTarget& Target)
+	{
+		FWB_CrateFillAssignmentState State;
+		State.Target = Target.Actor ? FSoftObjectPath(Target.Actor) : FSoftObjectPath(Target.Blueprint);
+		State.bGroup = Target.IsGroup();
+		State.bPlaced = Target.IsPlaced();
+		switch (Target.Kind)
+		{
+		case ETargetKind::CrateBlueprint:
+		{
+			const UWB_CrateFillComponent* Fill = FindTemplate<UWB_CrateFillComponent>(Target.Blueprint);
+			State.Crates.Add(MakeRow(NAME_None, Target.Blueprint, Fill ? Fill->Composition.Get() : nullptr, TEXT("Crate Blueprint"), false));
+			break;
+		}
+		case ETargetKind::PlacedCrate:
+		{
+			const UWB_CrateFillComponent* Fill = Target.Actor->FindComponentByClass<UWB_CrateFillComponent>();
+			const UWB_CrateFillComponent* Inherited = Fill ? Cast<UWB_CrateFillComponent>(Fill->GetArchetype()) : nullptr;
+			const bool bOverride = Fill && Inherited && Fill->Composition != Inherited->Composition;
+			State.Crates.Add(MakeRow(NAME_None, Target.Blueprint, Fill ? Fill->Composition.Get() : nullptr,
+				bOverride ? TEXT("Placed crate") : TEXT("Crate Blueprint"), bOverride));
+			break;
+		}
+		case ETargetKind::GroupBlueprint:
+		case ETargetKind::PlacedGroup:
+		{
+			const UWB_CrateFillGroupComponent* Group = Target.Actor
+				? Target.Actor->FindComponentByClass<UWB_CrateFillGroupComponent>()
+				: FindTemplate<UWB_CrateFillGroupComponent>(Target.Blueprint);
+			for (const FSlot& Slot : GetSlots(Target.Blueprint))
+			{
+				const FWB_CrateFillOverride* Level = Group && Target.Actor ? FindEntry(Group->LevelOverrides, Slot.Name) : nullptr;
+				const FWB_CrateFillOverride* Assembly = Group ? FindEntry(Group->AssemblyOverrides, Slot.Name) : nullptr;
+				if (Level)
+				{
+					State.Crates.Add(MakeRow(Slot.Name, Slot.Crate, Level->Composition, TEXT("Level"), true));
+				}
+				else if (Assembly)
+				{
+					State.Crates.Add(MakeRow(Slot.Name, Slot.Crate, Assembly->Composition, TEXT("Group Blueprint"), !Target.Actor));
+				}
+				else
+				{
+					const UWB_CrateFillComponent* Fill = FindTemplate<UWB_CrateFillComponent>(Slot.Crate);
+					State.Crates.Add(MakeRow(Slot.Name, Slot.Crate, Fill ? Fill->Composition.Get() : nullptr, TEXT("Crate Blueprint"), false));
+				}
+			}
+			break;
+		}
+		default:
+			break;
+		}
+
+		int32 Problems = 0;
+		for (const FWB_CrateFillAssignment& Row : State.Crates)
+		{
+			if (!Row.Diagnostic.IsEmpty())
+			{
+				++Problems;
+				State.Result.AddWarning(FString::Printf(TEXT("%s: %s"), Row.Crate.IsNone() ? *Row.CrateBlueprint.GetAssetName() : *Row.Crate.ToString(),
+					*Row.Diagnostic), Row.CrateBlueprint);
+			}
+		}
+		FString Name = Target.Actor ? Target.Actor->GetActorLabel() : Target.Blueprint->GetName();
+		State.Result.Status = Problems > 0 ? EWB_ToolsStatus::Warning : EWB_ToolsStatus::Success;
+		if (State.bGroup)
+		{
+			State.Result.Summary = FString::Printf(TEXT("%s: %d crate(s), %d to check."), *Name, State.Crates.Num(), Problems);
+		}
+		else
+		{
+			const FWB_CrateFillAssignment& Row = State.Crates[0];
+			State.Result.Summary = FString::Printf(TEXT("%s: composition %s (%s)%s."), *Name,
+				Row.Composition.IsNull() ? TEXT("none") : *Row.Composition.GetAssetName(), *Row.Source, Problems > 0 ? TEXT(", to check") : TEXT(""));
+		}
+		return State;
+	}
+
+	FWB_CrateFillAssignmentState FinishState(FWB_CrateFillAssignmentState State)
+	{
+		FWB_ToolsEditorUtils::Report(WBToolIds::CrateProfile, State.Result);
+		return State;
+	}
+
+	FWB_CrateFillAssignmentState FailState(const FString& Why)
+	{
+		FWB_CrateFillAssignmentState State;
+		State.Result = FWB_ToolResult::Make(EWB_ToolsStatus::Error, TEXT("Not applied: ") + Why);
+		return FinishState(State);
+	}
+
+	/** Copies a preview into a composition. */
+	void WriteComposition(UWB_CrateFillComposition* Composition, const FWB_CrateFillReport& Preview)
+	{
+		Composition->BedHeight = Preview.BedHeight;
+		Composition->Bed = Preview.Bed;
+		Composition->BedCollisionCorners = Preview.BedCollisionCorners;
+		Composition->FreeObjects = Preview.FreeObjects;
+		Composition->Profile = TSoftObjectPtr<UWB_CrateProfile>(Preview.Profile);
+		Composition->ProfileRevision = Preview.ProfileRevision;
+		Composition->Recipe = TSoftObjectPtr<UWB_CrateFillRecipe>(Preview.Recipe);
+		Composition->Settings = TSoftObjectPtr<UWB_CrateFillSettings>(Preview.Settings);
+		Composition->Seed = Preview.Seed;
+		Composition->GeneratorVersion = GeneratorVersion;
+	}
+
+	/** Every crate of the editor that shows the composition builds its fill again. */
+	void RebuildShowing(const UWB_CrateFillComposition* Composition)
+	{
+		for (TObjectIterator<UWB_CrateFillComponent> It; It; ++It)
+		{
+			if (!It->IsTemplate() && It->IsRegistered() && It->GetEffectiveComposition() == Composition)
+			{
+				It->RebuildFill();
+			}
+		}
+	}
+
+	/** Copies the parent of a construction script node onto another node of another script (inherited or native parent). */
+	void CopyParent(USCS_Node* Node, const USCS_Node* From)
+	{
+		Node->ParentComponentOrVariableName = From->ParentComponentOrVariableName;
+		Node->ParentComponentOwnerClassName = From->ParentComponentOwnerClassName;
+		Node->bIsParentComponentNative = From->bIsParentComponentNative;
+	}
+
+	/**
+	 * Crate Fill component of a crate Blueprint, added when missing on the transform of the Crate Profile component (same parent), and put
+	 * back on it when it moved. The Blueprint is compiled when its components change, so the placed crates get them.
+	 */
+	UWB_CrateFillComponent* EnsureFillComponent(UBlueprint* Crate, FString& OutAdded, FString& OutError)
+	{
+		USCS_Node* FrameNode = nullptr;
+		bool bFrameInherited = false;
+		const UWB_CrateProfileComponent* Frame = FindTemplate<UWB_CrateProfileComponent>(Crate, &FrameNode, &bFrameInherited);
+		if (!Frame)
+		{
+			OutError = FString::Printf(TEXT("%s has no Crate Profile component."), *Crate->GetName());
+			return nullptr;
+		}
+		bool bInherited = false;
+		UWB_CrateFillComponent* Fill = FindTemplate<UWB_CrateFillComponent>(Crate, nullptr, &bInherited);
+		if (Fill && bInherited)
+		{
+			OutError = FString::Printf(TEXT("the Crate Fill component of %s comes from its parent Blueprint: assign the composition there."), *Crate->GetName());
+			return nullptr;
+		}
+		bool bCompile = false;
+		if (!Fill)
+		{
+			USimpleConstructionScript* SCS = Crate->SimpleConstructionScript;
+			if (!SCS)
+			{
+				OutError = FString::Printf(TEXT("%s has no construction script."), *Crate->GetName());
+				return nullptr;
+			}
+			Crate->Modify();
+			SCS->Modify();
+			USCS_Node* Node = SCS->CreateNode(UWB_CrateFillComponent::StaticClass(), TEXT("CrateFill"));
+			const USimpleConstructionScript* FrameSCS = FrameNode->GetSCS();
+			USCS_Node* Parent = FrameSCS ? FrameSCS->FindParentNode(FrameNode) : nullptr;
+			if (Parent && !bFrameInherited)
+			{
+				Parent->Modify();
+				Parent->AddChildNode(Node);
+			}
+			else
+			{
+				// The Crate Profile component hangs under an inherited or native component: the same parent is named.
+				if (Parent)
+				{
+					Node->SetParent(Parent);
+				}
+				else
+				{
+					CopyParent(Node, FrameNode);
+				}
+				SCS->AddNode(Node);
+			}
+			Fill = CastChecked<UWB_CrateFillComponent>(Node->ComponentTemplate);
+			OutAdded += FString::Printf(TEXT("Crate Fill component added to %s. "), *Crate->GetName());
+			bCompile = true;
+		}
+		if (!Fill->GetRelativeTransform().Equals(Frame->GetRelativeTransform(), KINDA_SMALL_NUMBER))
+		{
+			Fill->Modify();
+			Fill->SetRelativeLocation_Direct(Frame->GetRelativeLocation());
+			Fill->SetRelativeRotation_Direct(Frame->GetRelativeRotation());
+			Fill->SetRelativeScale3D_Direct(Frame->GetRelativeScale3D());
+			bCompile = true;
+		}
+		if (bCompile)
+		{
+			FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Crate);
+			FKismetEditorUtilities::CompileBlueprint(Crate);
+		}
+		return Fill;
+	}
+
+	/** Crate Fill Group component of a group Blueprint, added when missing (the Blueprint is then compiled). */
+	UWB_CrateFillGroupComponent* EnsureGroupComponent(UBlueprint* Group, FString& OutAdded, FString& OutError)
+	{
+		bool bInherited = false;
+		if (UWB_CrateFillGroupComponent* Existing = FindTemplate<UWB_CrateFillGroupComponent>(Group, nullptr, &bInherited))
+		{
+			if (bInherited)
+			{
+				OutError = FString::Printf(TEXT("the Crate Fill Group component of %s comes from its parent Blueprint: assign there."), *Group->GetName());
+				return nullptr;
+			}
+			return Existing;
+		}
+		USimpleConstructionScript* SCS = Group->SimpleConstructionScript;
+		if (!SCS)
+		{
+			OutError = FString::Printf(TEXT("%s has no construction script."), *Group->GetName());
+			return nullptr;
+		}
+		Group->Modify();
+		SCS->Modify();
+		USCS_Node* Node = SCS->CreateNode(UWB_CrateFillGroupComponent::StaticClass(), TEXT("CrateFillGroup"));
+		SCS->AddNode(Node);
+		FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Group);
+		FKismetEditorUtilities::CompileBlueprint(Group);
+		OutAdded += FString::Printf(TEXT("Crate Fill Group component added to %s. "), *Group->GetName());
+		return CastChecked<UWB_CrateFillGroupComponent>(Node->ComponentTemplate);
+	}
+
+	/** Sets (or, with bRemove, removes) the entry of a crate; returns true when the list changed. */
+	bool SetEntry(TArray<FWB_CrateFillOverride>& Overrides, FName Crate, UWB_CrateFillComposition* Composition, bool bRemove)
+	{
+		const int32 Index = Overrides.IndexOfByPredicate([Crate](const FWB_CrateFillOverride& Entry) { return Entry.Crate == Crate; });
+		if (bRemove)
+		{
+			if (Index == INDEX_NONE)
+			{
+				return false;
+			}
+			Overrides.RemoveAt(Index);
+			return true;
+		}
+		if (Index != INDEX_NONE)
+		{
+			if (Overrides[Index].Composition == Composition)
+			{
+				return false;
+			}
+			Overrides[Index].Composition = Composition;
+			return true;
+		}
+		FWB_CrateFillOverride& Entry = Overrides.AddDefaulted_GetRef();
+		Entry.Crate = Crate;
+		Entry.Composition = Composition;
+		return true;
+	}
+
+	/** Writes the overrides of a group Blueprint (assembly) on its template and on every placed group, which rebuild their crates. */
+	bool SetAssemblyEntry(UBlueprint* Group, UWB_CrateFillGroupComponent* Template, FName Crate, UWB_CrateFillComposition* Composition, bool bRemove)
+	{
+		TArray<FWB_CrateFillOverride> Overrides = Template->AssemblyOverrides;
+		if (!SetEntry(Overrides, Crate, Composition, bRemove))
+		{
+			return false;
+		}
+		TArray<UObject*> Instances;
+		Template->GetArchetypeInstances(Instances);
+		Template->Modify();
+		Template->AssemblyOverrides = Overrides;
+		for (UObject* Instance : Instances)
+		{
+			if (UWB_CrateFillGroupComponent* Placed = Cast<UWB_CrateFillGroupComponent>(Instance))
+			{
+				Placed->Modify();
+				Placed->AssemblyOverrides = Overrides;
+				Placed->RefreshCrates();
+			}
+		}
+		FBlueprintEditorUtils::MarkBlueprintAsModified(Group);
+		return true;
+	}
+
+	/** Writes the default composition of a crate Blueprint; the placed crates that did not override it follow. */
+	bool SetCrateDefault(UBlueprint* Crate, UWB_CrateFillComponent* Template, UWB_CrateFillComposition* Composition)
+	{
+		UWB_CrateFillComposition* Previous = Template->Composition;
+		if (Previous == Composition)
+		{
+			return false;
+		}
+		TArray<UObject*> Instances;
+		Template->GetArchetypeInstances(Instances);
+		Template->Modify();
+		Template->Composition = Composition;
+		for (UObject* Instance : Instances)
+		{
+			UWB_CrateFillComponent* Placed = Cast<UWB_CrateFillComponent>(Instance);
+			if (Placed && Placed->Composition == Previous)
+			{
+				Placed->Modify();
+				Placed->Composition = Composition;
+				Placed->RebuildFill();
+			}
+		}
+		FBlueprintEditorUtils::MarkBlueprintAsModified(Crate);
+		return true;
+	}
+
+	/** Assigns (or, with bClear, removes the override of) one crate of a target. */
+	FWB_CrateFillAssignmentState ChangeAssignment(UObject* Object, FName Crate, UWB_CrateFillComposition* Composition, bool bClear)
+	{
+		FTarget Target;
+		FString Error;
+		if (!ResolveTarget(Object, Target, Error))
+		{
+			return FailState(Error);
+		}
+		if (Crate.IsNone())
+		{
+			Crate = Target.Crate;
+		}
+		UBlueprint* CrateBlueprint = Target.Blueprint;
+		if (Target.IsGroup())
+		{
+			const TArray<FSlot> Slots = GetSlots(Target.Blueprint);
+			const FSlot* Slot = Slots.FindByPredicate([Crate](const FSlot& Candidate) { return Candidate.Name == Crate; });
+			if (!Slot)
+			{
+				TArray<FString> Names;
+				for (const FSlot& Candidate : Slots)
+				{
+					Names.Add(Candidate.Name.ToString());
+				}
+				return FailState(FString::Printf(TEXT("%s has no crate named %s: give one of %s."), *Target.Blueprint->GetName(), *Crate.ToString(),
+					*FString::Join(Names, TEXT(", "))));
+			}
+			CrateBlueprint = Slot->Crate;
+		}
+		if (bClear && Target.Kind == ETargetKind::CrateBlueprint)
+		{
+			return FailState(TEXT("a crate Blueprint inherits no composition: assign None to show no fill."));
+		}
+		if (!bClear)
+		{
+			const FString Diagnostic = UWB_CrateFillLibrary::GetCompositionDiagnostic(Composition, CrateProfileOf(CrateBlueprint));
+			if (!Diagnostic.IsEmpty())
+			{
+				return FailState(FString::Printf(TEXT("%s keeps its composition: %s"), *CrateBlueprint->GetName(), *Diagnostic));
+			}
+		}
+
+		const FSoftObjectPath ActorPath(Target.Actor);
+		FString Added;
+		bool bChanged = false;
+		{
+			FScopedToolTransaction Transaction(WBToolIds::CrateProfile,
+				bClear ? LOCTEXT("ClearOverride", "Clear Override") : LOCTEXT("AssignComposition", "Assign Composition"));
+			UWB_CrateFillComponent* FillTemplate = EnsureFillComponent(CrateBlueprint, Added, Error);
+			if (!FillTemplate)
+			{
+				Transaction.Cancel();
+				return FailState(Error);
+			}
+			// A compiled Blueprint replaces its placed actors: read the actor again.
+			AActor* Actor = Cast<AActor>(ActorPath.ResolveObject());
+			switch (Target.Kind)
+			{
+			case ETargetKind::CrateBlueprint:
+				bChanged = SetCrateDefault(CrateBlueprint, FillTemplate, Composition);
+				break;
+			case ETargetKind::PlacedCrate:
+			{
+				UWB_CrateFillComponent* Fill = Actor ? Actor->FindComponentByClass<UWB_CrateFillComponent>() : nullptr;
+				if (!Fill)
+				{
+					Transaction.Cancel();
+					return FailState(TEXT("the placed crate has no Crate Fill component: save and reload the level, then try again."));
+				}
+				const UWB_CrateFillComponent* Inherited = Cast<UWB_CrateFillComponent>(Fill->GetArchetype());
+				UWB_CrateFillComposition* Value = bClear ? (Inherited ? Inherited->Composition.Get() : nullptr) : Composition;
+				if (Fill->Composition != Value)
+				{
+					Actor->Modify();
+					Fill->Modify();
+					Fill->Composition = Value;
+					Fill->RebuildFill();
+					bChanged = true;
+				}
+				break;
+			}
+			case ETargetKind::GroupBlueprint:
+			{
+				UWB_CrateFillGroupComponent* Group = bClear ? FindTemplate<UWB_CrateFillGroupComponent>(Target.Blueprint)
+					: EnsureGroupComponent(Target.Blueprint, Added, Error);
+				if (!Group && !bClear)
+				{
+					Transaction.Cancel();
+					return FailState(Error);
+				}
+				bChanged = Group && SetAssemblyEntry(Target.Blueprint, Group, Crate, Composition, bClear);
+				break;
+			}
+			case ETargetKind::PlacedGroup:
+			{
+				if (!bClear && !EnsureGroupComponent(Target.Blueprint, Added, Error))
+				{
+					Transaction.Cancel();
+					return FailState(Error);
+				}
+				Actor = Cast<AActor>(ActorPath.ResolveObject());
+				UWB_CrateFillGroupComponent* Group = Actor ? Actor->FindComponentByClass<UWB_CrateFillGroupComponent>() : nullptr;
+				if (Group)
+				{
+					TArray<FWB_CrateFillOverride> Overrides = Group->LevelOverrides;
+					if (SetEntry(Overrides, Crate, Composition, bClear))
+					{
+						Actor->Modify();
+						Group->Modify();
+						Group->LevelOverrides = Overrides;
+						Group->RefreshCrates();
+						bChanged = true;
+					}
+				}
+				else if (!bClear)
+				{
+					Transaction.Cancel();
+					return FailState(TEXT("the placed group has no Crate Fill Group component: save and reload the level, then try again."));
+				}
+				break;
+			}
+			default:
+				break;
+			}
+			if (!bChanged && Added.IsEmpty())
+			{
+				Transaction.Cancel();
+			}
+		}
+
+		FTarget Fresh = Target;
+		if (Target.Actor)
+		{
+			Fresh.Actor = Cast<AActor>(ActorPath.ResolveObject());
+			if (!Fresh.Actor)
+			{
+				return FailState(TEXT("the placed actor was replaced while its Blueprint compiled: choose it again."));
+			}
+		}
+		FWB_CrateFillAssignmentState State = ReadAssignments(Fresh);
+		const FString Where = Crate.IsNone() ? CrateBlueprint->GetName() : Crate.ToString();
+		const FString Save = Target.IsPlaced() ? FString(TEXT("save the level")) : FString::Printf(TEXT("save %s"), *Target.Blueprint->GetName());
+		if (!bChanged)
+		{
+			State.Result.Summary = FString::Printf(TEXT("%s%s: nothing to change (%s)."), *Added, *Where,
+				bClear ? TEXT("no override here") : TEXT("already assigned"));
+			State.Result.Status = Added.IsEmpty() ? EWB_ToolsStatus::Neutral : EWB_ToolsStatus::Success;
+		}
+		else
+		{
+			State.Result.Summary = bClear
+				? FString::Printf(TEXT("%sOverride of %s removed: it shows the inherited composition again. Undoable; %s."), *Added, *Where, *Save)
+				: FString::Printf(TEXT("%s%s assigned to %s. Undoable; %s."), *Added, Composition ? *Composition->GetName() : TEXT("No composition"),
+					*Where, *Save);
+			if (State.Result.Status != EWB_ToolsStatus::Warning)
+			{
+				State.Result.Status = EWB_ToolsStatus::Success;
+			}
+		}
+		return FinishState(State);
+	}
+}
+
+bool UWB_CrateFillLibrary::IsCrateGroup(const UBlueprint* Blueprint)
+{
+	return Blueprint && !WBCrateFill::IsCrate(Blueprint) && !WBCrateFill::GetSlots(Blueprint).IsEmpty();
+}
+
+FString UWB_CrateFillLibrary::GetCompositionDiagnostic(const UWB_CrateFillComposition* Composition, const UWB_CrateProfile* CrateProfile)
+{
+	if (!Composition)
+	{
+		return FString();
+	}
+	const UWB_CrateProfile* MadeFor = Composition->Profile.LoadSynchronous();
+	if (!MadeFor)
+	{
+		return FString::Printf(TEXT("%s names no crate profile: save it again from a preview."), *Composition->GetName());
+	}
+	if (!CrateProfile)
+	{
+		return TEXT("the crate has no crate profile: assign the profile of its model first.");
+	}
+	if (MadeFor != CrateProfile)
+	{
+		return FString::Printf(TEXT("%s was made for %s, the crate uses %s: save a composition on this crate model."), *Composition->GetName(),
+			*MadeFor->GetName(), *CrateProfile->GetName());
+	}
+	if (Composition->ProfileRevision != CrateProfile->GetProfileRevision())
+	{
+		return FString::Printf(TEXT("%s changed since %s was saved: Regenerate, check the preview, then Overwrite."), *CrateProfile->GetName(),
+			*Composition->GetName());
+	}
+	TMap<UClass*, UStaticMesh*> Meshes;
+	for (const TArray<FWB_CrateFillPlacement>* Placements : {&Composition->Bed, &Composition->FreeObjects})
+	{
+		for (const FWB_CrateFillPlacement& Placement : *Placements)
+		{
+			UClass* Product = Placement.Product.Get();
+			if (!Product)
+			{
+				return FString::Printf(TEXT("a product Blueprint of %s is missing: Regenerate, then Overwrite."), *Composition->GetName());
+			}
+			UStaticMesh** Mesh = Meshes.Find(Product);
+			if (!Mesh)
+			{
+				FTransform MeshToActor;
+				const UStaticMeshComponent* Component = WBCrateFill::FindProductMesh(Product, MeshToActor);
+				Mesh = &Meshes.Add(Product, Component ? Component->GetStaticMesh().Get() : nullptr);
+			}
+			if (*Mesh != Placement.Mesh)
+			{
+				return FString::Printf(TEXT("the mesh of %s changed since %s was saved: Regenerate, then Overwrite."), *Product->GetName(),
+					*Composition->GetName());
+			}
+		}
+	}
+	return FString();
+}
+
+FWB_CrateFillAssignmentState UWB_CrateFillLibrary::GetCrateFillAssignments(UObject* Target)
+{
+	using namespace WBCrateFill;
+	FTarget Resolved;
+	FString Error;
+	if (!ResolveTarget(Target, Resolved, Error))
+	{
+		FWB_CrateFillAssignmentState State;
+		State.Result = FWB_ToolResult::Make(EWB_ToolsStatus::Neutral, TEXT("No composition: ") + Error);
+		return State;
+	}
+	return ReadAssignments(Resolved);
+}
+
+FWB_CrateFillAssignmentState UWB_CrateFillLibrary::SaveCrateFillComposition(UObject* Target, const FString& Name)
+{
+	using namespace WBCrateFill;
+	const FWB_CrateFillReport Preview = GetCrateFillPreview(Target);
+	if (Preview.Crate.IsNull() || Preview.Result.HasErrors())
+	{
+		return FailState(TEXT("show a preview on the crate first (Generate)."));
+	}
+	const UWB_ToolsDeveloperSettings* Settings = GetDefault<UWB_ToolsDeveloperSettings>();
+	const FString Folder = Settings->CrateFillCompositionFolder.Path;
+	if (Folder.IsEmpty())
+	{
+		UE_LOG(LogWBTools, Warning, TEXT("[Crate Profile] Crate Fill Composition Folder is empty in Project Settings > Editor > WB Tools."));
+		return FailState(TEXT("set Crate Fill Composition Folder in Project Settings > Editor > WB Tools > Crate Fill."));
+	}
+	FString AssetName = Name.TrimStartAndEnd();
+	if (AssetName.IsEmpty())
+	{
+		return FailState(TEXT("give a name to the composition."));
+	}
+	if (!AssetName.StartsWith(Settings->CrateFillCompositionPrefix))
+	{
+		AssetName = Settings->CrateFillCompositionPrefix + AssetName;
+	}
+	FText Reason;
+	if (!FName::IsValidXName(AssetName, INVALID_OBJECTNAME_CHARACTERS INVALID_LONGPACKAGE_CHARACTERS, &Reason))
+	{
+		return FailState(FString::Printf(TEXT("%s is not a valid asset name: %s"), *AssetName, *Reason.ToString()));
+	}
+	const FString PackageName = Folder / AssetName;
+	if (FPackageName::DoesPackageExist(PackageName) || FindPackage(nullptr, *PackageName))
+	{
+		return FailState(FString::Printf(TEXT("%s already exists: overwrite it, or give another name."), *PackageName));
+	}
+
+	IAssetTools& AssetTools = FModuleManager::LoadModuleChecked<FAssetToolsModule>(TEXT("AssetTools")).Get();
+	UWB_CrateFillComposition* Composition = Cast<UWB_CrateFillComposition>(AssetTools.CreateAsset(AssetName, Folder,
+		UWB_CrateFillComposition::StaticClass(), nullptr));
+	if (!Composition)
+	{
+		return FailState(FString::Printf(TEXT("could not create %s."), *PackageName));
+	}
+	WriteComposition(Composition, Preview);
+	Composition->MarkPackageDirty();
+	const bool bSaved = UEditorLoadingAndSavingUtils::SavePackages({Composition->GetPackage()}, false);
+
+	FWB_CrateFillAssignmentState State = GetCrateFillAssignments(Target);
+	State.Composition = FSoftObjectPath(Composition);
+	State.Result.Status = bSaved ? EWB_ToolsStatus::Success : EWB_ToolsStatus::Warning;
+	State.Result.Summary = FString::Printf(TEXT("Saved %s (bed %d, free layer %d, seed %d)%s. Assign it to the crate or to a crate of a group."),
+		*AssetName, Preview.Bed.Num(), Preview.FreeObjects.Num(), Preview.Seed,
+		bSaved ? TEXT("") : TEXT(", but writing it to disk failed: save it by hand"));
+	return FinishState(State);
+}
+
+FWB_CrateFillAssignmentState UWB_CrateFillLibrary::OverwriteCrateFillComposition(UObject* Target, UWB_CrateFillComposition* Composition)
+{
+	using namespace WBCrateFill;
+	if (!Composition)
+	{
+		return FailState(TEXT("choose the composition to overwrite."));
+	}
+	const FWB_CrateFillReport Preview = GetCrateFillPreview(Target);
+	if (Preview.Crate.IsNull() || Preview.Result.HasErrors())
+	{
+		return FailState(TEXT("show a preview on the crate first (Generate, or Regenerate from the composition)."));
+	}
+	const FSoftObjectPath MadeFor = Composition->Profile.ToSoftObjectPath();
+	if (!MadeFor.IsNull() && MadeFor != Preview.Profile)
+	{
+		return FailState(FString::Printf(TEXT("%s was made for %s and the preview for %s: save the preview as a new composition."),
+			*Composition->GetName(), *MadeFor.GetAssetName(), *Preview.Profile.GetAssetName()));
+	}
+	{
+		FScopedToolTransaction Transaction(WBToolIds::CrateProfile, LOCTEXT("Overwrite", "Overwrite Composition"));
+		Composition->Modify();
+		WriteComposition(Composition, Preview);
+		Composition->PostEditChange();
+	}
+	const bool bSaved = UEditorLoadingAndSavingUtils::SavePackages({Composition->GetPackage()}, false);
+	RebuildShowing(Composition);
+
+	FWB_CrateFillAssignmentState State = GetCrateFillAssignments(Target);
+	State.Composition = FSoftObjectPath(Composition);
+	State.Result.Status = bSaved ? EWB_ToolsStatus::Success : EWB_ToolsStatus::Warning;
+	State.Result.Summary = FString::Printf(TEXT("%s overwritten (bed %d, free layer %d, seed %d)%s; every crate that shows it follows."),
+		*Composition->GetName(), Preview.Bed.Num(), Preview.FreeObjects.Num(), Preview.Seed,
+		bSaved ? TEXT("") : TEXT(", but writing it to disk failed: save it by hand"));
+	return FinishState(State);
+}
+
+FWB_CrateFillAssignmentState UWB_CrateFillLibrary::AssignCrateFillComposition(UObject* Target, FName Crate, UWB_CrateFillComposition* Composition)
+{
+	return WBCrateFill::ChangeAssignment(Target, Crate, Composition, false);
+}
+
+FWB_CrateFillAssignmentState UWB_CrateFillLibrary::ClearCrateFillOverride(UObject* Target, FName Crate)
+{
+	return WBCrateFill::ChangeAssignment(Target, Crate, nullptr, true);
 }
 
 #undef LOCTEXT_NAMESPACE
