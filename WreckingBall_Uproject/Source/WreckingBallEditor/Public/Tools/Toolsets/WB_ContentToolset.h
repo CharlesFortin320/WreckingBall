@@ -8,6 +8,7 @@
 #include "Tools/Capture/WB_CaptureLibrary.h"
 #include "Tools/BlueprintSignatures/WB_BlueprintSignatureLibrary.h"
 #include "Tools/Collections/WB_CollectionsLibrary.h"
+#include "Tools/CrateFill/WB_CrateFillLibrary.h"
 #include "Tools/CrateProfile/WB_CrateProfileLibrary.h"
 #include "Tools/DebugKeys/WB_DebugKeysLibrary.h"
 #include "ToolsetRegistry/ToolsetDefinition.h"
@@ -199,4 +200,30 @@ public:
 	/** Sets the wall margin and the maximum fill height of a crate profile (cm, undoable). Save the profile after. */
 	UFUNCTION(meta = (AICallable), Category = "WB Tools|Crate Profile")
 	static FWB_CrateProfileState SetCrateProfileSettings(UWB_CrateProfile* Profile, float WallMargin, float MaxFillHeight);
+
+	/**
+	 * Generates a crate fill and shows it as a preview on the crate (devis remplissage-caisses, lot 2): static bed instances, outline of the bed
+	 * collision, free objects dropped on the bed. Writes nothing to disk; the same profile, recipe and seed give the same fill. Returns the counts
+	 * (bed instances, free objects asked, aimed, placed, refused), the refusal causes, the bed collision corners and every placement.
+	 * @param Target A crate Blueprint (its editor opens, the preview goes in its viewport) or a placed crate.
+	 * @param Recipe Crate fill recipe (UWB_CrateFillRecipe).
+	 * @param Settings Crate fill settings (UWB_CrateFillSettings): the cap of free objects.
+	 * @param Seed Seed of the draw; -1 uses the seed of the recipe.
+	 * @param bShowBedCollision Draws the outline of the bed collision.
+	 */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|Crate Fill")
+	static FWB_CrateFillReport GenerateCrateFillPreview(UObject* Target, UWB_CrateFillRecipe* Recipe, UWB_CrateFillSettings* Settings, int32 Seed,
+		bool bShowBedCollision);
+
+	/** Removes the crate fill preview of a crate Blueprint viewport or of a placed crate. */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|Crate Fill")
+	static FWB_ToolResult ClearCrateFillPreview(UObject* Target);
+
+	/** Last crate fill report of a crate while its preview is shown (Neutral when none). Changes nothing. */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|Crate Fill")
+	static FWB_CrateFillReport GetCrateFillPreview(UObject* Target);
+
+	/** Writes a seed into a crate fill recipe (undoable), to keep the arrangement found. Save the recipe after. */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|Crate Fill")
+	static FWB_ToolResult SetCrateFillRecipeSeed(UWB_CrateFillRecipe* Recipe, int32 Seed);
 };

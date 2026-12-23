@@ -6,11 +6,17 @@
 #include "Engine/Blueprint.h"
 #include "PropertyCustomizationHelpers.h"
 #include "Subsystems/AssetEditorSubsystem.h"
+#include "Tools/CrateFill/WB_CrateFillRecipe.h"
+#include "Tools/CrateFill/WB_CrateFillSettings.h"
 #include "Tools/CrateProfile/WB_CrateProfile.h"
 #include "Tools/Framework/WB_ToolIds.h"
 #include "Tools/Framework/WB_ToolsEditorUtils.h"
+#include "Tools/WB_ToolsSettings.h"
 #include "Tools/WB_ToolsStyle.h"
 #include "UObject/UObjectGlobals.h"
+#include "Widgets/Input/SCheckBox.h"
+#include "Widgets/Input/SNumericEntryBox.h"
+#include "Widgets/Layout/SBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Text/STextBlock.h"
 
@@ -26,6 +32,7 @@ void SWB_CrateProfilePanel::Construct(const FArguments& InArgs)
 	FWB_ToolsStyle& S = FWB_ToolsStyle::Get();
 	const float Step = S.Step();
 	Target = UWB_CrateProfileLibrary::GetSelectedCrateTarget();
+	FillSettings = GetDefault<UWB_ToolsDeveloperSettings>()->CrateFillDefaultSettings.LoadSynchronous();
 
 	auto OpenAsset = [](UObject* Asset)
 	{
@@ -37,7 +44,7 @@ void SWB_CrateProfilePanel::Construct(const FArguments& InArgs)
 	};
 
 	FWB_ToolPanelLayout Layout;
-	Layout.Description = LOCTEXT("Help", "Inner volume of a crate model, shared by its Blueprints: floor corners (green) and rim corners (yellow); the fill stays in the hull of the eight corners. Select a crate Blueprint, a placed crate or a profile, then Use Selection. Move the corners with the handles of the Crate Profile component in the crate Blueprint viewport. Colors, sizes and tolerances: Project Settings > Editor > WB Tools > Crate Profile.");
+	Layout.Description = LOCTEXT("Help", "Inner volume of a crate model, shared by its Blueprints: floor corners (green) and rim corners (yellow); the fill stays in the hull of the eight corners. Select a crate Blueprint, a placed crate or a profile, then Use Selection. Move the corners with the handles of the Crate Profile component in the crate Blueprint viewport. Colors, sizes and tolerances: Project Settings > Editor > WB Tools > Crate Profile. Generator: pick a recipe and crate fill settings, then Generate to preview a fill on the crate (never saved).");
 	Layout.Actions =
 		SNew(SHorizontalBox)
 		+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, Step, 0.f)
@@ -116,9 +123,13 @@ void SWB_CrateProfilePanel::Construct(const FArguments& InArgs)
 				.DisplayThumbnail(false)
 			]
 		]
-		+ SVerticalBox::Slot().AutoHeight()
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, Step * 2.f)
 		[
 			S.MakeCard(SAssignNew(Details, SVerticalBox), FMargin(Step * 3.f))
+		]
+		+ SVerticalBox::Slot().AutoHeight()
+		[
+			MakeGenerator()
 		];
 
 	ConstructToolPanel(WBToolIds::CrateProfile, Layout);
@@ -129,12 +140,14 @@ void SWB_CrateProfilePanel::Refresh()
 {
 	State = UWB_CrateProfileLibrary::GetCrateProfileState(Target.Get());
 	RebuildDetails();
+	FillReport = UWB_CrateFillLibrary::GetCrateFillPreview(Target.Get());
+	RebuildFillDetails();
 }
 
 void SWB_CrateProfilePanel::OnObjectPropertyChanged(UObject* Object, FPropertyChangedEvent&)
 {
 	// Handles, Details panel, undo: the panel never shows stale corners.
-	if (Object && (Object == GetProfile() || Object == GetCrate()))
+	if (Object && (Object == GetProfile() || Object == GetCrate() || Object == Recipe.Get() || Object == FillSettings.Get()))
 	{
 		RequestRefresh();
 	}
@@ -221,6 +234,180 @@ void SWB_CrateProfilePanel::RebuildDetails()
 				LOCTEXT("SharedTip", "Shows the Blueprint in the Content Browser."))
 		];
 	}
+}
+
+TSharedRef<SWidget> SWB_CrateProfilePanel::MakeGenerator()
+{
+	FWB_ToolsStyle& S = FWB_ToolsStyle::Get();
+	const float Step = S.Step();
+	auto CanGenerate = [this]() { return !State.Blueprint.IsNull() && !State.ComponentName.IsEmpty() && Recipe.IsValid() && FillSettings.IsValid(); };
+	auto Label = [&S](const FText& Text)
+	{
+		return SNew(SBox).WidthOverride(S.Step() * 20.f).VAlign(VAlign_Center)
+		[
+			SNew(STextBlock).Font(S.BodyFont()).Text(Text).ColorAndOpacity(S.Color(&UWB_ToolsStyleProfile::TextSecondary))
+		];
+	};
+
+	return S.MakeCard(
+		SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, Step)
+		[
+			S.MakeToolSectionTitle(LOCTEXT("Generator", "Generator"))
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, Step)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth()[Label(LOCTEXT("Recipe", "Recipe"))]
+			+ SHorizontalBox::Slot().FillWidth(1.f)
+			[
+				SNew(SObjectPropertyEntryBox)
+				.AllowedClass(UWB_CrateFillRecipe::StaticClass())
+				.ObjectPath_Lambda([this]() { return Recipe.IsValid() ? Recipe->GetPathName() : FString(); })
+				.OnObjectChanged_Lambda([this](const FAssetData& Asset)
+				{
+					Recipe = Cast<UWB_CrateFillRecipe>(Asset.GetAsset());
+					if (Recipe.IsValid())
+					{
+						Seed = Recipe->Seed;
+					}
+				})
+				.DisplayThumbnail(false)
+				.ToolTipText(LOCTEXT("RecipeTip", "Crate fill recipe (DA_CrateFillRecipe_*): products and weights, orientation, seed, bed and free layer."))
+			]
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, Step)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth()[Label(LOCTEXT("Settings", "Crate settings"))]
+			+ SHorizontalBox::Slot().FillWidth(1.f)
+			[
+				SNew(SObjectPropertyEntryBox)
+				.AllowedClass(UWB_CrateFillSettings::StaticClass())
+				.ObjectPath_Lambda([this]() { return FillSettings.IsValid() ? FillSettings->GetPathName() : FString(); })
+				.OnObjectChanged_Lambda([this](const FAssetData& Asset) { FillSettings = Cast<UWB_CrateFillSettings>(Asset.GetAsset()); })
+				.DisplayThumbnail(false)
+				.ToolTipText(LOCTEXT("SettingsTip", "Crate fill settings (DA_CrateFillSettings_*): the cap of free objects of the crate. The default comes from Project Settings > Editor > WB Tools > Crate Fill."))
+			]
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, Step)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth()[Label(LOCTEXT("Seed", "Seed"))]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, Step * 2.f, 0.f)
+			[
+				SNew(SBox).WidthOverride(Step * 24.f)
+				[
+					SNew(SNumericEntryBox<int32>)
+					.Value_Lambda([this]() { return TOptional<int32>(Seed); })
+					.OnValueCommitted_Lambda([this](int32 NewValue, ETextCommit::Type) { Seed = NewValue; })
+				]
+			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, Step, 0.f)
+			[
+				S.MakeButton(LOCTEXT("NewSeed", "New Seed"), TAttribute<bool>::CreateLambda(CanGenerate),
+					FOnClicked::CreateLambda([this]()
+					{
+						Seed = FMath::Rand();
+						Generate();
+						return FReply::Handled();
+					}), false, TOptional<FLinearColor>(), LOCTEXT("NewSeedTip", "Draws a new seed and generates the preview with it."))
+			]
+			+ SHorizontalBox::Slot().AutoWidth()
+			[
+				S.MakeButton(LOCTEXT("KeepSeed", "Keep Seed"),
+					TAttribute<bool>::CreateLambda([this]() { return Recipe.IsValid() && Recipe->Seed != Seed; }),
+					FOnClicked::CreateLambda([this]()
+					{
+						UWB_CrateFillLibrary::SetCrateFillRecipeSeed(Recipe.Get(), Seed);
+						return FReply::Handled();
+					}), false, TOptional<FLinearColor>(), LOCTEXT("KeepSeedTip", "Writes this seed into the recipe (undoable). Save the recipe after."))
+			]
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, Step * 2.f)
+		[
+			SNew(SCheckBox)
+			.Style(&S.CheckBoxStyle())
+			.IsChecked_Lambda([this]() { return bShowBedCollision ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
+			.OnCheckStateChanged_Lambda([this](ECheckBoxState NewState) { bShowBedCollision = NewState == ECheckBoxState::Checked; })
+			.ToolTipText(LOCTEXT("ShowCollisionTip", "Draws the outline of the bed collision: the crate volume cut at the bed height."))
+			[
+				SNew(STextBlock).Font(S.BodyFont()).Text(LOCTEXT("ShowCollision", "Show bed collision"))
+				.ColorAndOpacity(S.Color(&UWB_ToolsStyleProfile::TextPrimary))
+			]
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, Step * 2.f)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, Step, 0.f)
+			[
+				S.MakeButton(LOCTEXT("Generate", "Generate"), TAttribute<bool>::CreateLambda(CanGenerate),
+					FOnClicked::CreateLambda([this]() { Generate(); return FReply::Handled(); }), false, TOptional<FLinearColor>(),
+					LOCTEXT("GenerateTip", "Generates the fill with this seed and shows it on the crate: in the Blueprint viewport (it opens), or on the placed crate. Preview only: nothing is saved, no asset changes."))
+			]
+			+ SHorizontalBox::Slot().AutoWidth()
+			[
+				S.MakeButton(LOCTEXT("Clear", "Clear Preview"), TAttribute<bool>::CreateLambda([this]() { return !FillReport.Crate.IsNull(); }),
+					FOnClicked::CreateLambda([this]()
+					{
+						UWB_CrateFillLibrary::ClearCrateFillPreview(Target.Get());
+						Refresh();
+						return FReply::Handled();
+					}), false, TOptional<FLinearColor>(), LOCTEXT("ClearTip", "Removes the preview from the crate."))
+			]
+		]
+		+ SVerticalBox::Slot().AutoHeight()
+		[
+			SAssignNew(FillDetails, SVerticalBox)
+		],
+		FMargin(Step * 3.f));
+}
+
+void SWB_CrateProfilePanel::Generate()
+{
+	UWB_CrateFillLibrary::GenerateCrateFillPreview(Target.Get(), Recipe.Get(), FillSettings.Get(), Seed, bShowBedCollision);
+	FillReport = UWB_CrateFillLibrary::GetCrateFillPreview(Target.Get());
+	RebuildFillDetails();
+}
+
+void SWB_CrateProfilePanel::RebuildFillDetails()
+{
+	if (!FillDetails.IsValid())
+	{
+		return;
+	}
+	FWB_ToolsStyle& S = FWB_ToolsStyle::Get();
+	const float Step = S.Step();
+	FillDetails->ClearChildren();
+	FillDetails->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, Step)
+	[
+		S.MakeStatusLine(FText::FromString(FillReport.Result.Summary), FillReport.Result.Status)
+	];
+	if (FillReport.Crate.IsNull())
+	{
+		return;
+	}
+	auto AddLine = [this, &S, Step](const FText& Label, const FString& Value)
+	{
+		FillDetails->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, Step)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(0.3f)
+			[
+				SNew(STextBlock).Font(S.BodyFont()).Text(Label).ColorAndOpacity(S.Color(&UWB_ToolsStyleProfile::TextSecondary))
+			]
+			+ SHorizontalBox::Slot().FillWidth(0.7f)
+			[
+				SNew(STextBlock).Font(S.MonoFont()).Text(FText::FromString(Value)).AutoWrapText(true)
+				.ColorAndOpacity(S.Color(&UWB_ToolsStyleProfile::TextPrimary))
+			]
+		];
+	};
+	AddLine(LOCTEXT("FillSeed", "Seed"), FString::FromInt(FillReport.Seed));
+	AddLine(LOCTEXT("FillBed", "Bed"), FString::Printf(TEXT("%d instances, %.1f cm high, %d left out"), FillReport.BedInstances, FillReport.BedHeight, FillReport.BedLeftOut));
+	AddLine(LOCTEXT("FillFree", "Free layer"), FString::Printf(TEXT("%d placed / %d aimed (asked %d, cap of the settings)"),
+		FillReport.FreePlaced, FillReport.FreeTarget, FillReport.FreeRequested));
+	AddLine(LOCTEXT("FillRefused", "Refused tries"), FillReport.RefusalCauses.IsEmpty() ? TEXT("-") : FString::Join(FillReport.RefusalCauses, TEXT("\n")));
 }
 
 #undef LOCTEXT_NAMESPACE

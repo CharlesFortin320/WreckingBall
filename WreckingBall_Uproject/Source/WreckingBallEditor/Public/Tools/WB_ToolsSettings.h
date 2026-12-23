@@ -14,6 +14,8 @@ class UWorld;
 class AWB_FieldLayout;
 class AWB_GymSettings;
 class UWB_CaptureStudioProfile;
+class UWB_CrateFillSettings;
+class UWB_PhysicsProfile;
 class UWB_SortLevelRules;
 class UWB_ToolsMenuData;
 class UWB_ToolsStyleProfile;
@@ -237,6 +239,42 @@ public:
 	/** Position of the diagnostic text in the viewport, in pixels from the top left corner. */
 	UPROPERTY(Config, EditAnywhere, Category = "Crate Profile|Display")
 	FVector2D CrateProfileDiagnosticPosition = FVector2D(20.f, 60.f);
+
+	/** Physics profiles (DA_Physics_*) a crate fill product may use: the Light and Very Light objects. A recipe product with another profile is refused. Empty: every generation is refused with a warning. */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Fill")
+	TArray<TSoftObjectPtr<UWB_PhysicsProfile>> CrateFillAllowedPhysicsProfiles;
+
+	/** Crate fill settings (DA_CrateFillSettings_*) picked by the generator when the panel opens. The panel and the MCP tools can pick another one. */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Fill")
+	TSoftObjectPtr<UWB_CrateFillSettings> CrateFillDefaultSettings;
+
+	/** Tries to find a free spot for each free object before it is counted as refused. Higher fills tighter crates but takes longer. */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Fill|Generation", meta = (ClampMin = "1", ClampMax = "500"))
+	int32 CrateFillMaxAttempts = 40;
+
+	/** Tries to fit each bed product inside the walls (pushed away from the wall each time) before it is left out. */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Fill|Generation", meta = (ClampMin = "1", ClampMax = "10"))
+	int32 CrateFillBedFitIterations = 4;
+
+	/** Poses drawn for one bed product (a pose too tall for the bed is drawn again) before its spot is left empty. Higher fills the bed tighter. */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Fill|Generation", meta = (ClampMin = "1", ClampMax = "20"))
+	int32 CrateFillBedPoseTries = 4;
+
+	/** Gap kept between a product and the walls, the floor and the maximum fill height, so resting contacts do not count as overlaps (cm). */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Fill|Generation", meta = (ClampMin = "0", ClampMax = "5", Units = "Centimeters"))
+	float CrateFillContactTolerance = 0.25f;
+
+	/** Step of the vertical drop of a free object onto the bed and the other objects (cm). Keep it below a quarter of the smallest product. */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Fill|Generation", meta = (ClampMin = "0.1", ClampMax = "10", Units = "Centimeters"))
+	float CrateFillDropStep = 1.5f;
+
+	/** Color of the outline of the bed collision in the preview. */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Fill|Display")
+	FLinearColor CrateFillBedCollisionColor = FLinearColor(0.f, 0.8f, 1.f);
+
+	/** Thickness of the outline of the bed collision, in pixels. */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Fill|Display", meta = (ClampMin = "0", ClampMax = "10"))
+	float CrateFillBedCollisionThickness = 1.5f;
 
 	virtual FName GetCategoryName() const override { return TEXT("Editor"); }
 };

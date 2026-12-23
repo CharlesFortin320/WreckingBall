@@ -1,6 +1,8 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #include "Tools/Toolsets/WB_ContentToolset.h"
+#include "Tools/CrateFill/WB_CrateFillRecipe.h"
+#include "Tools/CrateFill/WB_CrateFillSettings.h"
 #include "Tools/CrateProfile/WB_CrateProfile.h"
 
 #include "Editor.h"
@@ -142,4 +144,25 @@ FWB_CrateProfileState UWB_ContentToolset::SetCrateProfileCorner(UWB_CrateProfile
 FWB_CrateProfileState UWB_ContentToolset::SetCrateProfileSettings(UWB_CrateProfile* Profile, float WallMargin, float MaxFillHeight)
 {
 	return UWB_CrateProfileLibrary::SetCrateProfileSettings(Profile, WallMargin, MaxFillHeight);
+}
+
+FWB_CrateFillReport UWB_ContentToolset::GenerateCrateFillPreview(UObject* Target, UWB_CrateFillRecipe* Recipe, UWB_CrateFillSettings* Settings,
+	int32 Seed, bool bShowBedCollision)
+{
+	return UWB_CrateFillLibrary::GenerateCrateFillPreview(Target, Recipe, Settings, Seed, bShowBedCollision);
+}
+
+FWB_ToolResult UWB_ContentToolset::ClearCrateFillPreview(UObject* Target)
+{
+	return UWB_CrateFillLibrary::ClearCrateFillPreview(Target);
+}
+
+FWB_CrateFillReport UWB_ContentToolset::GetCrateFillPreview(UObject* Target)
+{
+	return UWB_CrateFillLibrary::GetCrateFillPreview(Target);
+}
+
+FWB_ToolResult UWB_ContentToolset::SetCrateFillRecipeSeed(UWB_CrateFillRecipe* Recipe, int32 Seed)
+{
+	return UWB_CrateFillLibrary::SetCrateFillRecipeSeed(Recipe, Seed);
 }

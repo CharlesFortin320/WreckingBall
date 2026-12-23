@@ -47,5 +47,8 @@ public class WreckingBallEditor : ModuleRules
 		PrivateDependencyModuleNames.Add("CommonUI");
 		// WB Tools > Content > UI Captures (devis main-menu-hub, lot I): flushes the render thread to read the captured images.
 		PrivateDependencyModuleNames.Add("RenderCore");
+		// WB Tools > Content > Crate Profile, generator (devis remplissage-caisses, lot 2): the preview actor of the crate Blueprint editor,
+		// and the simple collision of the products (PhysicsCore: collision trace flag of a body setup).
+		PrivateDependencyModuleNames.AddRange(new string[] { "Kismet", "PhysicsCore" });
 	}
 }
