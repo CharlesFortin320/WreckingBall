@@ -8,6 +8,7 @@
 
 class UWorld;
 class UWB_LaunchRulesData;
+class UWB_MatchFlowSettings;
 class UWB_PassProfile;
 
 /**
@@ -101,6 +102,10 @@ public:
 	/** Match launch rules (DA_LaunchRules) read by UWB_LaunchRulesData::GetLaunchRules. Empty: no match can be proposed in the hub, with a warning. */
 	UPROPERTY(Config, EditAnywhere, Category = "Session")
 	TSoftObjectPtr<UWB_LaunchRulesData> LaunchRules;
+
+	/** Rhythm of the match flow (DA_MatchFlow_Default) read by UWB_MatchFlowSettings::GetMatchFlowSettings. Empty: no fade, no hold, with a warning. */
+	UPROPERTY(Config, EditAnywhere, Category = "Session")
+	TSoftObjectPtr<UWB_MatchFlowSettings> MatchFlow;
 
 	virtual FName GetCategoryName() const override { return TEXT("Game"); }
 };

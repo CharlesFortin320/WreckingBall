@@ -68,3 +68,15 @@ bool UWB_MotionSet::PickVariant(FGameplayTag Group, int32 Seed, int32 PreviousIn
 	OutVariant = Found->Variants[OutIndex];
 	return true;
 }
+
+bool UWB_MotionSet::GetVariant(FGameplayTag Group, int32 Index, FWB_MotionVariant& OutVariant) const
+{
+	OutVariant = FWB_MotionVariant();
+	const FWB_MotionGroup* Found = Groups.Find(Group);
+	if (!Found || !Found->Variants.IsValidIndex(Index) || GetDrawWeight(Found->Variants[Index]) <= 0.f)
+	{
+		return false;
+	}
+	OutVariant = Found->Variants[Index];
+	return true;
+}

@@ -106,4 +106,11 @@ public:
 	 */
 	UFUNCTION(BlueprintPure, Category = "UI|Motion", meta = (ReturnDisplayName = "Found"))
 	bool PickVariant(FGameplayTag Group, int32 Seed, int32 PreviousIndex, FWB_MotionVariant& OutVariant, int32& OutIndex) const;
+
+	/**
+	 * The version of Group at Index, as drawn by the server (AWB_GameState_Base::GetMotionVariant). Returns false when the index is not a
+	 * version that can be drawn (no widget, weight zero, out of range).
+	 */
+	UFUNCTION(BlueprintPure, Category = "UI|Motion", meta = (ReturnDisplayName = "Found"))
+	bool GetVariant(FGameplayTag Group, int32 Index, FWB_MotionVariant& OutVariant) const;
 };

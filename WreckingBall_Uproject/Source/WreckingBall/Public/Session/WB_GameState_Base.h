@@ -4,6 +4,8 @@
 #include "Engine/NetSerialization.h"
 #include "GameFramework/GameStateBase.h"
 #include "GameplayTagContainer.h"
+#include "Engine/TimerHandle.h"
+#include "UI/Motion/WB_MotionSet.h"
 #include "WB_GameState_Base.generated.h"
 
 class AWB_PlayerState;
@@ -19,6 +21,23 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FWB_OnGoalScored, int32, ScoringT
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FWB_OnMatchBallOut, FVector, BallLocation, int32, Seed);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FWB_OnFieldPlayersChanged);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FWB_OnBallCarrierChanged, AWB_PlayerState*, NewCarrier);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FWB_OnMotionStepFinished, FGameplayTag, Group);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FWB_OnScreenFade, float, ToAlpha, float, Duration);
+
+/** Version of a motion sequence drawn by the server for one group (UI.Motion.*): the one every screen plays, and the one Avoid Repeat skips next time. */
+USTRUCT()
+struct FWB_MotionPick
+{
+	GENERATED_BODY()
+
+	/** Kind of sequence (UI.Motion.*). */
+	UPROPERTY()
+	FGameplayTag Group;
+
+	/** Index of the drawn version in the group of the Motion Set. -1: nothing was drawn (no version). */
+	UPROPERTY()
+	int32 Index = INDEX_NONE;
+};
 
 /**
  * Match clock as every machine computes it: the server sends it only when the clock starts, stops or jumps, never every second.
@@ -199,6 +218,49 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Session|Match")
 	FWB_OnMatchBallOut OnBallOut;
 
+	// ---- Match flow (devis flow-match, F1-F2) ----
+	// The server draws the version of each sequence (countdown, OUT!, SCORE!); every screen plays that one. A step that plays a sequence waits
+	// until the host's screen confirms its end (ConfirmMotionFinished), or until its fallback delay, then fires OnMotionStepFinished on the server.
+
+	/**
+	 * Version of Group drawn by the server for the current (or last) sequence of that group: the one to play. Returns false when nothing was
+	 * drawn (no version in the Motion Set, no event yet) or the Motion Set is missing.
+	 * @param Group Kind of sequence (UI.Motion.*).
+	 * @param OutVariant The version to play.
+	 * @param OutIndex Its index in the group, -1 when nothing was drawn.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Session|Match|Flow", meta = (ReturnDisplayName = "Found"))
+	bool GetMotionVariant(FGameplayTag Group, FWB_MotionVariant& OutVariant, int32& OutIndex) const;
+
+	/**
+	 * Says that the sequence of Group has ended on this screen. Only the host counts (ignored on a guest): call it from the overlay at the
+	 * natural end of each sequence. The step waiting for Group then ends (after its HoldAfterSequence of DA_MatchFlow_Default).
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Session|Match|Flow")
+	void ConfirmMotionFinished(FGameplayTag Group);
+
+	/** Server only. Group of the sequence the match flow waits for, empty when none. For debug and tests. */
+	UFUNCTION(BlueprintPure, Category = "Session|Match|Flow")
+	FGameplayTag GetPendingMotionStep() const { return PendingMotionGroup; }
+
+	/**
+	 * Server only. Called when a step that plays a sequence is over: confirmed by the host's screen, fallback delay reached, or no version to
+	 * play (then at the next frame). Group: UI.Motion.Countdown (after each number but GO!), UI.Motion.Out, UI.Motion.Score.
+	 */
+	UPROPERTY(BlueprintAssignable, Category = "Session|Match|Flow")
+	FWB_OnMotionStepFinished OnMotionStepFinished;
+
+	/**
+	 * Server only. Fades the screens of every machine: to black (ToAlpha 1) or back (ToAlpha 0), with the length and color of
+	 * DA_MatchFlow_Default, and fires OnScreenFade everywhere. Returns the length of the fade (0 without the Data Asset, with a warning).
+	 */
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Session|Match|Flow", meta = (ReturnDisplayName = "Duration"))
+	float NotifyScreenFade(float ToAlpha);
+
+	/** Called when the screens start a fade (ToAlpha 1: to black, 0: back), on the server and the clients. The Derby hides during the black screen. */
+	UPROPERTY(BlueprintAssignable, Category = "Session|Match|Flow")
+	FWB_OnScreenFade OnScreenFade;
+
 	/**
 	 * Field players of a team (humans and bots, never the goalkeeper), in the order of the scoreboard: the first one is the outermost. The order stays
 	 * the same when a human switches character. Empty before the roster is built. A player not received yet by a guest is skipped.
@@ -293,16 +355,56 @@ protected:
 	TObjectPtr<AWB_PlayerState> BallCarrier;
 
 	UFUNCTION(NetMulticast, Reliable)
-	void MulticastCountdownStep(int32 StepsLeft, int32 Seed);
+	void MulticastCountdownStep(int32 StepsLeft, int32 Seed, int32 VariantIndex);
 
 	UFUNCTION(NetMulticast, Reliable)
 	void MulticastKickoff(bool bMatchStart);
 
 	UFUNCTION(NetMulticast, Reliable)
-	void MulticastGoal(int32 ScoringTeam, int32 Team0Score, int32 Team1Score, FVector_NetQuantize BallLocation, int32 Seed);
+	void MulticastGoal(int32 ScoringTeam, int32 Team0Score, int32 Team1Score, FVector_NetQuantize BallLocation, int32 Seed, int32 VariantIndex);
 
 	UFUNCTION(NetMulticast, Reliable)
-	void MulticastBallOut(FVector_NetQuantize BallLocation, int32 Seed);
+	void MulticastBallOut(FVector_NetQuantize BallLocation, int32 Seed, int32 VariantIndex);
+
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastScreenFade(float ToAlpha, float Duration, FLinearColor Color);
+
+	/** Versions drawn by the server, one per group (see FWB_MotionPick). Also carried by the event multicasts, which can arrive first. */
+	UPROPERTY(Replicated)
+	TArray<FWB_MotionPick> MotionPicks;
+
+	/** Server only. Draws a version of Group with Seed, avoiding the last one (Avoid Repeat), stores it and returns its index (-1: none). */
+	int32 DrawMotionVariant(FGameplayTag Group, int32 Seed);
+
+	/** Stores the version drawn for Group (on the server, and on a client when an event carries it). */
+	void SetMotionPick(FGameplayTag Group, int32 Index);
+
+	/** Index stored for Group, -1 when none. */
+	int32 GetMotionPickIndex(FGameplayTag Group) const;
+
+	/** Server only. The flow now waits for the sequence of Group (version Index; -1: none, the step ends at the next frame). */
+	void BeginMotionStep(FGameplayTag Group, int32 Index);
+
+	/** Server only. The sequence is over (confirmed or fallback): waits the HoldAfterSequence of the group, then FinishMotionStep. */
+	void EndMotionStep(bool bConfirmed);
+
+	/** Server only. Ends the step and fires OnMotionStepFinished. */
+	void FinishMotionStep();
+
+	/** Server only. Stops waiting, without firing OnMotionStepFinished. */
+	void CancelMotionStep();
+
+	/** Server only. Game seconds to wait for RealSeconds of real time (sequences play on real time, timers run on game time). */
+	float ToGameSeconds(float RealSeconds) const;
+
+	/** Server only. Group of the sequence the flow waits for (empty: none). */
+	FGameplayTag PendingMotionGroup;
+
+	/** Server only. True once the sequence is over and the step only waits its hold. */
+	bool bMotionStepEnding = false;
+
+	/** Server only. Fallback delay, then hold, of the current step. */
+	FTimerHandle MotionStepTimer;
 
 	/** Stores the scores and fires OnMatchScoreChanged when they change. */
 	void ApplyMatchScores(int32 Team0Score, int32 Team1Score);

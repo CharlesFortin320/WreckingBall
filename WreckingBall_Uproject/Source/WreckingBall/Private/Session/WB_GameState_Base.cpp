@@ -1,15 +1,27 @@
 #include "Session/WB_GameState_Base.h"
 
+#include "Camera/PlayerCameraManager.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
+#include "GameFramework/WorldSettings.h"
+#include "Match/Flow/WB_MatchFlowSettings.h"
 #include "Match/WB_TeamLibrary.h"
 #include "NativeGameplayTags.h"
 #include "Net/UnrealNetwork.h"
 #include "Session/WB_PlayerState.h"
+#include "TimerManager.h"
+#include "UI/Kit/WB_UILibrary.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogWBSessionState, Log, All);
 
 /** Phase that draws the seed of the countdown (the tag itself lives in DefaultGameplayTags.ini). */
 UE_DEFINE_GAMEPLAY_TAG_STATIC(TAG_WB_MatchPhase_Countdown, "Match.Phase.Countdown");
+
+/** Groups of the Motion Set drawn by the server (the tags themselves live in DefaultGameplayTags.ini). */
+UE_DEFINE_GAMEPLAY_TAG_STATIC(TAG_WB_Motion_Countdown, "UI.Motion.Countdown");
+UE_DEFINE_GAMEPLAY_TAG_STATIC(TAG_WB_Motion_Out, "UI.Motion.Out");
+UE_DEFINE_GAMEPLAY_TAG_STATIC(TAG_WB_Motion_Score, "UI.Motion.Score");
 
 void AWB_GameState_Base::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
@@ -25,6 +37,7 @@ void AWB_GameState_Base::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	DOREPLIFETIME(AWB_GameState_Base, bKickedOff);
 	DOREPLIFETIME(AWB_GameState_Base, FieldPlayers);
 	DOREPLIFETIME(AWB_GameState_Base, BallCarrier);
+	DOREPLIFETIME(AWB_GameState_Base, MotionPicks);
 }
 
 void AWB_GameState_Base::SetAllPlayersLoaded(bool bLoaded)
@@ -114,7 +127,9 @@ void AWB_GameState_Base::SetMatchPhase(FGameplayTag NewPhase)
 	MatchPhase = NewPhase;
 	if (MatchPhase == TAG_WB_MatchPhase_Countdown)
 	{
+		// One version for all the numbers of this countdown.
 		CountdownSeed = FMath::Rand();
+		DrawMotionVariant(TAG_WB_Motion_Countdown, CountdownSeed);
 	}
 	OnRep_MatchPhase();
 	ForceNetUpdate();
@@ -139,16 +154,28 @@ void AWB_GameState_Base::SetMatchClock(float SecondsLeft, bool bRunning)
 
 void AWB_GameState_Base::NotifyCountdownStep(int32 StepsLeft)
 {
-	if (HasAuthority())
+	if (!HasAuthority())
 	{
-		MulticastCountdownStep(StepsLeft, CountdownSeed);
+		return;
+	}
+	const int32 Index = GetMotionPickIndex(TAG_WB_Motion_Countdown);
+	MulticastCountdownStep(StepsLeft, CountdownSeed, Index);
+	if (StepsLeft > 0)
+	{
+		BeginMotionStep(TAG_WB_Motion_Countdown, Index);
+	}
+	else
+	{
+		// GO! never holds the play: it plays while the match starts.
+		CancelMotionStep();
 	}
 }
 
-void AWB_GameState_Base::MulticastCountdownStep_Implementation(int32 StepsLeft, int32 Seed)
+void AWB_GameState_Base::MulticastCountdownStep_Implementation(int32 StepsLeft, int32 Seed, int32 VariantIndex)
 {
 	CountdownStepsLeft = StepsLeft;
 	CountdownSeed = Seed;
+	SetMotionPick(TAG_WB_Motion_Countdown, VariantIndex);
 	OnCountdownStep.Broadcast(StepsLeft, Seed);
 }
 
@@ -170,14 +197,18 @@ void AWB_GameState_Base::NotifyGoal(int32 ScoringTeam, int32 Team0Score, int32 T
 {
 	if (HasAuthority())
 	{
-		MulticastGoal(ScoringTeam, Team0Score, Team1Score, BallLocation, FMath::Rand());
+		const int32 Seed = FMath::Rand();
+		const int32 Index = DrawMotionVariant(TAG_WB_Motion_Score, Seed);
+		MulticastGoal(ScoringTeam, Team0Score, Team1Score, BallLocation, Seed, Index);
+		BeginMotionStep(TAG_WB_Motion_Score, Index);
 	}
 }
 
-void AWB_GameState_Base::MulticastGoal_Implementation(int32 ScoringTeam, int32 Team0Score, int32 Team1Score, FVector_NetQuantize BallLocation, int32 Seed)
+void AWB_GameState_Base::MulticastGoal_Implementation(int32 ScoringTeam, int32 Team0Score, int32 Team1Score, FVector_NetQuantize BallLocation, int32 Seed, int32 VariantIndex)
 {
-	// The event can arrive before the replicated scores: it carries them, so a listener always reads the new score.
+	// The event can arrive before the replicated scores and version: it carries them, so a listener always reads the new ones.
 	ApplyMatchScores(Team0Score, Team1Score);
+	SetMotionPick(TAG_WB_Motion_Score, VariantIndex);
 	OnGoalScored.Broadcast(ScoringTeam, BallLocation, Seed);
 }
 
@@ -185,13 +216,194 @@ void AWB_GameState_Base::NotifyBallOut(FVector BallLocation)
 {
 	if (HasAuthority())
 	{
-		MulticastBallOut(BallLocation, FMath::Rand());
+		const int32 Seed = FMath::Rand();
+		const int32 Index = DrawMotionVariant(TAG_WB_Motion_Out, Seed);
+		MulticastBallOut(BallLocation, Seed, Index);
+		BeginMotionStep(TAG_WB_Motion_Out, Index);
 	}
 }
 
-void AWB_GameState_Base::MulticastBallOut_Implementation(FVector_NetQuantize BallLocation, int32 Seed)
+void AWB_GameState_Base::MulticastBallOut_Implementation(FVector_NetQuantize BallLocation, int32 Seed, int32 VariantIndex)
 {
+	SetMotionPick(TAG_WB_Motion_Out, VariantIndex);
 	OnBallOut.Broadcast(BallLocation, Seed);
+}
+
+// ---- Match flow ----
+
+bool AWB_GameState_Base::GetMotionVariant(FGameplayTag Group, FWB_MotionVariant& OutVariant, int32& OutIndex) const
+{
+	OutVariant = FWB_MotionVariant();
+	OutIndex = GetMotionPickIndex(Group);
+	const UWB_MotionSet* MotionSet = OutIndex != INDEX_NONE ? UWB_UILibrary::GetMotionSet() : nullptr;
+	if (!MotionSet || !MotionSet->GetVariant(Group, OutIndex, OutVariant))
+	{
+		OutIndex = INDEX_NONE;
+		return false;
+	}
+	return true;
+}
+
+int32 AWB_GameState_Base::DrawMotionVariant(FGameplayTag Group, int32 Seed)
+{
+	const UWB_MotionSet* MotionSet = UWB_UILibrary::GetMotionSet();
+	FWB_MotionVariant Variant;
+	int32 Index = INDEX_NONE;
+	if (!MotionSet || !MotionSet->PickVariant(Group, Seed, GetMotionPickIndex(Group), Variant, Index))
+	{
+		Index = INDEX_NONE;
+	}
+	// A failed draw keeps the last version as the one to avoid next time, but nothing plays now.
+	if (Index != INDEX_NONE)
+	{
+		SetMotionPick(Group, Index);
+		ForceNetUpdate();
+	}
+	return Index;
+}
+
+void AWB_GameState_Base::SetMotionPick(FGameplayTag Group, int32 Index)
+{
+	if (Index == INDEX_NONE)
+	{
+		return;
+	}
+	FWB_MotionPick* Found = MotionPicks.FindByPredicate([&Group](const FWB_MotionPick& Pick) { return Pick.Group == Group; });
+	if (!Found)
+	{
+		Found = &MotionPicks.AddDefaulted_GetRef();
+		Found->Group = Group;
+	}
+	Found->Index = Index;
+}
+
+int32 AWB_GameState_Base::GetMotionPickIndex(FGameplayTag Group) const
+{
+	const FWB_MotionPick* Found = MotionPicks.FindByPredicate([&Group](const FWB_MotionPick& Pick) { return Pick.Group == Group; });
+	return Found ? Found->Index : INDEX_NONE;
+}
+
+float AWB_GameState_Base::ToGameSeconds(float RealSeconds) const
+{
+	const AWorldSettings* WorldSettings = GetWorldSettings();
+	const float Dilation = WorldSettings ? WorldSettings->GetEffectiveTimeDilation() : 1.f;
+	return FMath::Max(RealSeconds, 0.f) * FMath::Max(Dilation, UE_KINDA_SMALL_NUMBER);
+}
+
+void AWB_GameState_Base::BeginMotionStep(FGameplayTag Group, int32 Index)
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+	CancelMotionStep();
+	PendingMotionGroup = Group;
+	FTimerManager& Timers = GetWorldTimerManager();
+
+	const UWB_MotionSet* MotionSet = Index != INDEX_NONE ? UWB_UILibrary::GetMotionSet() : nullptr;
+	FWB_MotionVariant Variant;
+	if (!MotionSet || !MotionSet->GetVariant(Group, Index, Variant))
+	{
+		// No sequence for this step: it ends at once (next frame, so the caller finishes its own chain first).
+		UE_LOG(LogWBSessionState, Log, TEXT("Match flow: no version of %s to play, step skipped."), *Group.ToString());
+		bMotionStepEnding = true;
+		MotionStepTimer = Timers.SetTimerForNextTick(this, &AWB_GameState_Base::FinishMotionStep);
+		return;
+	}
+
+	const UWB_MatchFlowSettings* Flow = UWB_MatchFlowSettings::GetMatchFlowSettings();
+	const float Margin = Flow ? Flow->SequenceTimeoutMargin : 0.f;
+	const float Timeout = ToGameSeconds(Variant.Duration + Margin);
+	Timers.SetTimer(MotionStepTimer, FTimerDelegate::CreateUObject(this, &AWB_GameState_Base::EndMotionStep, false), Timeout, false);
+}
+
+void AWB_GameState_Base::ConfirmMotionFinished(FGameplayTag Group)
+{
+	if (HasAuthority() && !bMotionStepEnding && Group.IsValid() && Group == PendingMotionGroup)
+	{
+		EndMotionStep(true);
+	}
+}
+
+void AWB_GameState_Base::EndMotionStep(bool bConfirmed)
+{
+	if (!PendingMotionGroup.IsValid() || bMotionStepEnding)
+	{
+		return;
+	}
+	if (!bConfirmed)
+	{
+		UE_LOG(LogWBSessionState, Warning, TEXT("Match flow: the host's screen did not confirm the end of %s in time, the match goes on (fallback delay)."), *PendingMotionGroup.ToString());
+	}
+	bMotionStepEnding = true;
+	FTimerManager& Timers = GetWorldTimerManager();
+	Timers.ClearTimer(MotionStepTimer);
+
+	const UWB_MatchFlowSettings* Flow = UWB_MatchFlowSettings::GetMatchFlowSettings();
+	const float Hold = ToGameSeconds(Flow ? Flow->GetHoldAfterSequence(PendingMotionGroup) : 0.f);
+	// Never fire from inside the confirmation: the screen that confirmed is still handling the end of its sequence.
+	if (Hold > 0.f)
+	{
+		Timers.SetTimer(MotionStepTimer, this, &AWB_GameState_Base::FinishMotionStep, Hold, false);
+	}
+	else
+	{
+		MotionStepTimer = Timers.SetTimerForNextTick(this, &AWB_GameState_Base::FinishMotionStep);
+	}
+}
+
+void AWB_GameState_Base::FinishMotionStep()
+{
+	const FGameplayTag Group = PendingMotionGroup;
+	PendingMotionGroup = FGameplayTag();
+	bMotionStepEnding = false;
+	MotionStepTimer.Invalidate();
+	if (Group.IsValid())
+	{
+		OnMotionStepFinished.Broadcast(Group);
+	}
+}
+
+void AWB_GameState_Base::CancelMotionStep()
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(MotionStepTimer);
+	}
+	PendingMotionGroup = FGameplayTag();
+	bMotionStepEnding = false;
+}
+
+float AWB_GameState_Base::NotifyScreenFade(float ToAlpha)
+{
+	if (!HasAuthority())
+	{
+		return 0.f;
+	}
+	const UWB_MatchFlowSettings* Flow = UWB_MatchFlowSettings::GetMatchFlowSettings();
+	if (!Flow)
+	{
+		return 0.f;
+	}
+	MulticastScreenFade(FMath::Clamp(ToAlpha, 0.f, 1.f), Flow->ScreenFadeDuration, Flow->ScreenFadeColor);
+	return Flow->ScreenFadeDuration;
+}
+
+void AWB_GameState_Base::MulticastScreenFade_Implementation(float ToAlpha, float Duration, FLinearColor Color)
+{
+	// Each machine fades its own local cameras (a camera fade is never replicated by itself).
+	if (UWorld* World = GetWorld())
+	{
+		for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
+		{
+			APlayerController* Controller = It->Get();
+			if (Controller && Controller->IsLocalController() && Controller->PlayerCameraManager)
+			{
+				Controller->PlayerCameraManager->StartCameraFade(1.f - ToAlpha, ToAlpha, Duration, Color, false, true);
+			}
+		}
+	}
+	OnScreenFade.Broadcast(ToAlpha, Duration);
 }
 
 void AWB_GameState_Base::ApplyMatchScores(int32 Team0Score, int32 Team1Score)
