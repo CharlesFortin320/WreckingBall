@@ -23,7 +23,11 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Crate Fill", meta = (ClampMin = "0", ClampMax = "180", Units = "Degrees"))
 	float TipAngle = 35.f;
 
-	/** Impact on the crate, in Newton seconds, above which the bed and its collision disappear (lot 4). Lighter hits only move the free objects. */
+	/** Impulse of a hit on the crate (kg x cm/s, the impulse unit of Unreal) above which the bed and its collision disappear (lot 4). Lighter hits only move the free objects. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Crate Fill", meta = (ClampMin = "0"))
 	float ImpactThreshold = 5000.f;
+
+	/** Time in seconds the objects of the bed take to shrink to nothing once the bed is released, like the debris. Its collision goes at once, so the free objects fall. 0 = the bed disappears at once. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Crate Fill", meta = (ClampMin = "0", Units = "s"))
+	float BedShrinkDuration = 0.4f;
 };

@@ -258,4 +258,29 @@ public:
 	/** Compositions of a crate or of every crate of a group: composition, source (Crate Blueprint, Placed crate, Group Blueprint, Level), override flag and diagnostic. Changes nothing. */
 	UFUNCTION(meta = (AICallable), Category = "WB Tools|Crate Fill")
 	static FWB_CrateFillAssignmentState GetCrateFillAssignments(UObject* Target);
+
+	/**
+	 * Report of a crate or of every crate of a group (devis remplissage-caisses, lot 4): per crate the outcome (Full, Partial, Failed, No fill),
+	 * bed instances, free objects asked, aimed, placed and refused, refusal causes, compatibility diagnostic, crate fill settings, tilt in this
+	 * pose and points to check. Changes nothing.
+	 * @param Target Crate Blueprint, placed crate, group Blueprint (BP_GRP_*) or placed group.
+	 */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|Crate Fill")
+	static FWB_CrateFillAssignmentState ValidateCrateFill(UObject* Target);
+
+	/**
+	 * Fills one crate in one call (lot 4), with the logic of the panel: generate, save (or overwrite) the composition, remove the preview, assign
+	 * it to the crate. The same inputs give the same fill; running it again makes no duplicate and changes only that crate. Returns the report of
+	 * the target (as ValidateCrateFill) and the composition.
+	 * @param Target Crate Blueprint, placed crate, group Blueprint (BP_GRP_*) or placed group.
+	 * @param Crate Child Actor component of the crate in a group (Crate_01...); None for a crate.
+	 * @param Recipe Crate fill recipe (UWB_CrateFillRecipe).
+	 * @param Settings Crate fill settings (UWB_CrateFillSettings): the cap of free objects.
+	 * @param Seed Seed of the draw; -1 uses the seed of the recipe.
+	 * @param Name Name of the composition; the prefix DA_CrateFillComposition_ is added when missing.
+	 * @param bOverwrite True replaces an existing composition of that name (every crate that shows it follows); false refuses it.
+	 */
+	UFUNCTION(meta = (AICallable), Category = "WB Tools|Crate Fill")
+	static FWB_CrateFillAssignmentState FillCrate(UObject* Target, FName Crate, UWB_CrateFillRecipe* Recipe, UWB_CrateFillSettings* Settings,
+		int32 Seed, const FString& Name, bool bOverwrite);
 };

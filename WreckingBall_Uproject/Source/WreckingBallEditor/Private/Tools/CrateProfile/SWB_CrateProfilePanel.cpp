@@ -580,6 +580,17 @@ TSharedRef<SWidget> SWB_CrateProfilePanel::MakeComposition()
 					}), false, TOptional<FLinearColor>(),
 					LOCTEXT("ClearOverrideTip", "Removes the override of the crate chosen above: it shows the inherited composition again (undoable). The other crates do not change."))
 			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(Step, 0.f, 0.f, 0.f)
+			[
+				S.MakeButton(LOCTEXT("Validate", "Validate"),
+					TAttribute<bool>::CreateLambda([this]() { return !Assignments.Crates.IsEmpty(); }),
+					FOnClicked::CreateLambda([this, TakeResult]()
+					{
+						TakeResult(UWB_CrateFillLibrary::ValidateCrateFill(Target.Get()));
+						return FReply::Handled();
+					}), false, TOptional<FLinearColor>(),
+					LOCTEXT("ValidateTip", "Reports every crate of the target: full, partial or failed fill, bed and free layer counts, refusal causes, crate fill settings and tilt in this pose. Changes nothing."))
+			]
 		],
 		FMargin(Step * 3.f));
 }
@@ -637,11 +648,29 @@ void SWB_CrateProfilePanel::RebuildCompositionDetails()
 					.ColorAndOpacity(S.Color(&UWB_ToolsStyleProfile::TextSecondary))
 				]
 			];
+		if (!Row.Composition.IsNull())
+		{
+			const FString Free = Row.FreeTarget >= 0 ? FString::Printf(TEXT("%d / %d"), Row.FreePlaced, Row.FreeTarget) : FString::FromInt(Row.FreePlaced);
+			Line->AddSlot().AutoHeight().Padding(0.f, Step * 0.5f, 0.f, 0.f)
+			[
+				SNew(STextBlock).Font(S.BodyFont())
+				.Text(FText::FromString(FString::Printf(TEXT("%s: bed %d, free layer %s, tilt %.0f deg"), *Row.Outcome, Row.BedInstances, *Free,
+					Row.TiltAngle)))
+				.ColorAndOpacity(S.Color(&UWB_ToolsStyleProfile::TextSecondary))
+			];
+		}
 		if (!Row.Diagnostic.IsEmpty())
 		{
 			Line->AddSlot().AutoHeight().Padding(0.f, Step * 0.5f, 0.f, 0.f)
 			[
 				S.MakeStatusLine(FText::FromString(Row.Diagnostic), EWB_ToolsStatus::Warning)
+			];
+		}
+		for (const FString& Warning : Row.Warnings)
+		{
+			Line->AddSlot().AutoHeight().Padding(0.f, Step * 0.5f, 0.f, 0.f)
+			[
+				S.MakeStatusLine(FText::FromString(Warning), EWB_ToolsStatus::Warning)
 			];
 		}
 		CompositionDetails->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, Step * 0.5f)

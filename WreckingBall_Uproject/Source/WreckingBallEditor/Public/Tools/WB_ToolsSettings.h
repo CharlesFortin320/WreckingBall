@@ -276,6 +276,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Crate Fill|Generation", meta = (ClampMin = "0.1", ClampMax = "10", Units = "Centimeters"))
 	float CrateFillDropStep = 1.5f;
 
+	/** Tilt of a filled crate from the vertical, in its placed or assembled pose, past which the report warns that the free objects may slide (degrees). */
+	UPROPERTY(Config, EditAnywhere, Category = "Crate Fill|Validation", meta = (ClampMin = "0", ClampMax = "90", Units = "Degrees"))
+	float CrateFillStableTilt = 15.f;
+
 	/** Color of the outline of the bed collision in the preview. */
 	UPROPERTY(Config, EditAnywhere, Category = "Crate Fill|Display")
 	FLinearColor CrateFillBedCollisionColor = FLinearColor(0.f, 0.8f, 1.f);

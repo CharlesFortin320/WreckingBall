@@ -125,6 +125,50 @@ struct WRECKINGBALLEDITOR_API FWB_CrateFillAssignment
 	/** Correction to make (composition made for another profile, profile changed, product changed, missing component); empty when valid. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WB Tools|Crate Fill")
 	FString Diagnostic;
+
+	/** Outcome of the crate (lot 4): Success for a full fill, Warning for a partial fill or a point to check, Error when it cannot be shown, Neutral without fill. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WB Tools|Crate Fill")
+	EWB_ToolsStatus Status = EWB_ToolsStatus::Neutral;
+
+	/** Outcome in a word: Full, Partial, Failed or No fill. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WB Tools|Crate Fill")
+	FString Outcome;
+
+	/** Points to check that do not block the crate (partial fill, no crate fill settings, tilted pose, counts unknown). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WB Tools|Crate Fill")
+	TArray<FString> Warnings;
+
+	/** Static instances of the bed of the composition. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WB Tools|Crate Fill")
+	int32 BedInstances = 0;
+
+	/** Free objects asked by the recipe of the composition; -1 when the composition was saved before lot 4. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WB Tools|Crate Fill")
+	int32 FreeRequested = -1;
+
+	/** Free objects aimed for (the request capped by the crate fill settings); -1 when unknown. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WB Tools|Crate Fill")
+	int32 FreeTarget = -1;
+
+	/** Free objects placed in the composition. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WB Tools|Crate Fill")
+	int32 FreePlaced = 0;
+
+	/** Free objects refused (FreeTarget - FreePlaced); -1 when unknown. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WB Tools|Crate Fill")
+	int32 FreeRefused = -1;
+
+	/** Refused tries of the free layer, by cause, when the composition was made. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WB Tools|Crate Fill")
+	TArray<FString> RefusalCauses;
+
+	/** Crate fill settings of the crate in game (tip angle, impact threshold); empty when missing. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WB Tools|Crate Fill")
+	FSoftObjectPath Settings;
+
+	/** Tilt of the fill from the vertical in this pose (placed, or assembled in the group), in degrees. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "WB Tools|Crate Fill")
+	float TiltAngle = 0.f;
 };
 
 /** Compositions of a crate or of the crates of a group (devis remplissage-caisses, lot 3). */
@@ -223,6 +267,26 @@ public:
 	/** Compositions of the crate or of every crate of the group, their source and their diagnostic. Reports nothing. */
 	UFUNCTION(BlueprintCallable, Category = "WB Tools|Crate Fill")
 	static FWB_CrateFillAssignmentState GetCrateFillAssignments(UObject* Target);
+
+	/**
+	 * Report of a crate or of every crate of a group (lot 4), and reports it: per crate the outcome (full, partial, failed), the counts of the
+	 * bed and of the free layer, the refusal causes, the compatibility and the points to check in this pose. Changes nothing.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "WB Tools|Crate Fill")
+	static FWB_CrateFillAssignmentState ValidateCrateFill(UObject* Target);
+
+	/**
+	 * Fills one crate in one call (lot 4), with the same logic as the panel: generates on the crate, saves the composition (new, or overwrites
+	 * it when bOverwrite), removes the preview and assigns the composition to the crate of the target. Running it again with the same inputs
+	 * gives the same fill and no duplicate; only the fill of that crate changes. Overwriting and assigning are undoable; creating the asset is not.
+	 * @param Target Crate Blueprint, placed crate, group Blueprint or placed group.
+	 * @param Crate Child Actor component of the crate in a group (Crate_01...); None for a crate.
+	 * @param Name Name of the composition; the prefix is added when missing.
+	 * @param bOverwrite True: an existing composition of that name is replaced (every crate that shows it follows). False: refused when it exists.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "WB Tools|Crate Fill")
+	static FWB_CrateFillAssignmentState FillCrate(UObject* Target, FName Crate, UWB_CrateFillRecipe* Recipe, UWB_CrateFillSettings* Settings, int32 Seed,
+		const FString& Name, bool bOverwrite);
 
 	/** True when the Blueprint holds crates in Child Actor components (a group such as BP_GRP_SuperMarket_Shelve_B_Square_01). */
 	static bool IsCrateGroup(const UBlueprint* Blueprint);

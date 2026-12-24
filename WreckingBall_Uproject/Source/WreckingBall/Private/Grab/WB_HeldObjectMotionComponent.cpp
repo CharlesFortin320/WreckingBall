@@ -85,6 +85,13 @@ void UWB_HeldObjectMotionComponent::TickComponent(float DeltaTime, ELevelTick Ti
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 
 	UPrimitiveComponent* Held = HeldComponent.Get();
+	// The object went while the player still holds it: tell the grab Blueprint, so it drops cleanly.
+	if (!Held && PlayerState && PlayerState->IsHoldingAnything())
+	{
+		StopHolding();
+		OnHeldObjectLost.Broadcast();
+		return;
+	}
 	if (!Held || !Profile || !Character || !PhysicsHandle || (PlayerState && !PlayerState->IsHoldingAnything()))
 	{
 		StopHolding();

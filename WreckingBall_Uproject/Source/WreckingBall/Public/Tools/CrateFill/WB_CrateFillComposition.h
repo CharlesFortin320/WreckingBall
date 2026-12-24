@@ -60,5 +60,17 @@ public:
 	/** Version of the generator that made the composition. */
 	UPROPERTY(VisibleAnywhere, Category = "Origin")
 	int32 GeneratorVersion = 0;
+
+	/** Free objects asked by the recipe when the composition was made (lot 4 report). -1 for a composition saved before lot 4: overwrite it to know. */
+	UPROPERTY(VisibleAnywhere, Category = "Origin")
+	int32 FreeRequested = -1;
+
+	/** Free objects aimed for: the request capped by Max Free Objects of the crate fill settings. -1 for a composition saved before lot 4. */
+	UPROPERTY(VisibleAnywhere, Category = "Origin")
+	int32 FreeTarget = -1;
+
+	/** Refused tries of the free layer, by cause, when the composition was made. */
+	UPROPERTY(VisibleAnywhere, Category = "Origin")
+	TArray<FString> RefusalCauses;
 #endif
 };

@@ -192,3 +192,14 @@ FWB_CrateFillAssignmentState UWB_ContentToolset::GetCrateFillAssignments(UObject
 {
 	return UWB_CrateFillLibrary::GetCrateFillAssignments(Target);
 }
+
+FWB_CrateFillAssignmentState UWB_ContentToolset::ValidateCrateFill(UObject* Target)
+{
+	return UWB_CrateFillLibrary::ValidateCrateFill(Target);
+}
+
+FWB_CrateFillAssignmentState UWB_ContentToolset::FillCrate(UObject* Target, FName Crate, UWB_CrateFillRecipe* Recipe,
+	UWB_CrateFillSettings* Settings, int32 Seed, const FString& Name, bool bOverwrite)
+{
+	return UWB_CrateFillLibrary::FillCrate(Target, Crate, Recipe, Settings, Seed, Name, bOverwrite);
+}
