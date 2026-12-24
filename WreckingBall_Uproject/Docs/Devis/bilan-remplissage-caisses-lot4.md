@@ -86,11 +86,17 @@ Compilation complète avec `Build.bat`, sans erreur ni avertissement. Elle a ét
 | `FillCrate` deux fois sur `BP_PO_SuperMarket_Crate_A_01`, graine 1 | Lit, poses et coins de collision identiques à `Pear_A` faite dans le panneau. Même nombre de composants sur une caisse posée avant et après. Une poire placée à la main est restée intacte. |
 | `ValidateCrateFill` sur le présentoir 2 × 2 | 4 caisses pleines (12 / 12), droites, sans avertissement |
 
-## Constat à trancher par le lead
+## Masse de la poire (décision du lead, 2026-12-23)
 
-**La poire pèse 20 kg** (`BP_PO_Fruit_Pear_01`). Les 12 poires libres pèsent donc 240 kg sur une caisse de 40 kg. Pendant les tests, une poussée directe sur la caisse pleine la soulevait de 2 cm. Sans les fruits, la même poussée la soulevait de 68 cm. Le présentoir rempli risque de presque ne pas réagir au ballon. Cette masse vient du Blueprint ou du profil physique de la poire, pas du lot 4 : je ne l'ai pas changée. Les autres produits du catalogue sont peut-être réglés pareil.
+Pendant les tests, la poire semblait peser environ 20 kg (`BP_PO_Fruit_Pear_01`). Les 12 poires libres pesaient donc environ 240 kg sur une caisse de 40 kg. Une poussée directe soulevait la caisse pleine de 2 cm, contre 68 cm sans les fruits. Dans le Blueprint, la masse était forcée à 25 kg sur `SM_PhysicObject`.
 
-## À vérifier par le lead
+**Décision :** la poire pèse maintenant **1 kg** (masse forcée sur `SM_PhysicObject`). Le Blueprint est compilé et sauvegardé. Les autres produits du catalogue n'ont pas été vérifiés.
+
+## Tests du lead (2026-12-23)
+
+Le lead a fait tous les tests de la liste ci-dessous en jeu. Tout est **OK**. La masse de 1 kg n'a pas encore été essayée en jeu.
+
+## À vérifier par le lead (fait le 2026-12-23, tout OK)
 
 - En jeu, avec le présentoir 2 × 2 :
   - les caisses dorment au départ ;
