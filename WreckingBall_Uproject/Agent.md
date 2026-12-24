@@ -39,7 +39,7 @@ Ce fichier regroupe toutes les règles communes du projet, pour tous les agents.
 
 ## 2. Le jeu et le projet
 - **Le jeu** : soccer en multijoueur local, de 2 à 4 joueurs, dans des lieux improvisés (maison, école, musée…). Le plaisir vient de la compétition et de la destruction du décor : murs, pots de fleurs, aquariums…
-- **Unreal Engine 5.9** (installé dans `D:/Program Files/EpicGames/UE_5.9`), projet `WreckingBall.uproject`. La racine du dépôt Git est le dossier parent de `WreckingBall_Uproject`.
+- **Unreal Engine 5.9** (chemin d'installation : voir section 5), projet `WreckingBall.uproject`. La racine du dépôt Git est le dossier parent de `WreckingBall_Uproject`.
 - Le projet a commencé en Blueprint. Le C++ porte maintenant la fondation réutilisable (voir section 4) et les outils d'éditeur (WB Tools, section 7). Il est réparti entre `Source/WreckingBall` pour le jeu et `Source/WreckingBallEditor` pour l’éditeur et les WB Tools. Les Blueprints, les maps et les assets sont dans `Content/`.
 - Lis le [README du dépôt](../README.md) pour ouvrir le projet Unreal, trouver les maps et suivre les conventions de contenu (nommage, arborescence).
 - **Docs de référence** : elles vivent dans `Docs/` (devis maître, devis par chantier, bilans de lot, guides). `Docs/Plans/` contient les plans et checklists, et `Docs/Design/Hub/` les références de design et de caméra.
@@ -118,9 +118,16 @@ Ce fichier regroupe toutes les règles communes du projet, pour tous les agents.
 
 ## 5. Compiler
 - Toolchain : Visual Studio 2026 avec MSVC 14.50, version 14.50.35723 ou plus récente. UE 5.9 refuse MSVC 14.51 (mauvais code généré) et les 14.50 plus anciennes (erreurs internes du compilateur).
+- **Chemin d'Unreal Engine 5.9** : il dépend de la machine. Prends, dans cet ordre :
+  1. le chemin de la section « Machine » d'`Agent.local.md`, s'il y en a un ;
+  2. sinon, le chemin de la version `5.9` inscrit par l'Epic Launcher dans le registre (`HKCU\SOFTWARE\Epic Games\Unreal Engine\Builds`) ;
+  3. sinon, le chemin par défaut `D:/Program Files/EpicGames/UE_5.9`.
+
+  Note le chemin trouvé dans la section « Machine » d'`Agent.local.md`, avec l'accord de la personne. Dans la commande ci-dessous, `<UE_5.9>` désigne ce chemin.
+- **Version de MSVC** : le nom du dossier `VC/Tools/MSVC/<version>` ne donne pas toujours la vraie version du compilateur (ex. un dossier `14.50.35717` qui contient la 14.50.35741). Fie-toi à la ligne `Using Visual Studio … toolchain` de la sortie de Build.bat.
 - **Modification dans un `.cpp` seulement** : Live Coding (Ctrl+Alt+F11), éditeur ouvert. Un patch Live Coding ne met pas la DLL à jour : avant un commit, fais une compilation complète.
 - **Modification dans un `.h`** (`UPROPERTY`, `UFUNCTION`, nouvelle classe, même un simple commentaire) **ou du `Build.cs`** : l'éditeur doit être fermé. Jamais de Live Coding après un `.h` modifié : il régénère les structs en mémoire, les pins Blueprint ne les reconnaissent plus, et un Blueprint sauvegardé à ce moment se recharge cassé. Ferme-le toi-même (section 3), puis lance :
-  `"D:/Program Files/EpicGames/UE_5.9/Engine/Build/BatchFiles/Build.bat" WreckingBallEditor Win64 Development -Project="<chemin absolu>/WreckingBall.uproject" -WaitMutex`
+  `"<UE_5.9>/Engine/Build/BatchFiles/Build.bat" WreckingBallEditor Win64 Development -Project="<chemin absolu>/WreckingBall.uproject" -WaitMutex`
 - Quand la compilation échoue, l'erreur exacte est dans la sortie de Build.bat ou dans `Saved/Logs/WreckingBall.log` : cherche les lignes qui contiennent `error`.
 
 ## 6. Git
