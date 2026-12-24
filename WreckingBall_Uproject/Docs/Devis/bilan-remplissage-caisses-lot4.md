@@ -54,9 +54,27 @@ Lot 4 de la révision 2 du [devis du remplissage des caisses](devis-remplissage-
 
 `DA_CrateFillComposition_PepperMix_A` et `DA_CrateFillComposition_Pear_B` n'ont pas été touchées.
 
+## Corrections hors devis, faites pendant le lot
+
+Demandées par le lead le 2026-12-23, après des erreurs Blueprint dans `Lv_200_SuperMarket` : une clôture tenue par un joueur hors de l'Arena avait été supprimée par sa réponse hors zone (`OutOfBounds.Response.Remove`) pendant qu'il la tenait.
+
+- **Objet tenu détruit (C++ et Blueprint).**
+  - `UWB_HeldObjectMotionComponent` envoie **On Held Object Lost** quand l'objet tenu disparaît.
+  - Au Begin Play, `BPC_HeldObjectActions` relie cet événement à **DropLostHeldObject**, qui appelle **Drop Held Item** : le joueur a les mains vides, sans erreur.
+  - `UpdateHeldObjectHolder` vérifie d'abord que **Pick Up Actor** est valide.
+- **Hors zone (Blueprint).**
+  - Dans `BPC_PlayAreaResponse`, un objet en réponse **Remove** encore tenu n'est plus supprimé : le délai repart.
+  - Il disparaît donc seulement une fois lâché hors zone.
+  - Respawn, ReturnToStart et le ballon ne changent pas.
+- **Étagères non attrapables (Blueprint).**
+  - Tag **NoGrab** sur `BP_PO_SuperMarket_Shelve_B_Square_01`, `_Square_02` (bases des caisses) et `_Round_01` (podiums des pots). Elles restent physiques.
+  - Les caisses restent attrapables.
+
+Ces graphes ont été modifiés node par node. Un essai avec l'outil DSL avait reconstruit et réordonné tout l'EventGraph : il a été annulé, et la mise en page d'origine est gardée.
+
 ## Tests faits par Claude
 
-Compilation complète avec `Build.bat`, sans erreur ni avertissement. Les trois retouches du `.cpp` faites pendant les tests sont passées par Live Coding. Les tests en jeu sont faits par script en PIE, sur deux caisses posées dans `LV_999_Hub`. La map a été rechargée sans sauvegarde ensuite.
+Compilation complète avec `Build.bat`, sans erreur ni avertissement. Elle a été refaite après chaque changement de `.h` (armement des chocs, rétrécissement du lit, On Held Object Lost). Les DLL commitées viennent de la dernière. Les deux Blueprints corrigés compilent sans erreur ni avertissement. Les trois retouches du `.cpp` faites pendant les tests du début du lot sont passées par Live Coding, puis par la compilation complète. Les tests en jeu sont faits par script en PIE, sur deux caisses posées dans `LV_999_Hub`. La map a été rechargée sans sauvegarde ensuite.
 
 | Cas | Résultat |
 | --- | --- |
@@ -82,6 +100,10 @@ Compilation complète avec `Build.bat`, sans erreur ni avertissement. Les trois 
 - Valider la règle « les chocs contre le décor au repos ne comptent pas ».
 - Décider de la masse des fruits.
 - Le bouton **Validate** et les nouvelles lignes du panneau n'ont été vus que par script.
+- Le lit rétrécit pendant 0,4 s avant de disparaître.
+- Une clôture tenue hors de l'Arena reste dans les mains, puis disparaît environ 2 s après avoir été lâchée, sans erreur dans le log.
+- Les étagères et les podiums de `Lv_200_SuperMarket` ne s'attrapent plus.
+- Un objet **Respawn** tenu hors zone est encore caché à la sortie de la zone (comportement d'avant le lot) : décider s'il suit la règle de Remove.
 
 ## Limites connues
 
@@ -98,5 +120,5 @@ Compilation complète avec `Build.bat`, sans erreur ni avertissement. Les trois 
 - [x] Réglage dans `UWB_ToolsDeveloperSettings`.
 - [x] Outils MCP commentés dans `WB_ContentToolset`, testés par script.
 - [x] `Agent.md` section 7 à jour.
-- [x] Compilation complète avec `Build.bat`. Les retouches du `.cpp` faites ensuite par Live Coding demandent une nouvelle compilation complète avant le commit.
+- [x] Compilation complète avec `Build.bat`, refaite après les dernières retouches C++ ; DLL commitées avec le code.
 - [ ] Toasts et lignes du panneau vus à l'écran : à vérifier par le lead.
