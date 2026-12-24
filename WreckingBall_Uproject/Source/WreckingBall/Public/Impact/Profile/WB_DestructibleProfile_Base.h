@@ -46,6 +46,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Destruction")
 	double HitCooldown = 0.2;
 
+	/**
+	 * When true, the destructible never breaks (devis bandes-hockey, HB-1). Damage is still computed and, when it passes the
+	 * armor, plays the accepted feedback, OnDamaged, the wobble and the notice to dependents, but health never drops and the
+	 * state stays Intact. Off by default: every other destructible keeps its usual behavior.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Destruction")
+	bool bIndestructible = false;
+
 	/** Sounds and Niagara FX played on impacts, chosen by Physical Surface. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Feedback")
 	TObjectPtr<UWB_ImpactFeedbackProfile> ImpactFeedback;
