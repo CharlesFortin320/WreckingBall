@@ -84,6 +84,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Motion", meta = (ClampMin = "0", ClampMax = "0.5"))
 	float ScreenMargin = 0.05f;
 
+	/**
+	 * Sequences placed on a point of the field (OUT!): band along each edge of the 16:9 frame, as a share of its width and height. A point in
+	 * the bottom band puts the word above it, in the top band below it; in the left band to its right, in the right band to its left. Between
+	 * the bands, the word sits above the point, centered on it.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Motion", meta = (ClampMin = "0", ClampMax = "0.5"))
+	float EdgeZone = 0.25f;
+
 	/** True when Group has at least one version that can be drawn (widget set, weight above zero). */
 	UFUNCTION(BlueprintPure, Category = "UI|Motion")
 	bool HasVariants(FGameplayTag Group) const;
