@@ -19,6 +19,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FWB_OnCountdownStep, int32, StepsLe
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FWB_OnKickoff, bool, bMatchStart);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FWB_OnGoalScored, int32, ScoringTeam, FVector, BallLocation, int32, Seed);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FWB_OnMatchBallOut, FVector, BallLocation, int32, Seed);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FWB_OnGoalTransition, int32, ScoringTeam, FVector, BallLocation, int32, Seed);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FWB_OnFieldPlayersChanged);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FWB_OnBallCarrierChanged, AWB_PlayerState*, NewCarrier);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FWB_OnMotionStepFinished, FGameplayTag, Group);
@@ -194,6 +195,15 @@ public:
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Session|Match")
 	void NotifyBallOut(FVector BallLocation);
 
+	/**
+	 * Server only. Plays the goal transition (UI.Motion.GoalTransition) of the last goal on every machine, in the color of the team that
+	 * scored, and makes the match flow wait for it. Call it when the SCORE! step is over. Returns false when the Motion Set has no version
+	 * to play: nothing starts, the caller goes on with the plain fade.
+	 * @param BallLocation Where the ball is now, for the transitions that start from it.
+	 */
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Session|Match|Flow", meta = (ReturnDisplayName = "Playing"))
+	bool NotifyGoalTransition(FVector BallLocation);
+
 	/** Called after the phase changed, on the server and the clients. A widget created later reads GetMatchPhase first. */
 	UPROPERTY(BlueprintAssignable, Category = "Session|Match")
 	FWB_OnMatchPhaseChanged OnMatchPhaseChanged;
@@ -217,6 +227,10 @@ public:
 	/** Called once when the ball leaves the play area, on the server and the clients. Never replayed for a late player. */
 	UPROPERTY(BlueprintAssignable, Category = "Session|Match")
 	FWB_OnMatchBallOut OnBallOut;
+
+	/** Called once when the goal transition starts, on the server and the clients (ScoringTeam: its color). Never replayed for a late player. */
+	UPROPERTY(BlueprintAssignable, Category = "Session|Match|Flow")
+	FWB_OnGoalTransition OnGoalTransition;
 
 	// ---- Match flow (devis flow-match, F1-F2) ----
 	// The server draws the version of each sequence (countdown, OUT!, SCORE!); every screen plays that one. A step that plays a sequence waits
@@ -260,6 +274,20 @@ public:
 	/** Called when the screens start a fade (ToAlpha 1: to black, 0: back), on the server and the clients. The Derby hides during the black screen. */
 	UPROPERTY(BlueprintAssignable, Category = "Session|Match|Flow")
 	FWB_OnScreenFade OnScreenFade;
+
+	/**
+	 * Server only. Game seconds to wait before the fade to black of the kickoff. 0 without a goal transition; during one, the fade ends when
+	 * the transition covers the screen (cue Covered of the drawn version, Motion Set).
+	 */
+	UFUNCTION(BlueprintPure, Category = "Session|Match|Flow", meta = (ReturnDisplayName = "Seconds"))
+	float GetKickoffFadeOutDelay() const;
+
+	/**
+	 * Server only. Game seconds of black screen between the two fades of the kickoff. Without a goal transition: KickoffBlackHoldDuration of
+	 * DA_MatchFlow_Default. During one: long enough for the fade back to end when the transition uncovers the screen (cue Uncovered).
+	 */
+	UFUNCTION(BlueprintPure, Category = "Session|Match|Flow", meta = (ReturnDisplayName = "Seconds"))
+	float GetKickoffBlackHold() const;
 
 	/**
 	 * Field players of a team (humans and bots, never the goalkeeper), in the order of the scoreboard: the first one is the outermost. The order stays
@@ -367,6 +395,9 @@ protected:
 	void MulticastBallOut(FVector_NetQuantize BallLocation, int32 Seed, int32 VariantIndex);
 
 	UFUNCTION(NetMulticast, Reliable)
+	void MulticastGoalTransition(int32 ScoringTeam, FVector_NetQuantize BallLocation, int32 Seed, int32 VariantIndex);
+
+	UFUNCTION(NetMulticast, Reliable)
 	void MulticastScreenFade(float ToAlpha, float Duration, FLinearColor Color);
 
 	/** Versions drawn by the server, one per group (see FWB_MotionPick). Also carried by the event multicasts, which can arrive first. */
@@ -405,6 +436,15 @@ protected:
 
 	/** Server only. Fallback delay, then hold, of the current step. */
 	FTimerHandle MotionStepTimer;
+
+	/** Server only. Team of the last goal (NotifyGoal), for the color of the goal transition. -1 before the first goal. */
+	int32 LastGoalTeam = INDEX_NONE;
+
+	/**
+	 * Server only. Cover times of the goal transition being played, in real seconds since its start (cues Covered and Uncovered of the
+	 * drawn version). Returns false, with a warning, when no transition plays or a cue is missing.
+	 */
+	bool GetGoalTransitionCover(float& OutCovered, float& OutUncovered) const;
 
 	/** Stores the scores and fires OnMatchScoreChanged when they change. */
 	void ApplyMatchScores(int32 Team0Score, int32 Team1Score);

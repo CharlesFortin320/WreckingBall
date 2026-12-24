@@ -22,6 +22,14 @@ UE_DEFINE_GAMEPLAY_TAG_STATIC(TAG_WB_MatchPhase_Countdown, "Match.Phase.Countdow
 UE_DEFINE_GAMEPLAY_TAG_STATIC(TAG_WB_Motion_Countdown, "UI.Motion.Countdown");
 UE_DEFINE_GAMEPLAY_TAG_STATIC(TAG_WB_Motion_Out, "UI.Motion.Out");
 UE_DEFINE_GAMEPLAY_TAG_STATIC(TAG_WB_Motion_Score, "UI.Motion.Score");
+UE_DEFINE_GAMEPLAY_TAG_STATIC(TAG_WB_Motion_GoalTransition, "UI.Motion.GoalTransition");
+
+namespace WB_GoalTransitionCues
+{
+	// Moments of a goal transition read by the match flow (names of FWB_MotionCue in the Motion Set).
+	static const FName Covered(TEXT("Covered"));
+	static const FName Uncovered(TEXT("Uncovered"));
+}
 
 void AWB_GameState_Base::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
@@ -199,6 +207,7 @@ void AWB_GameState_Base::NotifyGoal(int32 ScoringTeam, int32 Team0Score, int32 T
 	{
 		const int32 Seed = FMath::Rand();
 		const int32 Index = DrawMotionVariant(TAG_WB_Motion_Score, Seed);
+		LastGoalTeam = ScoringTeam;
 		MulticastGoal(ScoringTeam, Team0Score, Team1Score, BallLocation, Seed, Index);
 		BeginMotionStep(TAG_WB_Motion_Score, Index);
 	}
@@ -227,6 +236,30 @@ void AWB_GameState_Base::MulticastBallOut_Implementation(FVector_NetQuantize Bal
 {
 	SetMotionPick(TAG_WB_Motion_Out, VariantIndex);
 	OnBallOut.Broadcast(BallLocation, Seed);
+}
+
+bool AWB_GameState_Base::NotifyGoalTransition(FVector BallLocation)
+{
+	if (!HasAuthority())
+	{
+		return false;
+	}
+	const int32 Seed = FMath::Rand();
+	const int32 Index = DrawMotionVariant(TAG_WB_Motion_GoalTransition, Seed);
+	if (Index == INDEX_NONE)
+	{
+		UE_LOG(LogWBSessionState, Log, TEXT("Match flow: no goal transition to play, plain fade."));
+		return false;
+	}
+	MulticastGoalTransition(LastGoalTeam, BallLocation, Seed, Index);
+	BeginMotionStep(TAG_WB_Motion_GoalTransition, Index);
+	return true;
+}
+
+void AWB_GameState_Base::MulticastGoalTransition_Implementation(int32 ScoringTeam, FVector_NetQuantize BallLocation, int32 Seed, int32 VariantIndex)
+{
+	SetMotionPick(TAG_WB_Motion_GoalTransition, VariantIndex);
+	OnGoalTransition.Broadcast(ScoringTeam, BallLocation, Seed);
 }
 
 // ---- Match flow ----
@@ -387,6 +420,60 @@ float AWB_GameState_Base::NotifyScreenFade(float ToAlpha)
 	}
 	MulticastScreenFade(FMath::Clamp(ToAlpha, 0.f, 1.f), Flow->ScreenFadeDuration, Flow->ScreenFadeColor);
 	return Flow->ScreenFadeDuration;
+}
+
+bool AWB_GameState_Base::GetGoalTransitionCover(float& OutCovered, float& OutUncovered) const
+{
+	OutCovered = 0.f;
+	OutUncovered = 0.f;
+	FWB_MotionVariant Variant;
+	int32 Index = INDEX_NONE;
+	if (PendingMotionGroup != TAG_WB_Motion_GoalTransition || !GetMotionVariant(TAG_WB_Motion_GoalTransition, Variant, Index))
+	{
+		return false;
+	}
+	const FWB_MotionCue* Covered = Variant.Cues.FindByPredicate([](const FWB_MotionCue& Cue) { return Cue.Moment == WB_GoalTransitionCues::Covered; });
+	const FWB_MotionCue* Uncovered = Variant.Cues.FindByPredicate([](const FWB_MotionCue& Cue) { return Cue.Moment == WB_GoalTransitionCues::Uncovered; });
+	if (!Covered || !Uncovered)
+	{
+		UE_LOG(LogWBSessionState, Warning, TEXT("Match flow: version %d of %s needs the cues Covered and Uncovered (Motion Set): plain fade timings used."),
+			Index, *TAG_WB_Motion_GoalTransition.GetTag().ToString());
+		return false;
+	}
+	OutCovered = Covered->Time;
+	OutUncovered = FMath::Max(Uncovered->Time, Covered->Time);
+	return true;
+}
+
+float AWB_GameState_Base::GetKickoffFadeOutDelay() const
+{
+	const UWB_MatchFlowSettings* Flow = UWB_MatchFlowSettings::GetMatchFlowSettings();
+	float Covered = 0.f;
+	float Uncovered = 0.f;
+	if (!Flow || !GetGoalTransitionCover(Covered, Uncovered))
+	{
+		return 0.f;
+	}
+	return ToGameSeconds(Covered - Flow->ScreenFadeDuration);
+}
+
+float AWB_GameState_Base::GetKickoffBlackHold() const
+{
+	const UWB_MatchFlowSettings* Flow = UWB_MatchFlowSettings::GetMatchFlowSettings();
+	if (!Flow)
+	{
+		return 0.f;
+	}
+	float Covered = 0.f;
+	float Uncovered = 0.f;
+	if (!GetGoalTransitionCover(Covered, Uncovered))
+	{
+		return Flow->KickoffBlackHoldDuration;
+	}
+	// The fade to black ends at Covered (or after one fade when Covered comes sooner); the fade back must end at Uncovered.
+	const float Fade = Flow->ScreenFadeDuration;
+	const float BlackStart = FMath::Max(Covered, Fade);
+	return ToGameSeconds(Uncovered - Fade - BlackStart);
 }
 
 void AWB_GameState_Base::MulticastScreenFade_Implementation(float ToAlpha, float Duration, FLinearColor Color)

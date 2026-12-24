@@ -14,7 +14,11 @@ struct WRECKINGBALL_API FWB_MotionCue
 {
 	GENERATED_BODY()
 
-	/** Name of the moment (e.g. Impact, Stamp, Burst), also given to the OnMotionCue dispatcher of WBP_MotionBase. */
+	/**
+	 * Name of the moment (e.g. Impact, Stamp, Burst), also given to the OnMotionCue dispatcher of WBP_MotionBase. Goal transitions also need
+	 * Covered (the screen is as hidden as it gets: the fade to black ends there) and Uncovered (the transition starts to leave: the fade back
+	 * ends there); the players are put back in place in between.
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cue")
 	FName Moment;
 
