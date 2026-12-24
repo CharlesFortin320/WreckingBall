@@ -22,7 +22,8 @@ public class WreckingBall : ModuleRules
 		// Hub lot 6: seamless travel hub <-> match sets the transition map (UGameMapsSettings) from the session rules.
 		PrivateDependencyModuleNames.Add("EngineSettings");
 
-		// Footstep dust puff anim notify (UWB_AnimNotify_FootstepPuff spawns a Niagara system).
+		// Footstep dust puff anim notify (UWB_AnimNotify_FootstepPuff spawns a Niagara system),
+		// and UWB_NiagaraUILibrary (component of a Niagara UI Widget, NiagaraUIRenderer plugin).
 		PrivateDependencyModuleNames.Add("Niagara");
 
 		// Energy bar widget base class (UWB_EnergyBarWidget_Base derives from UUserWidget).

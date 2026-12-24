@@ -20,6 +20,10 @@
 	],
 	"Plugins": [
 		{
+			"Name": "NiagaraUIRenderer",
+			"Enabled": true
+		},
+		{
 			"Name": "IKRig",
 			"Enabled": true
 		},
