@@ -10,6 +10,8 @@ class UPrimitiveComponent;
 class UWB_HeldObjectMotionProfile;
 class UWB_PlayerStateComponent;
 
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FWB_OnHeldObjectLost);
+
 /**
  * Moves the target of the character's Physics Handle while it holds an object (UI 3D devis, lot A): carry point in front of the player,
  * sway, velocity lag, weight sag, throw windup arc. Replaces the 0.001 s looping timer of BPC_GrabObject (UpdateGrabItemPosition).
@@ -27,6 +29,13 @@ public:
 	/** Motion settings (DA_HeldObjectMotion_Default). Required: empty, StartHolding does nothing and a warning is logged. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "HeldObject")
 	TObjectPtr<UWB_HeldObjectMotionProfile> Profile;
+
+	/**
+	 * The held object was destroyed while the player still held it (removed out of bounds, broken...). Holding has stopped:
+	 * the grab Blueprint releases the Physics Handle and clears its held object data.
+	 */
+	UPROPERTY(BlueprintAssignable, Category = "HeldObject")
+	FWB_OnHeldObjectLost OnHeldObjectLost;
 
 	/**
 	 * Starts moving the Physics Handle target: call right after the Physics Handle grabbed Held.
