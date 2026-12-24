@@ -2,6 +2,7 @@
 
 Créé le 2026-12-19. Fusionne et remplace `Docs/Devis/devis-motion-ui.md` (2026-12-10) et `Docs/Devis/devis-scoreboard-derby.md` (2026-12-18). Toutes les mesures sont relevées dans le code des maquettes du canevas « Wrecking Ball — Mockups du hub et des stations » (https://claude.ai/artifact/ETc1uGwxE6LNRG9DD3ywQC), pages *En jeu — HUD et scoreboard* et *Motion — retenus*.
 **Mis à jour le 2026-12-19** après le [relevé du lot 0](releve-ui-match-lot-0.md) et les décisions du lead : C++ du lot 4 approuvé, bustes sans gardien, ordre des lots 1, 2-3 (formes du Derby d'abord), 4, 5, bustes 3D dans une étape à part (5c). Le même jour, après le lot 1 : lots 2 et 3 fusionnés, `SafeZone` prévue au lot 5. Au début du lot 5 : trame et case de score aux mesures de la maquette, version compacte retirée, porteur et joueurs de champ répliqués.
+**Mis à jour le 2026-12-24** (lot 8, décisions du lead) : lot 8 découpé en 8a, 8b et 8c ; SCORE! « Éclot » renommé **« Comète »** (0,6 s de comète avant l'Éclot) ; bulles, confettis et ruban en **Niagara** dans l'UI, d'après l'[essai N0](bilan-niagara-n0.md), avec une page de test des effets (Num 6).
 **Avant tout lot qui touche un Blueprint** : lire `Docs/guide-ergonomie-blueprint.md` et l'appliquer ; chaque lot se termine par le rapport de la section 8 du guide.
 
 ## 0. Référence d'écran et règles de mesure
@@ -35,7 +36,7 @@ Exigence du lead : quand on agrandit ou réduit la fenêtre du viewport (PIE, Se
 | Apparition du scoreboard | `HudIntro` | 5 |
 | Décompte | `CdBlocs`, `CdChute`, `LtGo` | 6 |
 | OUT! | `OutLettres`, `OutTampon`, `LtOut` | 7 |
-| SCORE! | `LtVaguePlus`, `LtDefileVent`, `LtTuilesFete` | 8 |
+| SCORE! | `LtVaguePlus` (version « Comète »), `LtDefileVent`, `LtTuilesFete` | 8 |
 | Transitions de but | `TrCometeDeborde`, `TrEclatBallon`, `TrVoletsFond` | 9 |
 
 **Hors périmètre** : l'écran de fin de partie (devis à part du 2026-12-19), l'intro caméra du Soccer Field (page *Intro de partie*, à part ; elle réutilise le décompte « jaillit du centre » à 6,8 s), la page *Motion — essais* (non retenue).
@@ -128,7 +129,7 @@ Une seule version. Trois groupes, chacun dans son masque :
 
 ## 6. Spécification visuelle : motion design
 
-Toutes les séquences se centrent sur (960, 540) sauf mention. Un voile `#140C06` à 35 % assombrit l'écran pendant les SCORE! « éclot » et « tuiles », et pendant les trois transitions : 0 à 0,06 s caché, plein à 0,27 s, tenu jusqu'à 1,74 s, parti à 2,04 s.
+Toutes les séquences se centrent sur (960, 540) sauf mention. Un voile `#140C06` à 35 % assombrit l'écran pendant les SCORE! « comète » (à partir de la fin de la comète) et « tuiles », et pendant les trois transitions : 0 à 0,06 s caché, plein à 0,27 s, tenu jusqu'à 1,74 s, parti à 2,04 s.
 
 ### 6.1 Décompte (1 s par chiffre : 3, 2, 1, GO!)
 
@@ -157,7 +158,8 @@ Le point de référence est **l'endroit où le ballon sort**, projeté à l'écr
 
 | Version | Forme et taille | Animation |
 |---|---|---|
-| Éclot, rayons et bulles (`LtVaguePlus`) | **Rayons** : disque de 2280 px centré, 20 rayons de 7° tous les 18° à la couleur d'équipe, opacité 0,55 ; anneau visible de r ≈ 290 à 1000 px (plein de 484 à 726). **Mot** : « SCORE! » Lilita 255 px, crème, contour 15 px, ombres 15 px (foncé et clair d'équipe en alternance) + 24 px `#2B1A10`, 6 px entre lettres, mot penché de −5°. **Bulles** : 18, diamètres 24 à 63 px, contour 4,5 px, couleurs équipe, équipe clair, crème ; nées dans la moitié basse (y 640 à 960) | Rayons : 0 → 1 en 0,24 s en tournant de 15°, jusqu'à 60° à 1,65 s, repli à 1,89 s. Lettres : de 0 à −25° vers 1,35 à 8° (0,12 s), 1 à 0,21 s, tenu, repli à 1,80 s ; départ à 0,10 s puis 0,06 s par lettre ; vague continue de −27 px en 0,9 s, déphasée de 0,09 s par lettre. Bulles : montent de 390 px en 1,8 s, éclatent à 2,1 s ; départs au hasard entre 0 et 0,5 s |
+| Comète : ballon, ruban, puis rayons et bulles (`LtVaguePlus`, ancienne « Éclot ») | **Ballon** : l'icône du ballon de soccer (UI Captures), recolorée aux couleurs de l'équipe qui marque (pièces blanches en couleur d'équipe, noires en foncé d'équipe). **Ruban** : traîne du ballon, couleur d'équipe tramée, en Niagara. Puis l'Éclot ci-dessous, décalé de 0,6 s | **0 à 0,6 s** : le ballon part de la position du ballon du jeu projetée à l'écran, file vers le centre comme une comète, dépasse le centre du côté opposé au but (sens donné par la position du ballon à l'écran au moment du but), puis revient au centre. Le ruban le suit. **À 0,6 s** : l'Éclot commence (ses temps ci-dessous partent de 0,6 s). Séquence de 3,6 s en tout |
+| ↳ Éclot, rayons et bulles (suite de la Comète) | **Rayons** : disque de 2280 px centré, 20 rayons de 7° tous les 18° à la couleur d'équipe, opacité 0,55 ; anneau visible de r ≈ 290 à 1000 px (plein de 484 à 726). **Mot** : « SCORE! » Lilita 255 px, crème, contour 15 px, ombres 15 px (foncé et clair d'équipe en alternance) + 24 px `#2B1A10`, 6 px entre lettres, mot penché de −5°. **Bulles** : 18, diamètres 24 à 63 px, contour 4,5 px, couleurs équipe, équipe clair, crème ; nées dans la moitié basse (y 640 à 960) | Rayons : 0 → 1 en 0,24 s en tournant de 15°, jusqu'à 60° à 1,65 s, repli à 1,89 s. Lettres : de 0 à −25° vers 1,35 à 8° (0,12 s), 1 à 0,21 s, tenu, repli à 1,80 s ; départ à 0,10 s puis 0,06 s par lettre ; vague continue de −27 px en 0,9 s, déphasée de 0,09 s par lettre. Bulles : montent de 390 px en 1,8 s, éclatent à 2,1 s ; départs au hasard entre 0 et 0,5 s |
 | Défile, lignes de vent (`LtDefileVent`) | **Bande** pleine largeur, y 450 à 645 (195 de haut), couleur d'équipe, trame 18 px rayon 3,9 px, plus claire aux deux bouts (dégradé de 0 à 30 % et de 70 à 100 %), bords haut et bas 9 px `#2B1A10`. **Mot** : Lilita 240 px, crème, contour 15, ombre 13,5, 9 px entre lettres, masqué à la bande de y 420 à 675. **Vent** : 6 paires de courbes à y ≈ 300, 345, 405, 705, 765, 818 ; traits crème de 3 à 7,5 px, bouts ronds, tirets de 390 et 180 px | Lettres : arrivent de +2100 px, dépassent de −27 à 0,21 s, en place à 0,27 s ; tenu ; partent à −2250 px à 1,89 s ; départ 0,10 s puis 0,06 s par lettre. Bande : voile de 6 (apparition 0,27 s, départ 2,04 s). Vent : défilement de droite à gauche entre 0,24 et 1,8 s, opacité 0,7 |
 | Tuiles et confettis (`LtTuilesFete`) | **6 tuiles** de 192 × 240, pas de 207 (rangée de 1242 px centrée, x 339 à 1581 marges comprises ; y 420 à 660), bord 10,5 px, coins 27 px, ombre 13,5 px. En alternance : tuile d'équipe et lettre crème (contour 7,5 px), tuile crème et lettre foncée d'équipe. Lettres Lilita 180 px. **Confettis** : 70 pièces, formats 24 × 24 (carré ou rond), 21 × 33, 15 × 27, 12 × 36 ; bord 3 px ; jaune, équipe, équipe clair, crème ; nés derrière les tuiles (x 525 à 1401, y 451 à 570) | Tuiles : rotation Y de −95° à 20° (0,18 s) puis 0° (0,26 s), perspective 900 px ; tenu ; repli à 95° à 1,80 s ; départ 0,10 s puis 0,06 s par tuile. Confettis : jaillissent jusqu'à ±1185 px en x et −633 à +297 px en y en 0,30 s (rotation 260°, taille 0,6 → 0,9) ; **passent devant les tuiles à 0,39 s** ; retombent de 570 px de plus en grossissant jusqu'à 1,9 (rotation 980°) à 1,8 s ; s'effacent à 2,04 s. Tirage au hasard à chaque but (graine par but) |
 
@@ -252,8 +254,10 @@ Reprend les lots SB1 et SB2 du devis du 18 décembre, aux mesures de la section 
 - `WBP_Out_Lettres`, `WBP_Out_Tampon`, `WBP_Out_TombeBascule`, `WBP_Out_Ping`, aux mesures de 6.2, placés au point de sortie et bornés à la zone sûre.
 
 ### Lot 8 · SCORE! (≈ 3 j)
-- `WBP_Score_Eclot`, `WBP_Score_DefileVent`, `WBP_Score_TuilesFete`, aux mesures de 6.3.
-- `WBP_ConfettiBurst` et `WBP_BubbleBurst` : pool de widgets `Image` réutilisés, graine par but (nombre, positions, couleurs, rotations, délais). Les confettis passent devant les tuiles à 0,39 s (ordre de dessin).
+- **8a** : `WBP_Score_Comete` (6.3), avec le ruban et les bulles en Niagara (`NS_UI_Score_*`), et une page de test des effets UI Niagara (`WBP_Motion_NiagaraGym`, touche Num 6 en PIE) qui joue chaque effet en boucle aux couleurs des deux équipes. Vérification dans une version packagée.
+- **8b** : `WBP_Score_DefileVent`.
+- **8c** : `WBP_Score_TuilesFete`, confettis en Niagara. Les confettis passent devant les tuiles à 0,39 s (ordre de dessin).
+- Effets Niagara de l'UI : graine par but, âge de l'effet piloté par le temps de la séquence ; chaque effet lit les mêmes paramètres (`User.TeamColor`, `User.TeamLightColor`, `User.TeamDarkColor`, point de suivi `User.Position` en px du cadre, Y vers le haut).
 
 ### Lot 9 · Transitions de but (≈ 3,5 j)
 - `WBP_Tr_RubanVagues`, `WBP_Tr_EclatBallon` (ballon projeté avec `ProjectWorldLocationToWidgetPosition`), `WBP_Tr_VoletsStore`, aux mesures de 6.4.
