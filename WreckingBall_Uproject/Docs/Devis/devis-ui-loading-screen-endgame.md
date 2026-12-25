@@ -38,7 +38,7 @@ Maquette qui fait foi : « Retenu — terrain générique et filets (temporaire)
 1. Le 3-2-1 du hub annonce le départ. Le 3-2-1 du match ne part qu’après l’arrivée **et** la préparation visuelle, jamais directement au `BeginPlay`.
 2. Une machine annonce « Prêt » quand le monde final, ses joueurs locaux et le décor vu par la caméra de départ sont prêts. Une attente par machine, aucun délai fixe ajouté.
 3. Le serveur regroupe les confirmations du voyage en cours, ignore les tardives d’un ancien voyage et déclenche une seule fois le départ, après la sortie de l’écran.
-4. Hôte ou solo (tranché le 25 déc.) : le match ne part jamais tant qu’il n’est pas prêt. On l’attend, sans faux « Prêt », jusqu’à un plafond de 90 s de chargement (repère initial) ; le temps visé en temps normal est de 30 s. Au plafond, ou plus tôt sur un échec réel (connexion perdue, asset qui ne charge pas, plantage), un message d’erreur s’affiche avec retour au hub. Détection à vérifier : erreurs du chargement asynchrone et délégués d’échec de voyage et de réseau du moteur ; si l’hôte plante, l’invité le voit comme une connexion perdue. Le minuteur serveur actuel ne démarre qu’une fois la map chargée chez l’hôte : ce plafond doit donc vivre dans le sous-système de Game Instance. Le code marque aujourd’hui les joueurs locaux « Prêt » au délai : à retirer. Invités, au délai maximal : jamais arrivé, remplacé par un bot ; arrivé mais lent, pas expulsé.
+4. Hôte ou solo (tranché le 25 déc.) : le match ne part jamais tant qu’il n’est pas prêt. On l’attend, sans faux « Prêt », jusqu’à un plafond de 90 s de chargement (repère initial) ; le temps visé en temps normal est de 30 s. Au plafond, ou plus tôt sur un échec réel (connexion perdue, asset qui ne charge pas, plantage), un message d’erreur s’affiche avec retour au hub. Détection à vérifier : erreurs du chargement asynchrone et délégués d’échec de voyage et de réseau du moteur ; si l’hôte plante, l’invité le voit comme une connexion perdue. Le minuteur serveur actuel ne démarre qu’une fois la map chargée chez l’hôte : ce plafond doit donc vivre dans le sous-système de Game Instance. Le code marque aujourd’hui les joueurs locaux « Prêt » au délai : à retirer. Invité encore en chargement quand l’hôte est prêt (tranché le 25 déc.) : on garde 30 s, puis la partie part sans lui et un bot le remplace, même s’il est arrivé mais lent.
 5. Même gestion des entrées et du nettoyage au retour au hub.
 
 ### 2.2 Écran du hub (tranché le 25 déc.)
@@ -139,13 +139,12 @@ Noms et couleurs (choisis par les joueurs) : `DA_TeamDefinitions`. Proposition :
 - Première image non masquée complète (gazon, joueurs, HUD), puis seulement le « 3 ».
 - Aucune image de plus de 33 ms dans les 10 s après GO ; `r.PSOPrecache.Validation=2` et `stat PSOPrecache` sans PSO manqué ; aucun chargement synchrone dans Unreal Insights.
 - Temps de chargement mesuré et comparé à C1 ; cible de 30 s en temps normal, plafond initial de 90 s.
-- En réseau, un invité retardé retient le départ ; aucun blocage si quelqu’un quitte ; un échec de chargement de l’hôte ramène au hub avec un message, tout comme le plafond de 90 s.
+- En réseau, un invité retardé retient le départ 30 s au plus ; aucun blocage si quelqu’un quitte ; un échec de chargement de l’hôte ramène au hub avec un message, tout comme le plafond de 90 s.
 
 ## 7. Questions ouvertes
 
 | # | Question | Proposition | Avant |
 |---|---|---|---|
-| Q3b | Invité encore en chargement quand l’hôte est prêt : l’attendre jusqu’au délai ou partir sans lui ? Son délai est de 30 s aujourd’hui, contre 90 s pour l’hôte. | L’attendre jusqu’au délai (comportement actuel) | C2 |
 | Q5 | Match nul : plaque ou prolongation | Plaque, sans prolongation | F5 |
 | Q6 | Rejouer en ligne : hôte ou vote | L’hôte décide | F6 |
 | Q7 | Passer à plusieurs en local | N’importe qui ; en ligne, chaque machine pour elle | F2 |
