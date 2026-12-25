@@ -87,7 +87,7 @@ Références : page « Fin de match », https://claude.ai/artifact/ETc1uGwxE6LNR
 | 8,4 s | La ligne du joueur du match (MVP) clignote deux fois. |
 | 8,8 s | Boutons et onglets : état final, mode tableau. |
 
-- **Passer** : pastille « Maintenir pour passer » avec anneau ; A tenu 0,6 s saute à l’état final (confettis coupés, sons en fondu court).
+- **Passer** : pastille « Maintenir pour passer » avec anneau ; A tenu 0,6 s saute à l’état final (confettis coupés, sons en fondu court). En local, seul le joueur 1 peut passer (tranché le 25 déc.). En ligne, proposition : chaque machine passe pour elle-même.
 - **Aucun but** : « Aucun but », replay de 1,5 s. **Match nul** : prolongation sans gardien de but (tranché le 25 déc.), le premier but gagne : un match ne finit plus à égalité. C’est une règle de match (GameMode), pas seulement de l’UI, et elle n’est pas estimée dans les lots.
 
 ### 4.2 Les deux modes (onglets LB / RB ou clic ; A Rejouer et B Retour à la maison toujours visibles en local ; pas de Rejouer en ligne)
@@ -126,7 +126,7 @@ Noms et couleurs (choisis par les joueurs) : `DA_TeamDefinitions`. Proposition :
 | C5 | Essais en build empaquetée (5D) | Section 6 | ¼ – ½ |
 | F0 | Relevé de fin de match : événements déjà émis, gardiens, Derby, confettis | Tableau existe / manque / à adapter | ½ |
 | F1 | Données, stats, résumé, `WB.EndMatch.Fake <ButsA> <ButsB>` | Résumé factice lisible | 1½ |
-| F2 | Fondation UI : phases, entrées, passer, onglets, boutons | La séquence vide se lance et se passe | 1 |
+| F2 | Fondation UI : phases, entrées, passer (joueur 1 en local), onglets, boutons | La séquence vide se lance et se passe | 1 |
 | F3 | Mode tableau | Capture comparée à `FinTableau` | 2 |
 | F4 | Mode fil du match | Capture comparée à `FinFilDuMatch` | 1½ |
 | F5 | Séquence animée | Comparée à `RevFilDesButs`, même durée à 30, 60, 144 FPS | 2 |
@@ -148,7 +148,6 @@ Noms et couleurs (choisis par les joueurs) : `DA_TeamDefinitions`. Proposition :
 | # | Question | Proposition | Avant |
 |---|---|---|---|
 | Q6b | En ligne : combien de temps l’écran de fin reste affiché avant le retour au hub ? | À préciser | F6 |
-| Q7 | Passer à plusieurs en local | N’importe qui ; en ligne, chaque machine pour elle | F2 |
 | Q8 | Stats affichées | Confirmer après F0 | F1 |
 | Q9 | Stats Steam en ligne | Plus tard | F7 |
 | Q10 | Phase vide `EndMatch.Phase.Stars` pour les 3 étoiles | Oui, sautée | F2 |
