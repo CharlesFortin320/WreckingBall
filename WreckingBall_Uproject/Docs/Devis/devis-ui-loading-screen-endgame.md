@@ -9,6 +9,8 @@
 - Nouveau C++ : accord du lead avant. Aucun commit ni push sans son accord.
 - Widgets : ils lisent, n’écrivent rien. Réseau par le PlayerController. Joueur identifié par PlayerId. Aucune valeur en dur (Data Assets, `FText` en String Tables), Gameplay Tags plutôt que de nouveaux enums, temps réel (pause et `slomo`), une UI par machine, cadre 16:9.
 
+**Équipes (tranché le 25 déc.)** : l’équipe 0 est toujours à gauche, l’équipe 1 toujours à droite, partout (chargement, Derby, fin de partie). Les couleurs changent selon le choix des joueurs : aucune couleur ni nom de couleur en dur. Lire la définition de chaque équipe (`AWB_GameState_Base::GetTeamColors`, `WB_TeamLibrary::GetTeamDefinition`) pour les couleurs, les noms et les confettis. « Rouges » et « Bleus » dans les docs et les maquettes ne sont que des exemples.
+
 ## 1. État actuel
 
 | Élément | Constat au dépôt |
@@ -19,6 +21,7 @@
 | Test réseau du lot 4 | Jamais vu en PIE selon `devis-steam-test-prive.md`. |
 | Fin de partie | **Nouvel écran pas fait.** Seul l’ancien `WBP_MatchResults` existe (score, gagnant ou égalité, Rejouer, Retour à la maison). Aucune statistique par joueur trouvée. |
 | Réutilisable | Derby (`WBP_ScoreboardDerby_Slice`), bustes 3D, `DA_MotionSet_Default` (séquences et champs de sons), Niagara UI, `SafeArea16x9`, phases `Match.Phase.Ended` et `Results`. |
+| Côté des équipes | Le Derby met déjà l’équipe 0 à gauche (`DA_DerbyLayout_Default`). Chargement : `LeftTeam` vaut 1 par défaut dans le C++ ; passer à 0 et vérifier le Data Asset. |
 
 ## 2. Écran de chargement
 
@@ -81,10 +84,10 @@ Références : page « Fin de match », https://claude.ai/artifact/ETc1uGwxE6LNR
 
 | Mode | Contenu |
 |---|---|
-| Tableau | Derby (score final, FIN), plaque du résultat, fiche de chaque équipe : 3 joueurs de champ + gardien bot, avatar, nom, rôle, buts, passes décisives, tirs, objets cassés ; arrêts pour les gardiens ; MVP en jaune avec étoile. Au centre : terrain, durée, mode, liste des buts, barres possession et objets cassés. |
+| Tableau | Derby (score final, FIN), plaque du résultat, fiche de chaque équipe (0 à gauche, 1 à droite) : 3 joueurs de champ + gardien bot, avatar, nom, rôle, buts, passes décisives, tirs, objets cassés ; arrêts pour les gardiens ; MVP en jaune avec étoile. Au centre : terrain, durée, mode, liste des buts, barres possession et objets cassés. |
 | Fil du match | Ligne du temps : buts (une équipe au-dessus, l’autre en dessous ; temps, buteur, score ; « Premier but », « Égalisation », « But décisif »), écart au score dans le temps, OUT! à la couleur de l’équipe sortie. |
 
-Noms et couleurs : `DA_TeamDefinitions`. Proposition : réutiliser les bustes 3D du Derby comme avatars.
+Noms et couleurs (choisis par les joueurs) : `DA_TeamDefinitions`. Proposition : réutiliser les bustes 3D du Derby comme avatars.
 
 ### 4.3 Données
 
@@ -107,7 +110,7 @@ Noms et couleurs : `DA_TeamDefinitions`. Proposition : réutiliser les bustes 3D
 | Lot | Contenu | Vérification | Jours |
 |---|---|---|---|
 | C1 | Relevé et mesure témoin (lot 5A) : hub → Soccer Field à froid et à chaud, chronologie voyage, arrivée, « 3 », gazon visible, GO | Le défaut est mesuré avant de corriger | ¼ |
-| C2 | Branchement : écran avant le voyage, barrière serveur, délai, décompte qui attend, retour au hub (5B, 5C) | Hub → match → hub → match, solo, 4 locaux, 2 instances | ¾ – 1¼ |
+| C2 | Branchement : écran avant le voyage, barrière serveur, délai, décompte qui attend, retour au hub, équipe 0 à gauche (5B, 5C) | Hub → match → hub → match, solo, 4 locaux, 2 instances | ¾ – 1¼ |
 | C3 | Préchargement asynchrone : lignes « priorité 1 » (assets) | Aucun chargement synchrone de ces assets après GO | 1 – 1½ |
 | C4 | Échauffement : PSO, textures, UI, bustes, Niagara | Gazon à la première image ; pas de PSO manqué | 1 – 1½ |
 | C5 | Essais en build empaquetée (5D) | Section 6 | ¼ – ½ |
@@ -134,7 +137,6 @@ Noms et couleurs : `DA_TeamDefinitions`. Proposition : réutiliser les bustes 3D
 
 | # | Question | Proposition | Avant |
 |---|---|---|---|
-| Q1 | Côté des équipes : le 24 déc. le Derby est passé à Rouges à gauche ; chargement et fin de partie disent Bleus à gauche | Rouges à gauche partout | C2, F3 |
 | Q2 | Retour au hub : même écran ou écran simple | Simple (plan bleu + roulette) | C2 |
 | Q3 | Hôte ou solo pas prêt au délai (aujourd’hui : joueurs locaux marqués « Prêt ») | Retour au hub ou réessayer | C2 |
 | Q4 | Astuces : textes du lead, combien | 3 pour commencer | C6 |
