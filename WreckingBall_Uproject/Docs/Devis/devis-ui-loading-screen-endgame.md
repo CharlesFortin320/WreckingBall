@@ -86,7 +86,7 @@ Références : page « Fin de match », https://claude.ai/artifact/ETc1uGwxE6LNR
 | 8,8 s | Boutons et onglets : état final, mode tableau. |
 
 - **Passer** : pastille « Maintenir pour passer » avec anneau ; A tenu 0,6 s saute à l’état final (confettis coupés, sons en fondu court).
-- **Aucun but** : « Aucun but », replay de 1,5 s. **Match nul** : prolongation sans gardien de but (tranché le 25 déc.), format à préciser (Q5). C’est une règle de match (GameMode), pas seulement de l’UI, et elle n’est pas estimée dans les lots.
+- **Aucun but** : « Aucun but », replay de 1,5 s. **Match nul** : prolongation sans gardien de but (tranché le 25 déc.), le premier but gagne : un match ne finit plus à égalité. C’est une règle de match (GameMode), pas seulement de l’UI, et elle n’est pas estimée dans les lots.
 
 ### 4.2 Les deux modes (onglets LB / RB ou clic ; A Rejouer et B Retour à la maison toujours visibles)
 
@@ -102,7 +102,7 @@ Noms et couleurs (choisis par les joueurs) : `DA_TeamDefinitions`. Proposition :
 - **Journal serveur** `FWB_MatchEvent` : `Time`, `Type` (`Match.Event.Goal / Out / Shot / Save / Break`), `TeamIndex`, `InstigatorId`, `AssistId` (optionnel). Envoyé une fois à la fin.
 - **Stats** dans `AWB_PlayerState` : `Goals`, `Assists`, `Shots`, `ObjectsBroken`, `Saves` (uint16) ; `PossessionTime` par équipe dans `AWB_GameState_Base` (et les arrêts des gardiens bots s’ils n’ont pas de PlayerState).
 - **Passe décisive** : dernier coéquipier à avoir touché le ballon dans `AssistWindow`. **MVP** : score pondéré (poids dans le Data Asset), à égalité un humain devant un bot.
-- **Résumé** `FWB_MatchSummary` (équipes, score, gagnant ou nul, durée, map, mode, buts, OUT!, possession, stats, MVP), construit par le serveur à 0:00, répliqué ; la séquence part sur `OnMatchSummaryReady`, résumé complet seulement.
+- **Résumé** `FWB_MatchSummary` (équipes, score, gagnant, durée, map, mode, buts, OUT!, possession, stats, MVP), construit par le serveur à 0:00, répliqué ; la séquence part sur `OnMatchSummaryReady`, résumé complet seulement.
 
 ### 4.4 Technique et assets
 
@@ -145,7 +145,6 @@ Noms et couleurs (choisis par les joueurs) : `DA_TeamDefinitions`. Proposition :
 
 | # | Question | Proposition | Avant |
 |---|---|---|---|
-| Q5 | Prolongation sans gardien : le premier but gagne, ou une durée fixe ? | À préciser | F0 |
 | Q6 | Rejouer en ligne : hôte ou vote | L’hôte décide | F6 |
 | Q7 | Passer à plusieurs en local | N’importe qui ; en ligne, chaque machine pour elle | F2 |
 | Q8 | Stats affichées | Confirmer après F0 | F1 |
