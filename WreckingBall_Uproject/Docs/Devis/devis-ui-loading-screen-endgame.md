@@ -11,6 +11,8 @@
 
 **Équipes (tranché le 25 déc.)** : l’équipe 0 est toujours à gauche, l’équipe 1 toujours à droite, partout (chargement, Derby, fin de partie). Les couleurs changent selon le choix des joueurs : aucune couleur ni nom de couleur en dur. Lire la définition de chaque équipe (`AWB_GameState_Base::GetTeamColors`, `WB_TeamLibrary::GetTeamDefinition`) pour les couleurs, les noms et les confettis. « Rouges » et « Bleus » dans les docs et les maquettes ne sont que des exemples.
 
+**Localisation (tranché le 25 déc.)** : tout texte affiché est marqué à localiser, avec une version française et une version espagnole. `FText` depuis des String Tables, rien d’écrit en dur dans les widgets, les matériaux ou les textures. Aucune cible de localisation n’est configurée aujourd’hui.
+
 ## 1. État actuel
 
 | Élément | Constat au dépôt |
@@ -28,6 +30,8 @@
 But : couvrir le voyage hub → match (et le retour), préparer réellement le match, montrer qui on attend, et ne lancer le 3-2-1 que quand chaque machine peut afficher le jeu.
 
 Maquette qui fait foi : « Retenu — terrain générique et filets (temporaire) » (`LoadTerrain`), https://claude.ai/artifact/ETc1uGwxE6LNRG9DD3ywQC#page-chargement. Contenu détaillé : `devis-loading-screen.md`, § 2 et 4 (déjà construit) : nom de la map, deux colonnes de 3 cartes joueur (Prêt, %, Connexion…, Remplacé par un bot), terrain générique avec filets aux couleurs d’équipe, astuces, roulette. Pas de pastille VS, pas de barre globale.
+
+**Astuces (tranché le 25 déc.)** : trois placeholders au départ. Le système doit en accepter un nombre quelconque : la liste `Tips` de `DA_LoadingScreen_Default` le permet déjà.
 
 ### 2.1 Contrat joueur (addendum lot 5)
 
@@ -142,11 +146,10 @@ Noms et couleurs (choisis par les joueurs) : `DA_TeamDefinitions`. Proposition :
 | # | Question | Proposition | Avant |
 |---|---|---|---|
 | Q3b | Invité encore en chargement quand l’hôte est prêt : l’attendre jusqu’au délai ou partir sans lui ? Son délai est de 30 s aujourd’hui, contre 90 s pour l’hôte. | L’attendre jusqu’au délai (comportement actuel) | C2 |
-| Q4 | Astuces : textes du lead, combien | 3 pour commencer | C6 |
 | Q5 | Match nul : plaque ou prolongation | Plaque, sans prolongation | F5 |
 | Q6 | Rejouer en ligne : hôte ou vote | L’hôte décide | F6 |
 | Q7 | Passer à plusieurs en local | N’importe qui ; en ligne, chaque machine pour elle | F2 |
 | Q8 | Stats affichées | Confirmer après F0 | F1 |
 | Q9 | Stats Steam en ligne | Plus tard | F7 |
 | Q10 | Phase vide `EndMatch.Phase.Stars` pour les 3 étoiles | Oui, sautée | F2 |
-| Q11 | Cible de chargement et avis avant le plafond de 90 s | Cible de 20 s ; message « chargement plus long que prévu » à 45 s | C1, C2 |
+| Q11 | Cible de chargement et avis avant le plafond de 90 s | Cible d’environ 30 s en temps normal ; message « chargement plus long que prévu » à 45 s | C1, C2 |
