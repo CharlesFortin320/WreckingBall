@@ -48,6 +48,18 @@ Projet **Unreal Engine 5.9** : `WreckingBall_Uproject/WreckingBall.uproject`.
 
 Une classe qui sert de base à plusieurs enfants finit par `_Base` (ex. `BP_Destructible_Wall_Base`).
 
+**Motion design de l'UI en match** : chaque asset porte, après son préfixe de type, le groupe de la séquence qu'il sert :
+
+| Groupe | Séquences | Exemples |
+|---|---|---|
+| `Cd_` | Décompte (3, 2, 1, GO!) | `WBP_Cd_Chute`, `MI_UI_Motion_Cd_Dust`, `T_UI_Cd_Dust_Flipbook` |
+| `Out_` | OUT! | `WBP_Out_Tampon`, `M_UI_Out_Stamp`, `T_UI_Out_Stamp` |
+| `Score_` | SCORE! | `WBP_Score_Comete`, `NS_UI_Score_Ribbon`, `M_UI_Score_NiagaraRibbon` |
+| `Tr_` | Transitions de but | `WBP_Tr_VoletsStore`, `MI_UI_Motion_Tr_Volet`, `NS_UI_Tr_Sparkles` |
+| `Shared_` | Plusieurs groupes, ou la page de test des shaders seulement | `M_UI_Shared_RayBurst`, `MI_UI_Motion_Shared_Star` |
+
+Les material instances suivent la forme `MI_UI_Motion_<Groupe>_<Nom>`. Le groupe vient des assets qui utilisent l'asset ; la page de test `WBP_Motion_ShaderGym` ne compte pas. Une instance parente prend le groupe de son enfant.
+
 ## Outils de l'équipe : menu WB Tools
 | Menu | Outil | À quoi il sert |
 |---|---|---|
