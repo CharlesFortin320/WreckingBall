@@ -70,6 +70,8 @@ Réglages : la liste et les limites de temps vont dans `DA_LoadingScreen_Default
 
 Aujourd’hui : un écran de résultats simple. Le nouveau doit **célébrer, créer un peu de suspense, révéler** le score et les stats, puis laisser revoir le fil du match. Il remplace `WBP_MatchResults` et garde sa logique Rejouer (`ReplayMatch`) et Retour à la maison (`ReturnToHub`).
 
+**En ligne (tranché le 25 déc.)** : pas de Rejouer ni de vote. Après l’écran de fin, les joueurs sont renvoyés automatiquement au hub.
+
 Références : page « Fin de match », https://claude.ai/artifact/ETc1uGwxE6LNRG9DD3ywQC#page-fin : `FinTableau`, `FinFilDuMatch`, `RevFilDesButs` (V2 retenue). Les chiffres des maquettes sont des exemples. Si elles ne s’ouvrent pas, demander des captures au lead. Hors périmètre : les 3 étoiles du match, les versions V1 et V3, les esquisses B, C, D.
 
 ### 4.1 Séquence animée (V2 « le fil des buts »), durées dans `DA_EndMatch_Default`
@@ -88,7 +90,7 @@ Références : page « Fin de match », https://claude.ai/artifact/ETc1uGwxE6LNR
 - **Passer** : pastille « Maintenir pour passer » avec anneau ; A tenu 0,6 s saute à l’état final (confettis coupés, sons en fondu court).
 - **Aucun but** : « Aucun but », replay de 1,5 s. **Match nul** : prolongation sans gardien de but (tranché le 25 déc.), le premier but gagne : un match ne finit plus à égalité. C’est une règle de match (GameMode), pas seulement de l’UI, et elle n’est pas estimée dans les lots.
 
-### 4.2 Les deux modes (onglets LB / RB ou clic ; A Rejouer et B Retour à la maison toujours visibles)
+### 4.2 Les deux modes (onglets LB / RB ou clic ; A Rejouer et B Retour à la maison toujours visibles en local ; pas de Rejouer en ligne)
 
 | Mode | Contenu |
 |---|---|
@@ -128,7 +130,7 @@ Noms et couleurs (choisis par les joueurs) : `DA_TeamDefinitions`. Proposition :
 | F3 | Mode tableau | Capture comparée à `FinTableau` | 2 |
 | F4 | Mode fil du match | Capture comparée à `FinFilDuMatch` | 1½ |
 | F5 | Séquence animée | Comparée à `RevFilDesButs`, même durée à 30, 60, 144 FPS | 2 |
-| F6 | Branchement et réseau, ajout à la liste de préchargement | 1 serveur + 2 clients, `NetEmulation` 150 ms | 1½ |
+| F6 | Branchement et réseau, ajout à la liste de préchargement, retour automatique au hub en ligne | 1 serveur + 2 clients, `NetEmulation` 150 ms | 1½ |
 | C6 + F8 | Finition : sons, 1080p à 4K et 4:3, `stat UMG`, départ d’un client | Rapport et écarts | 1½ |
 | F7 (option) | Stats gardées | Deux parties de suite, cumul juste | 1 |
 | **Total** | Estimation, à revoir après C1 et F0 | | **≈ 15 à 17** (+1) |
@@ -145,7 +147,7 @@ Noms et couleurs (choisis par les joueurs) : `DA_TeamDefinitions`. Proposition :
 
 | # | Question | Proposition | Avant |
 |---|---|---|---|
-| Q6 | Rejouer en ligne : hôte ou vote | L’hôte décide | F6 |
+| Q6b | En ligne : combien de temps l’écran de fin reste affiché avant le retour au hub ? | À préciser | F6 |
 | Q7 | Passer à plusieurs en local | N’importe qui ; en ligne, chaque machine pour elle | F2 |
 | Q8 | Stats affichées | Confirmer après F0 | F1 |
 | Q9 | Stats Steam en ligne | Plus tard | F7 |
