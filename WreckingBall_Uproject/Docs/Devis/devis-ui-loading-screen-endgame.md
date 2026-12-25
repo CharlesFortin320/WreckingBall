@@ -106,6 +106,8 @@ Noms et couleurs (choisis par les joueurs) : `DA_TeamDefinitions`. Proposition :
 - **Passe décisive** : dernier coéquipier à avoir touché le ballon dans `AssistWindow`. **MVP** : score pondéré (poids dans le Data Asset), à égalité un humain devant un bot.
 - **Résumé** `FWB_MatchSummary` (équipes, score, gagnant, durée, map, mode, buts, OUT!, possession, stats, MVP), construit par le serveur à 0:00, répliqué ; la séquence part sur `OnMatchSummaryReady`, résumé complet seulement.
 
+**Stats Steam (tranché le 25 déc.)** : l’envoi en ligne viendra plus tard, mais l’infrastructure pour les afficher se met en place dès cette version : une structure de stats qui ne dépend pas de la source (locale ou Steam) et des points d’extension prêts. Les plugins Steam sont activés dans le projet, mais pas configurés d’après le commit du 18 déc.
+
 ### 4.4 Technique et assets
 
 - `WBP_EndMatch` : `CommonActivatableWidget`, couche Menu de `WBP_PrimaryLayout`. Phases `EndMatch.Phase.Replay / Reveal / Panel / Final`, une UMG Animation chacune.
@@ -125,7 +127,7 @@ Noms et couleurs (choisis par les joueurs) : `DA_TeamDefinitions`. Proposition :
 | C4 | Échauffement : PSO, textures, UI, bustes, Niagara | Gazon à la première image ; pas de PSO manqué | 1 – 1½ |
 | C5 | Essais en build empaquetée (5D) | Section 6 | ¼ – ½ |
 | F0 | Relevé de fin de match : événements déjà émis, gardiens, Derby, confettis | Tableau existe / manque / à adapter | ½ |
-| F1 | Données, stats, résumé, `WB.EndMatch.Fake <ButsA> <ButsB>` | Résumé factice lisible | 1½ |
+| F1 | Données, stats, résumé, structure prête pour Steam, `WB.EndMatch.Fake <ButsA> <ButsB>` | Résumé factice lisible | 1½ |
 | F2 | Fondation UI : phases, entrées, passer (joueur 1 en local), onglets, boutons | La séquence vide se lance et se passe | 1 |
 | F3 | Mode tableau | Capture comparée à `FinTableau` | 2 |
 | F4 | Mode fil du match | Capture comparée à `FinFilDuMatch` | 1½ |
@@ -147,5 +149,4 @@ Noms et couleurs (choisis par les joueurs) : `DA_TeamDefinitions`. Proposition :
 
 | # | Question | Proposition | Avant |
 |---|---|---|---|
-| Q9 | Stats Steam en ligne | Plus tard | F7 |
 | Q10 | Phase vide `EndMatch.Phase.Stars` pour les 3 étoiles | Oui, sautée | F2 |
