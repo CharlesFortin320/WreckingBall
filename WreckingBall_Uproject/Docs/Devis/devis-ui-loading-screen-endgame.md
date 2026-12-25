@@ -70,7 +70,7 @@ Réglages : la liste et les limites de temps vont dans `DA_LoadingScreen_Default
 
 Aujourd’hui : un écran de résultats simple. Le nouveau doit **célébrer, créer un peu de suspense, révéler** le score et les stats, puis laisser revoir le fil du match. Il remplace `WBP_MatchResults` et garde sa logique Rejouer (`ReplayMatch`) et Retour à la maison (`ReturnToHub`).
 
-**En ligne (tranché le 25 déc.)** : pas de Rejouer ni de vote. Après l’écran de fin, les joueurs sont renvoyés automatiquement au hub.
+**En ligne (tranché le 25 déc.)** : pas de Rejouer ni de vote. L’écran de fin reste affiché 30 s, puis les joueurs sont renvoyés automatiquement au hub.
 
 Références : page « Fin de match », https://claude.ai/artifact/ETc1uGwxE6LNRG9DD3ywQC#page-fin : `FinTableau`, `FinFilDuMatch`, `RevFilDesButs` (V2 retenue). Les chiffres des maquettes sont des exemples. Si elles ne s’ouvrent pas, demander des captures au lead. Hors périmètre : les 3 étoiles du match, les versions V1 et V3, les esquisses B, C, D.
 
@@ -147,7 +147,6 @@ Noms et couleurs (choisis par les joueurs) : `DA_TeamDefinitions`. Proposition :
 
 | # | Question | Proposition | Avant |
 |---|---|---|---|
-| Q6b | En ligne : combien de temps l’écran de fin reste affiché avant le retour au hub ? | À préciser | F6 |
 | Q8 | Stats affichées | Confirmer après F0 | F1 |
 | Q9 | Stats Steam en ligne | Plus tard | F7 |
 | Q10 | Phase vide `EndMatch.Phase.Stars` pour les 3 étoiles | Oui, sautée | F2 |
