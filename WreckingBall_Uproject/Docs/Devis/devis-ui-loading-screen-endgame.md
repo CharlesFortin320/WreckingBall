@@ -1,6 +1,6 @@
 # Wrecking Ball — Devis UI, loading screen et endgame
 
-25 décembre 2026 · À remettre à Claude Code. Réunit le devis de l’écran de chargement (17 déc.), son addendum lot 5 (18 déc.) et le devis de l’écran de fin de partie (19 déc.). État relevé en lisant le dépôt au commit `3113d64` (25 déc.), sans ouvrir Unreal ni jouer.
+25 décembre 2026 · À remettre à Claude Code. Réunit le devis de l’écran de chargement (17 déc.), son addendum lot 5 (18 déc.) et le devis de l’écran de fin de partie (19 déc.). État relevé en lisant le dépôt au commit `3113d64` (25 déc.), sans ouvrir Unreal ni jouer. Toutes les questions de design sont tranchées (25 déc.).
 
 ## 0. Consignes
 
@@ -72,7 +72,7 @@ Aujourd’hui : un écran de résultats simple. Le nouveau doit **célébrer, cr
 
 **En ligne (tranché le 25 déc.)** : pas de Rejouer ni de vote. L’écran de fin reste affiché 30 s, puis les joueurs sont renvoyés automatiquement au hub.
 
-Références : page « Fin de match », https://claude.ai/artifact/ETc1uGwxE6LNRG9DD3ywQC#page-fin : `FinTableau`, `FinFilDuMatch`, `RevFilDesButs` (V2 retenue). Les chiffres des maquettes sont des exemples. Si elles ne s’ouvrent pas, demander des captures au lead. Hors périmètre : les 3 étoiles du match, les versions V1 et V3, les esquisses B, C, D.
+Références : page « Fin de match », https://claude.ai/artifact/ETc1uGwxE6LNRG9DD3ywQC#page-fin : `FinTableau`, `FinFilDuMatch`, `RevFilDesButs` (V2 retenue). Les chiffres des maquettes sont des exemples. Si elles ne s’ouvrent pas, demander des captures au lead. Hors périmètre : les 3 étoiles du match (leur phase est réservée, § 4.4), les versions V1 et V3, les esquisses B, C, D.
 
 ### 4.1 Séquence animée (V2 « le fil des buts »), durées dans `DA_EndMatch_Default`
 
@@ -88,7 +88,7 @@ Références : page « Fin de match », https://claude.ai/artifact/ETc1uGwxE6LNR
 | 8,8 s | Boutons et onglets : état final, mode tableau. |
 
 - **Passer** : pastille « Maintenir pour passer » avec anneau ; A tenu 0,6 s saute à l’état final (confettis coupés, sons en fondu court). En local, seul le joueur 1 peut passer (tranché le 25 déc.). En ligne, proposition : chaque machine passe pour elle-même.
-- **Aucun but** : « Aucun but », replay de 1,5 s. **Match nul** : prolongation sans gardien de but (tranché le 25 déc.), le premier but gagne : un match ne finit plus à égalité. C’est une règle de match (GameMode), pas seulement de l’UI, et elle n’est pas estimée dans les lots.
+- **Égalité (tranché le 25 déc.)** : un match ne finit plus à égalité, voir § 4.5. **Aucun but** : ne peut plus arriver dans un match terminé ; « Aucun but » avec un replay de 1,5 s reste un cas de secours (test, match interrompu).
 
 ### 4.2 Les deux modes (onglets LB / RB ou clic ; A Rejouer et B Retour à la maison toujours visibles en local ; pas de Rejouer en ligne)
 
@@ -110,12 +110,23 @@ Noms et couleurs (choisis par les joueurs) : `DA_TeamDefinitions`. Proposition :
 
 ### 4.4 Technique et assets
 
-- `WBP_EndMatch` : `CommonActivatableWidget`, couche Menu de `WBP_PrimaryLayout`. Phases `EndMatch.Phase.Replay / Reveal / Panel / Final`, une UMG Animation chacune.
+- `WBP_EndMatch` : `CommonActivatableWidget`, couche Menu de `WBP_PrimaryLayout`. Phases `EndMatch.Phase.Replay / Reveal / Stars / Panel / Final`, une UMG Animation chacune, sauf `Stars` : phase vide, sautée, réservée aux 3 étoiles du match (tranché le 25 déc.).
 - Entrée : partir de `Match.Phase.Ended` / `Results`, bloquer les entrées (`Input.Block.EndMatch`), figer la simulation, envoyer le résumé.
 - Réutiliser le Derby (mode `Final`), les confettis Niagara UI, les moments sonores de `DA_MotionSet`, `SafeArea16x9` (rien sur les bandes noires).
 - Ligne du temps calculée une fois ; courbe d’écart en matériau ou `OnPaint`, pas un widget par segment. `Invalidation Box` sur les fiches remplies ; rien ne tourne écran caché.
 - Assets : `UWB_EndMatchData` → `DA_EndMatch_Default` ; `ST_UI_EndMatch` ; `WBP_EndMatchTeamCard`, `WBP_EndMatchPlayerRow`, `WBP_EndMatchInfoCard`, `WBP_EndMatchTimeline`, `WBP_EndMatchModeTabs`, `WBP_SkipHoldPrompt` ; `MI_UI_SkipRing`, `MI_UI_LeadChart`.
 - Optionnel : cumul par profil local (`UWB_PlayerStatsSaveGame`).
+
+### 4.5 Prolongation en but en or (règle de match, tranché le 25 déc.)
+
+Égalité à 0:00 : prolongation sans gardien de but, le premier but gagne. Un match ne finit plus à égalité.
+
+À construire (détails proposés) :
+
+- **GameMode** (`BP_SoccerGamemode`, l’autorité) : à égalité à 0:00, ne pas terminer le match ; remise au centre, 3-2-1, puis prolongation sans limite de temps. Le premier but termine le match et enchaîne sur l’écran de fin.
+- **Gardiens** : retirer les deux bots gardiens et empêcher `UWB_TeamCoordinatorComponent` d’en désigner un autre. Garder le format 4v4 et ajouter un état « prolongation » : sans gardien dédié, le code en élit un parmi les joueurs, et le behavior tree des joueurs de champ ne démarre qu’avec un format à gardien.
+- **HUD et données** : « PROLONGATION » sur le Derby à la place du chrono ; le résumé indique la prolongation et le fil du match marque le but en or. Textes à localiser.
+- **Vérification** : égalité forcée par une commande de debug ; solo, 4 joueurs locaux, 1 serveur + 2 clients.
 
 ## 5. Lots, dans l’ordre
 
@@ -127,6 +138,7 @@ Noms et couleurs (choisis par les joueurs) : `DA_TeamDefinitions`. Proposition :
 | C4 | Échauffement : PSO, textures, UI, bustes, Niagara | Gazon à la première image ; pas de PSO manqué | 1 – 1½ |
 | C5 | Essais en build empaquetée (5D) | Section 6 | ¼ – ½ |
 | F0 | Relevé de fin de match : événements déjà émis, gardiens, Derby, confettis | Tableau existe / manque / à adapter | ½ |
+| P1 | Prolongation en but en or, sans gardiens (§ 4.5) | Égalité forcée : solo, 4 locaux, 1 serveur + 2 clients | 1 – 1½ |
 | F1 | Données, stats, résumé, structure prête pour Steam, `WB.EndMatch.Fake <ButsA> <ButsB>` | Résumé factice lisible | 1½ |
 | F2 | Fondation UI : phases, entrées, passer (joueur 1 en local), onglets, boutons | La séquence vide se lance et se passe | 1 |
 | F3 | Mode tableau | Capture comparée à `FinTableau` | 2 |
@@ -135,7 +147,7 @@ Noms et couleurs (choisis par les joueurs) : `DA_TeamDefinitions`. Proposition :
 | F6 | Branchement et réseau, ajout à la liste de préchargement, retour automatique au hub en ligne | 1 serveur + 2 clients, `NetEmulation` 150 ms | 1½ |
 | C6 + F8 | Finition : sons, 1080p à 4K et 4:3, `stat UMG`, départ d’un client | Rapport et écarts | 1½ |
 | F7 (option) | Stats gardées | Deux parties de suite, cumul juste | 1 |
-| **Total** | Estimation, à revoir après C1 et F0 | | **≈ 15 à 17** (+1) |
+| **Total** | Estimation, à revoir après C1 et F0 | | **≈ 16 à 18** (+1) |
 
 ## 6. Acceptation du chargement (seuils proposés)
 
@@ -145,8 +157,8 @@ Noms et couleurs (choisis par les joueurs) : `DA_TeamDefinitions`. Proposition :
 - Temps de chargement mesuré et comparé à C1 ; cible de 30 s en temps normal, plafond initial de 90 s.
 - En réseau, un invité retardé retient le départ 30 s au plus ; aucun blocage si quelqu’un quitte ; un échec de chargement de l’hôte ramène au hub avec un message, tout comme le plafond de 90 s.
 
-## 7. Questions ouvertes
+## 7. Reste à préciser (pas bloquant)
 
-| # | Question | Proposition | Avant |
-|---|---|---|---|
-| Q10 | Phase vide `EndMatch.Phase.Stars` pour les 3 étoiles | Oui, sautée | F2 |
+- Les dix questions de design sont tranchées (25 déc.) et intégrées ci-dessus.
+- Écran de chargement du hub : contenu à définir, maquette à faire (§ 2.2).
+- Les points marqués « proposition » ou « à valider », dont les détails de la prolongation : à confirmer au fil des lots.
