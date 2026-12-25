@@ -94,15 +94,15 @@ Références : page « Fin de match », https://claude.ai/artifact/ETc1uGwxE6LNR
 
 | Mode | Contenu |
 |---|---|
-| Tableau | Derby (score final, FIN), plaque du résultat, fiche de chaque équipe (0 à gauche, 1 à droite) : 3 joueurs de champ + gardien bot, avatar, nom, rôle, buts, passes décisives, tirs, objets cassés ; arrêts pour les gardiens ; MVP en jaune avec étoile. Au centre : terrain, durée, mode, liste des buts, barres possession et objets cassés. |
+| Tableau | Derby (score final, FIN), plaque du résultat, fiche de chaque équipe (0 à gauche, 1 à droite) : 3 joueurs de champ + gardien bot, avatar, nom, rôle, buts, passes décisives, tirs, objets cassés (pas d’arrêts : aucun joueur n’est gardien) ; MVP en jaune avec étoile. Au centre : terrain, durée, mode, liste des buts, barres possession et objets cassés. |
 | Fil du match | Ligne du temps : buts (une équipe au-dessus, l’autre en dessous ; temps, buteur, score ; « Premier but », « Égalisation », « But décisif »), écart au score dans le temps, OUT! à la couleur de l’équipe sortie. |
 
 Noms et couleurs (choisis par les joueurs) : `DA_TeamDefinitions`. Proposition : réutiliser les bustes 3D du Derby comme avatars.
 
 ### 4.3 Données
 
-- **Journal serveur** `FWB_MatchEvent` : `Time`, `Type` (`Match.Event.Goal / Out / Shot / Save / Break`), `TeamIndex`, `InstigatorId`, `AssistId` (optionnel). Envoyé une fois à la fin.
-- **Stats** dans `AWB_PlayerState` : `Goals`, `Assists`, `Shots`, `ObjectsBroken`, `Saves` (uint16) ; `PossessionTime` par équipe dans `AWB_GameState_Base` (et les arrêts des gardiens bots s’ils n’ont pas de PlayerState).
+- **Journal serveur** `FWB_MatchEvent` : `Time`, `Type` (`Match.Event.Goal / Out / Shot / Break`), `TeamIndex`, `InstigatorId`, `AssistId` (optionnel). Envoyé une fois à la fin.
+- **Stats** dans `AWB_PlayerState` : `Goals`, `Assists`, `Shots`, `ObjectsBroken` (uint16) ; `PossessionTime` par équipe dans `AWB_GameState_Base`.
 - **Passe décisive** : dernier coéquipier à avoir touché le ballon dans `AssistWindow`. **MVP** : score pondéré (poids dans le Data Asset), à égalité un humain devant un bot.
 - **Résumé** `FWB_MatchSummary` (équipes, score, gagnant, durée, map, mode, buts, OUT!, possession, stats, MVP), construit par le serveur à 0:00, répliqué ; la séquence part sur `OnMatchSummaryReady`, résumé complet seulement.
 
@@ -147,6 +147,5 @@ Noms et couleurs (choisis par les joueurs) : `DA_TeamDefinitions`. Proposition :
 
 | # | Question | Proposition | Avant |
 |---|---|---|---|
-| Q8 | Stats affichées | Confirmer après F0 | F1 |
 | Q9 | Stats Steam en ligne | Plus tard | F7 |
 | Q10 | Phase vide `EndMatch.Phase.Stars` pour les 3 étoiles | Oui, sautée | F2 |
