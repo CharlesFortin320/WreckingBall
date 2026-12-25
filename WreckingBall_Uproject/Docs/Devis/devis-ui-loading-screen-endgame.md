@@ -34,7 +34,7 @@ Maquette qui fait foi : « Retenu — terrain générique et filets (temporaire)
 1. Le 3-2-1 du hub annonce le départ. Le 3-2-1 du match ne part qu’après l’arrivée **et** la préparation visuelle, jamais directement au `BeginPlay`.
 2. Une machine annonce « Prêt » quand le monde final, ses joueurs locaux et le décor vu par la caméra de départ sont prêts. Une attente par machine, aucun délai fixe ajouté.
 3. Le serveur regroupe les confirmations du voyage en cours, ignore les tardives d’un ancien voyage et déclenche une seule fois le départ, après la sortie de l’écran.
-4. Au délai maximal : l’invité jamais arrivé suit le remplacement par un bot ; l’invité arrivé mais lent n’est pas expulsé ; hôte ou solo pas prêt : pas de faux « Prêt », message avec retour au hub ou nouvelle tentative (question Q3).
+4. Hôte ou solo (tranché le 25 déc.) : le match ne part jamais tant qu’il n’est pas prêt. On l’attend sans limite de temps, sans faux « Prêt » ni retour au hub. Le code marque aujourd’hui les joueurs locaux « Prêt » au délai : à retirer. Invités, au délai maximal : jamais arrivé, remplacé par un bot ; arrivé mais lent, pas expulsé.
 5. Même gestion des entrées et du nettoyage au retour au hub.
 
 ### 2.2 Écran du hub (tranché le 25 déc.)
@@ -114,7 +114,7 @@ Noms et couleurs (choisis par les joueurs) : `DA_TeamDefinitions`. Proposition :
 | Lot | Contenu | Vérification | Jours |
 |---|---|---|---|
 | C1 | Relevé et mesure témoin (lot 5A) : hub → Soccer Field à froid et à chaud, chronologie voyage, arrivée, « 3 », gazon visible, GO | Le défaut est mesuré avant de corriger | ¼ |
-| C2 | Branchement : écran avant le voyage, barrière serveur, délai, décompte qui attend, retour au hub avec son propre écran, équipe 0 à gauche (5B, 5C) | Hub → match → hub → match, solo, 4 locaux, 2 instances | ¾ – 1¼ |
+| C2 | Branchement : écran avant le voyage, barrière serveur, délai pour les invités, décompte qui attend, retour au hub avec son propre écran, équipe 0 à gauche (5B, 5C) | Hub → match → hub → match, solo, 4 locaux, 2 instances | ¾ – 1¼ |
 | C3 | Préchargement asynchrone : lignes « priorité 1 » (assets) | Aucun chargement synchrone de ces assets après GO | 1 – 1½ |
 | C4 | Échauffement : PSO, textures, UI, bustes, Niagara | Gazon à la première image ; pas de PSO manqué | 1 – 1½ |
 | C5 | Essais en build empaquetée (5D) | Section 6 | ¼ – ½ |
@@ -141,7 +141,7 @@ Noms et couleurs (choisis par les joueurs) : `DA_TeamDefinitions`. Proposition :
 
 | # | Question | Proposition | Avant |
 |---|---|---|---|
-| Q3 | Hôte ou solo pas prêt au délai (aujourd’hui : joueurs locaux marqués « Prêt ») | Retour au hub ou réessayer | C2 |
+| Q3b | Invité encore en chargement quand l’hôte est prêt : l’attendre jusqu’au délai ou partir sans lui ? | L’attendre jusqu’au délai (comportement actuel) | C2 |
 | Q4 | Astuces : textes du lead, combien | 3 pour commencer | C6 |
 | Q5 | Match nul : plaque ou prolongation | Plaque, sans prolongation | F5 |
 | Q6 | Rejouer en ligne : hôte ou vote | L’hôte décide | F6 |
