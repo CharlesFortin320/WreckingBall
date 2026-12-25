@@ -106,7 +106,7 @@ Noms et couleurs (choisis par les joueurs) : `DA_TeamDefinitions`. Proposition :
 - **Passe décisive** : dernier coéquipier à avoir touché le ballon dans `AssistWindow`. **MVP** : score pondéré (poids dans le Data Asset), à égalité un humain devant un bot.
 - **Résumé** `FWB_MatchSummary` (équipes, score, gagnant, durée, map, mode, buts, OUT!, possession, stats, MVP), construit par le serveur à 0:00, répliqué ; la séquence part sur `OnMatchSummaryReady`, résumé complet seulement.
 
-**Stats Steam (tranché le 25 déc.)** : l’envoi en ligne viendra plus tard, mais l’infrastructure pour les afficher se met en place dès cette version : une structure de stats qui ne dépend pas de la source (locale ou Steam) et des points d’extension prêts. Les plugins Steam sont activés dans le projet, mais pas configurés d’après le commit du 18 déc.
+**Stats Steam (tranché le 25 déc.)** : l’envoi en ligne viendra plus tard, mais l’infrastructure pour les afficher se met en place dès cette version : une structure de stats qui ne dépend pas de la source (locale ou Steam) et des points d’extension prêts. Steam est déjà activé dans le projet, avec l’AppID de test 480.
 
 ### 4.4 Technique et assets
 
