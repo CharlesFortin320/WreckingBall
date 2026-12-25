@@ -37,6 +37,10 @@ Maquette qui fait foi : « Retenu — terrain générique et filets (temporaire)
 4. Au délai maximal : l’invité jamais arrivé suit le remplacement par un bot ; l’invité arrivé mais lent n’est pas expulsé ; hôte ou solo pas prêt : pas de faux « Prêt », message avec retour au hub ou nouvelle tentative (question Q3).
 5. Même gestion des entrées et du nettoyage au retour au hub.
 
+### 2.2 Écran du hub (tranché le 25 déc.)
+
+L’écran de chargement dépend de la map où l’on va. Le hub a donc son propre écran, différent de celui des matchs, pas un écran simple. Son contenu reste à définir (maquette à faire). Il n’y a pas de `DA_MapInfo` pour le hub aujourd’hui, seulement pour les cinq terrains. Recommandation : la préparation de la section 3 s’applique aussi au hub.
+
 ## 3. Ce que le chargement doit préparer (recommandations à valider)
 
 Principe : charger ce que **ce match** utilise (map choisie, joueurs du roster), garder les références jusqu’à la fin du match, et lever l’écran sur des signaux réels. Ne pas charger tout le contenu du jeu.
@@ -110,7 +114,7 @@ Noms et couleurs (choisis par les joueurs) : `DA_TeamDefinitions`. Proposition :
 | Lot | Contenu | Vérification | Jours |
 |---|---|---|---|
 | C1 | Relevé et mesure témoin (lot 5A) : hub → Soccer Field à froid et à chaud, chronologie voyage, arrivée, « 3 », gazon visible, GO | Le défaut est mesuré avant de corriger | ¼ |
-| C2 | Branchement : écran avant le voyage, barrière serveur, délai, décompte qui attend, retour au hub, équipe 0 à gauche (5B, 5C) | Hub → match → hub → match, solo, 4 locaux, 2 instances | ¾ – 1¼ |
+| C2 | Branchement : écran avant le voyage, barrière serveur, délai, décompte qui attend, retour au hub avec son propre écran, équipe 0 à gauche (5B, 5C) | Hub → match → hub → match, solo, 4 locaux, 2 instances | ¾ – 1¼ |
 | C3 | Préchargement asynchrone : lignes « priorité 1 » (assets) | Aucun chargement synchrone de ces assets après GO | 1 – 1½ |
 | C4 | Échauffement : PSO, textures, UI, bustes, Niagara | Gazon à la première image ; pas de PSO manqué | 1 – 1½ |
 | C5 | Essais en build empaquetée (5D) | Section 6 | ¼ – ½ |
@@ -137,7 +141,6 @@ Noms et couleurs (choisis par les joueurs) : `DA_TeamDefinitions`. Proposition :
 
 | # | Question | Proposition | Avant |
 |---|---|---|---|
-| Q2 | Retour au hub : même écran ou écran simple | Simple (plan bleu + roulette) | C2 |
 | Q3 | Hôte ou solo pas prêt au délai (aujourd’hui : joueurs locaux marqués « Prêt ») | Retour au hub ou réessayer | C2 |
 | Q4 | Astuces : textes du lead, combien | 3 pour commencer | C6 |
 | Q5 | Match nul : plaque ou prolongation | Plaque, sans prolongation | F5 |
