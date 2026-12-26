@@ -109,8 +109,17 @@ public:
 	/** Server only (AWB_PlayerController::ServerReportLoadProgress). While this map waits for its players: the player's card goes to Loading with Percent. */
 	void ReportPlayerLoadProgress(AController* Player, int32 Percent);
 
-	/** Server only (AWB_PlayerController::ServerReportLoaded). While this map waits for its players: the player is Ready; OnAllPlayersLoaded when he was the last one. */
-	void ReportPlayerLoaded(AController* Player);
+	/**
+	 * Server only (AWB_PlayerController::ServerReportArrived). While this map waits for its players and TravelId is the trip of this map: the
+	 * player's machine has the map (card Loading 100). Such a player is never disconnected by the wait timeout.
+	 */
+	void ReportPlayerArrived(AController* Player, int32 TravelId);
+
+	/**
+	 * Server only (AWB_PlayerController::ServerReportLoaded). While this map waits for its players and TravelId is the trip of this map: the
+	 * player's machine shows its first complete image, he is Ready; OnAllPlayersLoaded when he was the last one. A report of another trip is ignored.
+	 */
+	void ReportPlayerLoaded(AController* Player, int32 TravelId);
 
 	/** True while this map waits for the humans brought by a session travel (until AWB_GameState_Base::AreAllPlayersLoaded). */
 	UFUNCTION(BlueprintPure, Category = "Session|Loading")
@@ -156,11 +165,19 @@ private:
 	/** Ends the wait when no human is still Connecting or Loading. */
 	void CheckAllPlayersLoaded();
 
-	/** MaxWaitTime ran out: every human still on his way is Dropped and disconnected (the match replaces him by a bot), then the wait ends. */
+	/**
+	 * MaxWaitTime ran out. A network human who never reached the map is Dropped and disconnected (the match replaces him by a bot); one who
+	 * reached it is let in (Ready). A human of the server's machine is never forced: the wait goes on until this machine is image ready
+	 * (its loading screen offers to wait again or to go back to the hub when it stalls).
+	 */
 	void HandleLoadWaitTimeout();
 
-	/** Ends the wait: AreAllPlayersLoaded becomes true on every machine. */
+	/** Ends the wait: AreAllPlayersLoaded becomes true on every machine, then IsLoadingOver once the loading screen of the server has faded out. */
 	void FinishWaitingForPlayers();
+
+	/** The loading screen of the server faded out after the wait: the loading is over (AWB_GameState_Base::IsLoadingOver). */
+	UFUNCTION()
+	void HandleServerLoadingScreenHidden();
 
 	/** True while this map waits for its players. */
 	bool bWaitingForPlayers = false;
@@ -176,4 +193,10 @@ private:
 
 	/** Set by InitGame from the URL option WBFrom=Match. */
 	bool bArrivedFromMatch = false;
+
+	/** Set by InitGame from the URL option WBTravel: number of the session travel that brought the session here (0: none). */
+	int32 SessionTravelId = 0;
+
+	/** Players whose machine has reported the map (ReportPlayerArrived) during this wait. */
+	TSet<TWeakObjectPtr<AController>> ArrivedPlayers;
 };

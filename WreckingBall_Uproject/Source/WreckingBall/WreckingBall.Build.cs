@@ -45,6 +45,9 @@ public class WreckingBall : ModuleRules
 		// Shared match camera: AWB_SoccerCamera_Base derives from AGameplayCameraActorBase (public header).
 		PublicDependencyModuleNames.Add("GameplayCameras");
 
+		// Loading barrier (devis chargement A5b): FShaderPipelineCache::NumPrecompilesRemaining, logged with the image readiness of a new map.
+		PrivateDependencyModuleNames.Add("RenderCore");
+
 		// Uncomment if you are using online features
 		// PrivateDependencyModuleNames.Add("OnlineSubsystem");
 

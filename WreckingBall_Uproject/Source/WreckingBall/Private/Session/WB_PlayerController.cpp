@@ -11,6 +11,7 @@
 #include "Player/Command/WB_PlayerCommandComponent.h"
 #include "Session/LocalPlayers/WB_LocalPlayersSubsystem.h"
 #include "Session/WB_GameMode_Base.h"
+#include "Session/WB_GameState_Base.h"
 #include "Session/WB_PlayerRequestComponent.h"
 #include "Session/WB_PlayerState.h"
 #include "Session/WB_SessionRulesData.h"
@@ -117,12 +118,22 @@ void AWB_PlayerController::TickLoadReport(float DeltaTime)
 	}
 
 	// Arrived: the final map is loaded (no seamless travel in progress) and the server's GameState replicated.
-	if (!World->IsInSeamlessTravel() && World->GetGameState() && World->HasBegunPlay())
+	const AWB_GameState_Base* SessionState = World->GetGameState<AWB_GameState_Base>();
+	if (!World->IsInSeamlessTravel() && SessionState && World->HasBegunPlay())
 	{
-		if (LoadReportedWorld != World)
+		const int32 TravelId = SessionState->GetSessionTravelId();
+		if (ArrivalReportedWorld != World)
+		{
+			ArrivalReportedWorld = World;
+			ServerReportArrived(TravelId);
+		}
+		// Ready only with a complete first image (one check per machine, shared by its local players).
+		UWB_LoadingScreenSubsystem* Loading = UWB_LoadingScreenSubsystem::GetLoadingScreenSubsystem(this);
+		const bool bImageReady = !Loading || Loading->UpdateImageReadiness(World) == EWB_ImageReadiness::Ready;
+		if (bImageReady && LoadReportedWorld != World)
 		{
 			LoadReportedWorld = World;
-			ServerReportLoaded();
+			ServerReportLoaded(TravelId);
 		}
 		return;
 	}
@@ -189,11 +200,27 @@ void AWB_PlayerController::ServerReportLoadProgress_Implementation(uint8 Percent
 	}
 }
 
-void AWB_PlayerController::ServerReportLoaded_Implementation()
+void AWB_PlayerController::ServerReportArrived_Implementation(int32 TravelId)
 {
 	if (AWB_GameMode_Base* GameMode = GetWorld() ? GetWorld()->GetAuthGameMode<AWB_GameMode_Base>() : nullptr)
 	{
-		GameMode->ReportPlayerLoaded(this);
+		GameMode->ReportPlayerArrived(this, TravelId);
+	}
+}
+
+void AWB_PlayerController::ServerReportLoaded_Implementation(int32 TravelId)
+{
+	if (AWB_GameMode_Base* GameMode = GetWorld() ? GetWorld()->GetAuthGameMode<AWB_GameMode_Base>() : nullptr)
+	{
+		GameMode->ReportPlayerLoaded(this, TravelId);
+	}
+}
+
+void AWB_PlayerController::ClientPrepareSessionTravel_Implementation(FName MapPackage, const TArray<int32>& TeamColors, bool bReturnToHub)
+{
+	if (UWB_LoadingScreenSubsystem* Loading = UWB_LoadingScreenSubsystem::GetLoadingScreenSubsystem(this))
+	{
+		Loading->ShowForSessionTravel(MapPackage, TeamColors, bReturnToHub ? EWB_LoadingScreenKind::ReturnToHub : EWB_LoadingScreenKind::Match);
 	}
 }
 

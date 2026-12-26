@@ -37,6 +37,8 @@ void AWB_GameState_Base::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	DOREPLIFETIME(AWB_GameState_Base, bJoinLocked);
 	DOREPLIFETIME(AWB_GameState_Base, TeamColors);
 	DOREPLIFETIME(AWB_GameState_Base, bAllPlayersLoaded);
+	DOREPLIFETIME(AWB_GameState_Base, bLoadingOver);
+	DOREPLIFETIME(AWB_GameState_Base, SessionTravelId);
 	DOREPLIFETIME(AWB_GameState_Base, MatchPhase);
 	DOREPLIFETIME(AWB_GameState_Base, MatchScores);
 	DOREPLIFETIME(AWB_GameState_Base, MatchClock);
@@ -64,6 +66,34 @@ void AWB_GameState_Base::OnRep_AllPlayersLoaded()
 	if (bAllPlayersLoaded)
 	{
 		OnAllPlayersLoaded.Broadcast();
+	}
+}
+
+void AWB_GameState_Base::SetLoadingOver(bool bOver)
+{
+	if (!HasAuthority() || bOver == bLoadingOver)
+	{
+		return;
+	}
+	bLoadingOver = bOver;
+	ForceNetUpdate();
+	OnRep_LoadingOver();
+}
+
+void AWB_GameState_Base::OnRep_LoadingOver()
+{
+	UE_LOG(LogWBSessionState, Log, TEXT("Loading over: %s."), bLoadingOver ? TEXT("yes") : TEXT("no"));
+	if (bLoadingOver)
+	{
+		OnLoadingOver.Broadcast();
+	}
+}
+
+void AWB_GameState_Base::SetSessionTravelId(int32 TravelId)
+{
+	if (HasAuthority())
+	{
+		SessionTravelId = TravelId;
 	}
 }
 

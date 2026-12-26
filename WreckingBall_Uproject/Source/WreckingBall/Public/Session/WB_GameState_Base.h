@@ -13,6 +13,7 @@ class AWB_PlayerState;
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FWB_OnJoinLockChanged, bool, bLocked);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FWB_OnTeamColorsChanged);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FWB_OnAllPlayersLoaded);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FWB_OnLoadingOver);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FWB_OnMatchPhaseChanged, FGameplayTag, NewPhase);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FWB_OnMatchScoreChanged, int32, Team0Score, int32, Team1Score);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FWB_OnCountdownStep, int32, StepsLeft, int32, Seed);
@@ -139,6 +140,26 @@ public:
 	/** Called once every human has loaded the map (or the wait ran out), on the server and the clients. Read AreAllPlayersLoaded first: it may already be true. */
 	UPROPERTY(BlueprintAssignable, Category = "Session|Loading")
 	FWB_OnAllPlayersLoaded OnAllPlayersLoaded;
+
+	/**
+	 * True once the loading of this map is over for the match: every player is loaded and the loading screen of the server has faded out
+	 * (devis chargement A5c: the countdown starts here). True at once on a map not reached by a session travel (direct start, gym).
+	 */
+	UFUNCTION(BlueprintPure, Category = "Session|Loading")
+	bool IsLoadingOver() const { return bLoadingOver; }
+
+	/** Server only (AWB_GameMode_Base). Sets the flag and fires OnLoadingOver when it becomes true. */
+	void SetLoadingOver(bool bOver);
+
+	/** Called once the loading of this map is over (IsLoadingOver), on the server and the clients. Read IsLoadingOver first: it may already be true. */
+	UPROPERTY(BlueprintAssignable, Category = "Session|Loading")
+	FWB_OnLoadingOver OnLoadingOver;
+
+	/** Number of the session travel that brought the session to this map (0: none, direct start). A loading report of another trip is ignored. */
+	int32 GetSessionTravelId() const { return SessionTravelId; }
+
+	/** Server only (AWB_GameMode_Base::InitGameState, from the travel URL). */
+	void SetSessionTravelId(int32 TravelId);
 
 	// ---- Match (devis ui-match, lot 4) ----
 	// The GameMode (BP_SoccerGamemode) stays the authority and publishes here. The match UI reads only this, on the host and on the guests.
@@ -337,6 +358,17 @@ protected:
 	/** True when every human has loaded this map, or the wait ran out. */
 	UPROPERTY(VisibleInstanceOnly, ReplicatedUsing = OnRep_AllPlayersLoaded, Category = "Session|Loading")
 	bool bAllPlayersLoaded = true;
+
+	UFUNCTION()
+	void OnRep_LoadingOver();
+
+	/** True once the loading is over for the match (IsLoadingOver). */
+	UPROPERTY(VisibleInstanceOnly, ReplicatedUsing = OnRep_LoadingOver, Category = "Session|Loading")
+	bool bLoadingOver = true;
+
+	/** Number of the session travel that brought the session here (GetSessionTravelId). */
+	UPROPERTY(VisibleInstanceOnly, Replicated, Category = "Session|Loading")
+	int32 SessionTravelId = 0;
 
 	UFUNCTION()
 	void OnRep_MatchPhase();

@@ -19,7 +19,9 @@
 #include "GameFramework/GameSession.h"
 #include "GameFramework/PlayerController.h"
 #include "TimerManager.h"
+#include "Session/WB_PlayerController.h"
 #include "UI/Loading/WB_LoadingScreenData.h"
+#include "UI/Loading/WB_LoadingScreenSubsystem.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogWBSessionTravel, Log, All);
 
@@ -34,6 +36,12 @@ namespace
 	const TCHAR* NoColors = TEXT("None");
 
 	const TCHAR* FromMatch = TEXT("Match");
+
+	/** URL option with the number of the session travel (WBTravel=<n>): a loading report of an older trip is ignored. */
+	const TCHAR* TravelOption = TEXT("WBTravel");
+
+	/** Last session travel number given by this server process (0: none yet). */
+	int32 GLastSessionTravelId = 0;
 
 	/** Long package name of MapName: kept when it starts with '/', otherwise searched among the maps of the project. Empty when not found. */
 	FString ResolveMapPath(const FString& MapName)
@@ -166,6 +174,7 @@ void AWB_GameMode_Base::InitGame(const FString& MapName, const FString& Options,
 	const FString From = UGameplayStatics::ParseOption(Options, FromOption);
 	bArrivedFromHub = From == FromHub;
 	bArrivedFromMatch = From == FromMatch;
+	SessionTravelId = FCString::Atoi(*UGameplayStatics::ParseOption(Options, TravelOption));
 
 	LaunchedTeamColors.Reset();
 	FString Color0, Color1;
@@ -183,6 +192,7 @@ void AWB_GameMode_Base::InitGameState()
 	if (AWB_GameState_Base* SessionState = GetSessionGameState())
 	{
 		SessionState->SetTeamColors(LaunchedTeamColors);
+		SessionState->SetSessionTravelId(SessionTravelId);
 	}
 	if (bArrivedFromHub || bArrivedFromMatch)
 	{
@@ -294,8 +304,25 @@ bool AWB_GameMode_Base::StartSessionTravel(const FString& MapPath, const TCHAR* 
 		}
 	}
 
+	// The loading screen of every machine shows before the travel (the client RPCs leave before the travel on the same channel).
+	const bool bReturnToHub = FCString::Strcmp(From, FromMatch) == 0;
+	const EWB_LoadingScreenKind Kind = bReturnToHub ? EWB_LoadingScreenKind::ReturnToHub : EWB_LoadingScreenKind::Match;
+	for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
+	{
+		AWB_PlayerController* Player = Cast<AWB_PlayerController>(It->Get());
+		if (Player && !Player->IsLocalController())
+		{
+			Player->ClientPrepareSessionTravel(FName(*MapPath), TeamColors, bReturnToHub);
+		}
+	}
+	if (UWB_LoadingScreenSubsystem* Loading = UWB_LoadingScreenSubsystem::GetLoadingScreenSubsystem(this))
+	{
+		Loading->ShowForSessionTravel(FName(*MapPath), TeamColors, Kind);
+	}
+
+	const int32 TravelId = ++GLastSessionTravelId;
 	const FString Colors = TeamColors.Num() == 2 ? FString::Printf(TEXT("%d-%d"), TeamColors[0], TeamColors[1]) : FString(NoColors);
-	const FString URL = FString::Printf(TEXT("%s?%s=%s?%s=%s"), *MapPath, FromOption, From, ColorsOption, *Colors);
+	const FString URL = FString::Printf(TEXT("%s?%s=%s?%s=%s?%s=%d"), *MapPath, FromOption, From, ColorsOption, *Colors, TravelOption, TravelId);
 	UE_LOG(LogWBSessionTravel, Log, TEXT("Session travel to %s."), *URL);
 	// Relative: the network clients follow the server and the session options (listen...) are kept; WBFrom replaces its previous value.
 	return World->ServerTravel(URL, false);
@@ -411,7 +438,9 @@ void AWB_GameMode_Base::StartWaitingForPlayers()
 		return;
 	}
 	bWaitingForPlayers = true;
+	ArrivedPlayers.Reset();
 	SessionState->SetAllPlayersLoaded(false);
+	SessionState->SetLoadingOver(false);
 	GetWorldTimerManager().SetTimer(LoadWaitTimer, this, &AWB_GameMode_Base::HandleLoadWaitTimeout, Data->MaxWaitTime, false);
 	UE_LOG(LogWBSessionTravel, Log, TEXT("Waiting for the players (at most %.0f s)."), Data->MaxWaitTime);
 	// Nobody to wait for (no human brought by the travel): the timer stays harmless, the check ends the wait at the first report or logout.
@@ -426,8 +455,25 @@ void AWB_GameMode_Base::ReportPlayerLoadProgress(AController* Player, int32 Perc
 	}
 }
 
-void AWB_GameMode_Base::ReportPlayerLoaded(AController* Player)
+void AWB_GameMode_Base::ReportPlayerArrived(AController* Player, int32 TravelId)
 {
+	AWB_PlayerState* WBPlayer = bWaitingForPlayers && Player && TravelId == SessionTravelId ? Player->GetPlayerState<AWB_PlayerState>() : nullptr;
+	if (!WBPlayer || !WBPlayer->IsLoadPending())
+	{
+		return;
+	}
+	ArrivedPlayers.Add(Player);
+	WBPlayer->SetLoadState(WBTags::Loading_State_Loading, 100);
+	UE_LOG(LogWBSessionTravel, Log, TEXT("%s reached the map, waiting for his first complete image."), *WBPlayer->GetPlayerName());
+}
+
+void AWB_GameMode_Base::ReportPlayerLoaded(AController* Player, int32 TravelId)
+{
+	if (bWaitingForPlayers && Player && TravelId != SessionTravelId)
+	{
+		UE_LOG(LogWBSessionTravel, Log, TEXT("%s: loading report of trip %d ignored (this map is trip %d)."), *GetNameSafe(Player), TravelId, SessionTravelId);
+		return;
+	}
 	AWB_PlayerState* WBPlayer = bWaitingForPlayers && Player ? Player->GetPlayerState<AWB_PlayerState>() : nullptr;
 	if (!WBPlayer || !WBPlayer->IsLoadPending())
 	{
@@ -471,6 +517,7 @@ void AWB_GameMode_Base::HandleLoadWaitTimeout()
 	{
 		return;
 	}
+	bool bHostStillLoading = false;
 	const TArray<TObjectPtr<APlayerState>> Players = GameState->PlayerArray;
 	for (APlayerState* Player : Players)
 	{
@@ -482,7 +529,15 @@ void AWB_GameMode_Base::HandleLoadWaitTimeout()
 		APlayerController* Controller = WBPlayer->GetPlayerController();
 		if (Controller && Controller->IsLocalController())
 		{
-			// A player of the server's machine is here by definition: never disconnected.
+			// A player of the server's machine is never forced Ready: the match must not start on an incomplete image (its screen handles a stall).
+			UE_LOG(LogWBSessionTravel, Warning, TEXT("%s (this machine) has no complete image yet: the wait goes on."), *WBPlayer->GetPlayerName());
+			bHostStillLoading = true;
+			continue;
+		}
+		if (Controller && ArrivedPlayers.Contains(Controller))
+		{
+			// He has the map, only his image is late: let in, his own screen stays until it is ready.
+			UE_LOG(LogWBSessionTravel, Warning, TEXT("%s reached the map but his image is not ready in time: let in."), *WBPlayer->GetPlayerName());
 			WBPlayer->SetLoadState(WBTags::Loading_State_Ready, 100);
 			continue;
 		}
@@ -493,7 +548,10 @@ void AWB_GameMode_Base::HandleLoadWaitTimeout()
 			GameSession->KickPlayer(Controller, NSLOCTEXT("WB_Loading", "LoadTimeout", "The map took too long to load."));
 		}
 	}
-	FinishWaitingForPlayers();
+	if (!bHostStillLoading)
+	{
+		FinishWaitingForPlayers();
+	}
 }
 
 void AWB_GameMode_Base::FinishWaitingForPlayers()
@@ -515,8 +573,30 @@ void AWB_GameMode_Base::FinishWaitingForPlayers()
 		}
 	}
 
+	AWB_GameState_Base* SessionState = GetSessionGameState();
+	if (!SessionState)
+	{
+		return;
+	}
+	SessionState->SetAllPlayersLoaded(true);
+	// The match starts once the screen of the server has faded out (it hides by itself now that every player is loaded).
+	UWB_LoadingScreenSubsystem* Loading = UWB_LoadingScreenSubsystem::GetLoadingScreenSubsystem(this);
+	if (Loading && Loading->IsLoadingScreenShown())
+	{
+		Loading->OnLoadingScreenHidden.AddUniqueDynamic(this, &AWB_GameMode_Base::HandleServerLoadingScreenHidden);
+		return;
+	}
+	SessionState->SetLoadingOver(true);
+}
+
+void AWB_GameMode_Base::HandleServerLoadingScreenHidden()
+{
+	if (UWB_LoadingScreenSubsystem* Loading = UWB_LoadingScreenSubsystem::GetLoadingScreenSubsystem(this))
+	{
+		Loading->OnLoadingScreenHidden.RemoveDynamic(this, &AWB_GameMode_Base::HandleServerLoadingScreenHidden);
+	}
 	if (AWB_GameState_Base* SessionState = GetSessionGameState())
 	{
-		SessionState->SetAllPlayersLoaded(true);
+		SessionState->SetLoadingOver(true);
 	}
 }

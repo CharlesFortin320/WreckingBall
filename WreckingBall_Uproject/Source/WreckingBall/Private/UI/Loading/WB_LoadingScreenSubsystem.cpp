@@ -14,6 +14,9 @@
 #include "Match/WB_TeamLibrary.h"
 #include "Session/LocalPlayers/WB_LocalPlayersSubsystem.h"
 #include "Misc/PackageName.h"
+#include "Components/PrimitiveComponent.h"
+#include "ShaderPipelineCache.h"
+#include "UObject/UObjectIterator.h"
 #include "Session/WB_GameState_Base.h"
 #include "Session/WB_PlayerState.h"
 #include "Session/WB_SessionRulesData.h"
@@ -29,6 +32,12 @@ namespace
 
 	/** Teams shown by the loading screen. */
 	constexpr int32 NumLoadingTeams = 2;
+
+	/** Image readiness: frames the new map must have drawn before its PSO count is trusted (the first frames still issue requests). Technical value. */
+	constexpr int32 MinRenderedFrames = 3;
+
+	/** Image readiness: frames in a row without any PSO precompile left before the image is called complete. Technical value. */
+	constexpr int32 QuietFramesForReady = 5;
 
 	/** Bots fill each team up to TeamSize cards, as in the match (HM-29). Counts: humans already in each team. */
 	void AddBotCards(FWB_LoadingRoster& Roster, const int32 (&Counts)[NumLoadingTeams], int32 TeamSize, const UWB_LoadingScreenData& Data)
@@ -77,6 +86,17 @@ namespace
 			if (UWB_LoadingScreenSubsystem* Subsystem = GetSubsystemFromWorld(World))
 			{
 				Subsystem->HideLoadingScreen();
+			}
+		}));
+
+	FAutoConsoleCommandWithWorld GLoadingRetryCommand(
+		TEXT("WB.Loading.Retry"),
+		TEXT("WB.Loading.Retry: a stalled loading of this machine waits again for its first complete image (ImageReadyMaxWaitTime)."),
+		FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* World)
+		{
+			if (UWB_LoadingScreenSubsystem* Subsystem = GetSubsystemFromWorld(World))
+			{
+				Subsystem->RetryStalledLoading();
 			}
 		}));
 
@@ -153,8 +173,10 @@ void UWB_LoadingScreenSubsystem::Deinitialize()
 {
 	FTSTicker::GetCoreTicker().RemoveTicker(FadeHandle);
 	FTSTicker::GetCoreTicker().RemoveTicker(HideDelayHandle);
+	FTSTicker::GetCoreTicker().RemoveTicker(TravelHideHandle);
 	FadeHandle.Reset();
 	HideDelayHandle.Reset();
+	TravelHideHandle.Reset();
 	if (ViewportContent.IsValid())
 	{
 		if (UGameViewportClient* Viewport = GetGameInstance()->GetGameViewportClient())
@@ -164,6 +186,7 @@ void UWB_LoadingScreenSubsystem::Deinitialize()
 	}
 	ViewportContent.Reset();
 	LoadingWidget = nullptr;
+	KindWidgets.Reset();
 	Super::Deinitialize();
 }
 
@@ -174,17 +197,37 @@ UWB_LoadingScreenSubsystem* UWB_LoadingScreenSubsystem::GetLoadingScreenSubsyste
 	return GameInstance ? GameInstance->GetSubsystem<UWB_LoadingScreenSubsystem>() : nullptr;
 }
 
-void UWB_LoadingScreenSubsystem::ShowLoadingScreen()
+void UWB_LoadingScreenSubsystem::ShowLoadingScreen(EWB_LoadingScreenKind Kind)
 {
 	const UWB_LoadingScreenData* Data = UWB_LoadingScreenData::GetLoadingScreenData();
-	if (!Data || !EnsureWidget(Data))
+	if (!Data)
 	{
 		return;
 	}
-	if (bShown && !bHiding)
+	if (bShown && !bHiding && ShownKind == Kind)
 	{
 		return;
 	}
+	if (bShown && ShownKind != Kind)
+	{
+		// Another kind shows: it leaves at once, the new one fades in.
+		FTSTicker::GetCoreTicker().RemoveTicker(FadeHandle);
+		FadeHandle.Reset();
+		if (ViewportContent.IsValid())
+		{
+			if (UGameViewportClient* Viewport = GetGameInstance()->GetGameViewportClient())
+			{
+				Viewport->RemoveViewportWidgetContent(ViewportContent.ToSharedRef());
+			}
+		}
+		bShown = false;
+		bHiding = false;
+	}
+	if (!EnsureWidget(Data, Kind))
+	{
+		return;
+	}
+	ShownKind = Kind;
 	FTSTicker::GetCoreTicker().RemoveTicker(HideDelayHandle);
 	HideDelayHandle.Reset();
 	const bool bWasFadingOut = bHiding;
@@ -251,31 +294,199 @@ void UWB_LoadingScreenSubsystem::FinishHide()
 		}
 	}
 	SetLocalPlayersBlocked(false);
+	TravelStartWorld.Reset();
 	UE_LOG(LogWBLoading, Log, TEXT("Loading screen hidden."));
 	OnLoadingScreenHidden.Broadcast();
 }
 
-bool UWB_LoadingScreenSubsystem::EnsureWidget(const UWB_LoadingScreenData* Data)
+bool UWB_LoadingScreenSubsystem::EnsureWidget(const UWB_LoadingScreenData* Data, EWB_LoadingScreenKind Kind)
 {
-	if (LoadingWidget && ViewportContent.IsValid())
+	UUserWidget* Widget = KindWidgets.FindRef(Kind);
+	if (!Widget)
+	{
+		const bool bReturn = Kind == EWB_LoadingScreenKind::ReturnToHub;
+		UClass* WidgetClass = (bReturn ? Data->ReturnToHubWidgetClass : Data->LoadingWidgetClass).LoadSynchronous();
+		if (!WidgetClass)
+		{
+			UE_LOG(LogWBLoading, Warning, TEXT("DA_LoadingScreen_Default has no %s: no loading screen."), bReturn ? TEXT("ReturnToHubWidgetClass") : TEXT("LoadingWidgetClass"));
+			return false;
+		}
+		// Owned by the game instance, not a player or a world: it survives the seamless travel.
+		Widget = CreateWidget<UUserWidget>(GetGameInstance(), WidgetClass);
+		if (!Widget)
+		{
+			UE_LOG(LogWBLoading, Warning, TEXT("Could not create the loading widget %s."), *GetNameSafe(WidgetClass));
+			return false;
+		}
+		KindWidgets.Add(Kind, Widget);
+	}
+	LoadingWidget = Widget;
+	ViewportContent = Widget->TakeWidget();
+	return true;
+}
+
+// ---- Session travel (A5b) ----
+
+void UWB_LoadingScreenSubsystem::ShowForSessionTravel(FName MapPackage, const TArray<int32>& TeamColors, EWB_LoadingScreenKind Kind)
+{
+	const UWB_MapInfo* MapInfo = nullptr;
+	if (const UWB_LaunchRulesData* LaunchRules = UWB_LaunchRulesData::GetLaunchRules())
+	{
+		for (const UWB_MapInfo* Candidate : LaunchRules->Maps)
+		{
+			if (Candidate && FName(*Candidate->Level.GetLongPackageName()) == MapPackage)
+			{
+				MapInfo = Candidate;
+				break;
+			}
+		}
+	}
+	FWB_LoadingRoster NewRoster = BuildRosterFromSession(MapInfo, TeamColors, false);
+	if (NewRoster.MapPackageName.IsNone())
+	{
+		NewRoster.MapPackageName = MapPackage;
+		NewRoster.MapDisplayName = FText::FromString(FPackageName::GetShortName(MapPackage));
+	}
+	SetRoster(NewRoster);
+
+	// A new trip: the readiness of the map left behind no longer counts.
+	TravelStartWorld = GetGameInstance()->GetWorld();
+	ReadinessWorld.Reset();
+	ImageReadiness = EWB_ImageReadiness::Waiting;
+
+	ShowLoadingScreen(Kind);
+	if (bShown && !TravelHideHandle.IsValid())
+	{
+		TravelHideHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &UWB_LoadingScreenSubsystem::TickTravelHide));
+	}
+	UE_LOG(LogWBLoading, Log, TEXT("Session travel to %s: loading screen %s."), *MapPackage.ToString(), bShown ? TEXT("shown") : TEXT("refused"));
+}
+
+bool UWB_LoadingScreenSubsystem::TickTravelHide(float DeltaTime)
+{
+	if (!bShown || bHiding)
+	{
+		TravelHideHandle.Reset();
+		return false;
+	}
+	UWorld* World = GetGameInstance()->GetWorld();
+	const AWB_GameState_Base* SessionState = World ? World->GetGameState<AWB_GameState_Base>() : nullptr;
+	// The new map, with its first complete image, and the server's word that every player is there.
+	if (!SessionState || UpdateImageReadiness(World) != EWB_ImageReadiness::Ready || !SessionState->AreAllPlayersLoaded())
 	{
 		return true;
 	}
-	UClass* WidgetClass = Data->LoadingWidgetClass.LoadSynchronous();
-	if (!WidgetClass)
+	TravelHideHandle.Reset();
+	HideLoadingScreen();
+	return false;
+}
+
+namespace
+{
+	/** True while Primitive still compiles its PSOs (then boosted to the highest priority). Components whose precache never ran are skipped:
+	 * the engine ensures against boosting them. */
+	bool IsPrimitiveWaitingForPSOs(UPrimitiveComponent& Primitive)
 	{
-		UE_LOG(LogWBLoading, Warning, TEXT("DA_LoadingScreen_Default has no LoadingWidgetClass: no loading screen."));
-		return false;
+		return Primitive.GetPSOPrecacheComponentData().IsPSOPrecacheCalled() && Primitive.IsPSOPrecaching()
+			&& Primitive.CheckPSOPrecachingAndBoostPriority(EPSOPrecachePriority::Highest);
 	}
-	// Owned by the game instance, not a player or a world: it survives the seamless travel.
-	LoadingWidget = CreateWidget<UUserWidget>(GetGameInstance(), WidgetClass);
-	if (!LoadingWidget)
+}
+
+EWB_ImageReadiness UWB_LoadingScreenSubsystem::UpdateImageReadiness(UWorld* World)
+{
+	// The map left behind, the transition map, or a map that has not begun play: not the image to wait for.
+	if (!World || World == TravelStartWorld.Get() || !World->HasBegunPlay() || World->IsInSeamlessTravel())
 	{
-		UE_LOG(LogWBLoading, Warning, TEXT("Could not create the loading widget %s."), *GetNameSafe(WidgetClass));
-		return false;
+		return EWB_ImageReadiness::Waiting;
 	}
-	ViewportContent = LoadingWidget->TakeWidget();
-	return true;
+	if (ReadinessWorld.Get() != World)
+	{
+		ReadinessWorld = World;
+		ImageReadiness = EWB_ImageReadiness::Waiting;
+		ReadinessStartTime = FPlatformTime::Seconds();
+		ReadinessLastFrame = 0;
+		ReadinessFramesSeen = 0;
+		ReadinessQuietFrames = 0;
+		PendingPrimitives.Reset();
+		bPrimitivesScanned = false;
+		UE_LOG(LogWBLoading, Log, TEXT("Image check of %s started (%u PSO precompiles left in the whole project)."), *GetNameSafe(World), FShaderPipelineCache::NumPrecompilesRemaining());
+	}
+	// Once per frame, whatever the number of local players asking.
+	if (ImageReadiness != EWB_ImageReadiness::Waiting || ReadinessLastFrame == GFrameCounter)
+	{
+		return ImageReadiness;
+	}
+	ReadinessLastFrame = GFrameCounter;
+	++ReadinessFramesSeen;
+	const double Elapsed = FPlatformTime::Seconds() - ReadinessStartTime;
+	if (ReadinessFramesSeen >= MinRenderedFrames)
+	{
+		if (!bPrimitivesScanned)
+		{
+			bPrimitivesScanned = true;
+			UE_LOG(LogWBLoading, Log, TEXT("Image check of %s: %d visible component(s) wait for their PSOs."), *GetNameSafe(World), ScanPendingPrimitives(World));
+		}
+		else
+		{
+			// Still compiling: kept, and kept at the highest priority.
+			PendingPrimitives.RemoveAllSwap([](const TWeakObjectPtr<UPrimitiveComponent>& Primitive)
+			{
+				return !Primitive.IsValid() || !IsPrimitiveWaitingForPSOs(*Primitive);
+			});
+		}
+		ReadinessQuietFrames = PendingPrimitives.IsEmpty() ? ReadinessQuietFrames + 1 : 0;
+		// Before saying ready, a last full scan catches the components that came after the first one.
+		if (ReadinessQuietFrames >= QuietFramesForReady && ScanPendingPrimitives(World) == 0)
+		{
+			ImageReadiness = EWB_ImageReadiness::Ready;
+			UE_LOG(LogWBLoading, Log, TEXT("Image of %s ready after %.2f s (%d frames, %u PSO precompiles left in the whole project)."),
+				*GetNameSafe(World), Elapsed, ReadinessFramesSeen, FShaderPipelineCache::NumPrecompilesRemaining());
+			return ImageReadiness;
+		}
+		if (ReadinessQuietFrames >= QuietFramesForReady)
+		{
+			ReadinessQuietFrames = 0;
+		}
+	}
+	const UWB_LoadingScreenData* Data = UWB_LoadingScreenData::GetLoadingScreenData();
+	if (Data && Elapsed > Data->ImageReadyMaxWaitTime)
+	{
+		ImageReadiness = EWB_ImageReadiness::Stalled;
+		UE_LOG(LogWBLoading, Warning, TEXT("Image of %s not ready after %.0f s (%d visible component(s) still wait for their PSOs): loading stalled."),
+			*GetNameSafe(World), Elapsed, PendingPrimitives.Num());
+		for (const TWeakObjectPtr<UPrimitiveComponent>& Primitive : PendingPrimitives)
+		{
+			UE_LOG(LogWBLoading, Log, TEXT("  still waiting: %s"), *GetPathNameSafe(Primitive.Get()));
+		}
+		OnLoadingStalled.Broadcast();
+	}
+	return ImageReadiness;
+}
+
+void UWB_LoadingScreenSubsystem::RetryStalledLoading()
+{
+	if (ImageReadiness != EWB_ImageReadiness::Stalled)
+	{
+		return;
+	}
+	ImageReadiness = EWB_ImageReadiness::Waiting;
+	ReadinessStartTime = FPlatformTime::Seconds();
+	ReadinessQuietFrames = 0;
+	UE_LOG(LogWBLoading, Log, TEXT("Stalled loading: waiting again for the first complete image."));
+}
+
+int32 UWB_LoadingScreenSubsystem::ScanPendingPrimitives(const UWorld* World)
+{
+	PendingPrimitives.Reset();
+	for (TObjectIterator<UPrimitiveComponent> It; It; ++It)
+	{
+		UPrimitiveComponent* Primitive = *It;
+		if (Primitive->GetWorld() == World && Primitive->IsRegistered() && Primitive->ShouldRender() && IsPrimitiveWaitingForPSOs(*Primitive))
+		{
+			PendingPrimitives.Add(Primitive);
+		}
+	}
+	return PendingPrimitives.Num();
 }
 
 void UWB_LoadingScreenSubsystem::SetLocalPlayersBlocked(bool bBlocked) const

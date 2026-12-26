@@ -28,13 +28,33 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Loading|Screen")
 	TSoftClassPtr<UUserWidget> LoadingWidgetClass;
 
+	/** Simple screen of the way back from a match to the hub (plan blue, spinner, "Back home"). Empty: no screen on the way back, with a warning. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Loading|Screen")
+	TSoftClassPtr<UUserWidget> ReturnToHubWidgetClass;
+
 	/** Shortest time the screen stays up, in seconds, so it never flickers (a short local load). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Loading|Screen", meta = (ClampMin = "0", Units = "s"))
 	float MinDisplayTime = 1.5f;
 
-	/** Longest wait for the players, in seconds. Beyond it, the humans still missing are replaced by bots (their card shows Dropped). */
+	/**
+	 * Longest wait of the server for the players, in seconds. Beyond it, a network player who never reached the map is replaced by a bot (his card
+	 * shows Dropped); one who reached it but whose image is not ready yet is let in (his own screen stays until his image is ready). A player of
+	 * the server's machine is never forced Ready.
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Loading|Screen", meta = (ClampMin = "1", Units = "s"))
 	float MaxWaitTime = 30.f;
+
+	/**
+	 * Longest wait of this machine for its first complete image once the map is there, in seconds: the screen stays while the render
+	 * pipelines (PSO) of the map compile, so no mesh pops in under the countdown (a cold driver cache needs about 2 s on Soccerfield).
+	 * Beyond it the loading is stalled: the screen shows StalledMessage, P1 can wait again or go back to the hub.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Loading|Screen", meta = (ClampMin = "1", Units = "s"))
+	float ImageReadyMaxWaitTime = 15.f;
+
+	/** Message of a stalled loading (ImageReadyMaxWaitTime ran out on this machine), shown by the loading widget with the choices. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Loading|Screen")
+	FText StalledMessage = NSLOCTEXT("WB_Loading", "StalledMessage", "The map takes longer than expected to get ready.");
 
 	/** Fade of the whole screen when it appears, in seconds (real time). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Loading|Screen", meta = (ClampMin = "0", Units = "s"))

@@ -45,9 +45,26 @@ public:
 	UFUNCTION(Server, Unreliable)
 	void ServerReportLoadProgress(uint8 Percent);
 
-	/** Sent once by this player's machine when the travel is over: the map is loaded, the GameState and the PlayerState are there. The server sets Ready. */
+	/**
+	 * Sent once per map by this player's machine when the travel is over: the map is loaded, the GameState and the PlayerState are there.
+	 * TravelId: trip of that map (AWB_GameState_Base::GetSessionTravelId). The server shows the card at 100 % and never drops this player.
+	 */
 	UFUNCTION(Server, Reliable)
-	void ServerReportLoaded();
+	void ServerReportArrived(int32 TravelId);
+
+	/**
+	 * Sent once per map by this player's machine when its first image of the map is complete (UWB_LoadingScreenSubsystem::UpdateImageReadiness).
+	 * TravelId: trip of that map; the server ignores a report of another trip. The server sets Ready.
+	 */
+	UFUNCTION(Server, Reliable)
+	void ServerReportLoaded(int32 TravelId);
+
+	/**
+	 * Sent by the server to the player's machine just before a session travel: the machine shows its loading screen for MapPackage
+	 * (TeamColors as in UWB_LoadingScreenSubsystem::BuildRosterFromSession; the simple screen when bReturnToHub).
+	 */
+	UFUNCTION(Client, Reliable)
+	void ClientPrepareSessionTravel(FName MapPackage, const TArray<int32>& TeamColors, bool bReturnToHub);
 
 protected:
 	virtual void Destroyed() override;
@@ -63,7 +80,10 @@ private:
 	/** Ends the entry walk and reports it to the server. */
 	void EndEntryWalk();
 
-	/** On this player's machine, while its PlayerState is Connecting or Loading: sends the load percentage, then ServerReportLoaded on arrival. */
+	/**
+	 * On this player's machine, while its PlayerState is Connecting or Loading: sends the load percentage, ServerReportArrived on arrival,
+	 * then ServerReportLoaded once the first image of the map is complete.
+	 */
 	void TickLoadReport(float DeltaTime);
 
 	/** Map load percentage of the travel in progress (its destination map, else the map of the loading screen), read from the engine. -1: unknown. */
@@ -71,6 +91,9 @@ private:
 
 	/** World in which ServerReportLoaded was sent (once per map). */
 	TWeakObjectPtr<UWorld> LoadReportedWorld;
+
+	/** World in which ServerReportArrived was sent (once per map). */
+	TWeakObjectPtr<UWorld> ArrivalReportedWorld;
 
 	/** Last percentage sent to the server (-1: none yet). */
 	int32 LastReportedLoadPercent = -1;
